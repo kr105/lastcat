@@ -18,7 +18,7 @@
 {:else if roundLive}
 	<section class="hero hero-condensed">
 		<p class="hero-condensed-line">
-			Be the last cat standing — <span class="text-gold">win 90% of the pot</span>
+			Be the last cat standing. <span class="text-gold">Win 90% of the pot.</span>
 		</p>
 	</section>
 {/if}

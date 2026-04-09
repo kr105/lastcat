@@ -31,7 +31,7 @@
 			: ''
 	);
 	let winnerAddr = $derived(
-		winnerB58 ? truncateAddress(winnerB58, 6) : '—'
+		winnerB58 ? truncateAddress(winnerB58, 6) : '…'
 	);
 
 	let burned = $derived(Math.floor(($potAmount * BURN_FEE_BPS) / 10000));

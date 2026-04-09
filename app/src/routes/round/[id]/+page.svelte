@@ -40,7 +40,7 @@
 
 <svelte:head>
 	<title>
-		{round ? `Round #${round.round} — Last Cat Standing` : 'Round — Last Cat Standing'}
+		{round ? `Round #${round.round} · Last Cat Standing` : 'Round · Last Cat Standing'}
 	</title>
 </svelte:head>
 

@@ -170,7 +170,7 @@
 						<span class="check" aria-hidden="true">✓</span>
 						<div class="payout-text">
 							<div class="payout-title">Payout confirmed 🚀</div>
-							<div class="payout-sub">Check your wallet — your $CAT just landed</div>
+							<div class="payout-sub">Check your wallet. Your $CAT just landed.</div>
 						</div>
 					</div>
 				{/if}

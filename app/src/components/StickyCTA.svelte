@@ -40,8 +40,8 @@
 		if (ctaState === 'expired') {
 			const youWon = !!($publicKey && $lastBuyer && $publicKey.equals($lastBuyer));
 			return youWon
-				? `You won ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT — payout incoming…`
-				: 'Round ended — settling on-chain…';
+				? `You won ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT. Payout incoming…`
+				: 'Round ended. Settling on-chain…';
 		}
 		if (ctaState === 'start-round') return 'Start the next round from the seed pot';
 		if (ctaState === 'seed-round') return 'Deposit $CAT to seed the next round';
@@ -79,9 +79,9 @@
 		{:else if ctaState === 'confirming'}
 			Confirming...
 		{:else if ctaState === 'enter'}
-			⚡ Enter — {ENTRY_FEE_DISPLAY} $CAT
+			⚡ Enter · {ENTRY_FEE_DISPLAY} $CAT
 		{:else if ctaState === 'enter-critical'}
-			⚡ Enter NOW — {ENTRY_FEE_DISPLAY} $CAT
+			⚡ Enter NOW · {ENTRY_FEE_DISPLAY} $CAT
 		{:else if ctaState === 'expired'}
 			<span class="spinner"></span> Settling round…
 		{:else if ctaState === 'start-round'}

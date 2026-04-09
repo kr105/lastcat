@@ -38,7 +38,7 @@
 	{:else if error}
 		<div class="state error">Couldn't load history: {error}</div>
 	{:else if rounds.length === 0}
-		<div class="state">No rounds finished yet — be the first cat to win.</div>
+		<div class="state">No rounds finished yet. Be the first cat to win.</div>
 	{:else}
 		<div class="tables">
 			<div class="table">
