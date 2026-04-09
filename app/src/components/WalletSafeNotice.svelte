@@ -1,8 +1,12 @@
 <script lang="ts">
 	import { isConnected } from '$lib/stores/wallet';
+	import { isActive } from '$lib/stores/game';
+	import { secondsLeft } from '$lib/stores/clock';
+
+	let roundLive = $derived($isActive && $secondsLeft > 0);
 </script>
 
-{#if !$isConnected}
+{#if !$isConnected && roundLive}
 	<div class="notice">
 		<span class="notice-icon">🔒</span>
 		<span>Your wallet is safe. Connecting only lets you approve transactions. We never access your funds without your explicit signature.</span>

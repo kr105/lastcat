@@ -17,6 +17,16 @@ export const BURN_FEE_BPS = 500;     // 5% burned permanently
 export const RPC_URL = 'https://api.mainnet-beta.solana.com';
 export const WS_URL = 'wss://api.mainnet-beta.solana.com';
 
+// Block explorer
+export const SOLSCAN_BASE = 'https://solscan.io';
+
+// Countdown urgency thresholds (in whole seconds remaining)
+// Used by CountdownTimer to drive the tick/tock pacing.
+export const TICK_NORMAL_FROM = 30;
+export const TICK_NORMAL_TO = 11;
+export const TICK_URGENT_FROM = 10;
+export const TICK_URGENT_TO = 1;
+
 // Trade links
 export const TRADE_LINKS = {
 	pumpfun: `https://pump.fun/coin/${TOKEN_MINT.toBase58()}`,

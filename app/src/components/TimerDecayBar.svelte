@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { entryCount } from '$lib/stores/game';
-	import { timerUrgency } from '$lib/stores/clock';
+	import { entryCount, isActive } from '$lib/stores/game';
+	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
 	import { calcTimeExtension, timerPressurePercent } from '$lib/utils/timer';
 	import { formatTimerReset } from '$lib/utils/format';
 
@@ -8,8 +8,11 @@
 	let pressure = $derived(timerPressurePercent($entryCount));
 	let barWidth = $derived(100 - pressure);
 	let urgency = $derived($timerUrgency);
+	// Hide decay info when there's no live countdown to extend.
+	let visible = $derived($isActive && $secondsLeft > 0);
 </script>
 
+{#if visible}
 <div class="decay-container">
 	<div class="decay-header">
 		<span class="decay-label">TIMER RESET</span>
@@ -32,6 +35,7 @@
 		<span class="mono">10m</span>
 	</div>
 </div>
+{/if}
 
 <style>
 	.decay-container {

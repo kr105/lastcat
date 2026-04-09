@@ -1,15 +1,19 @@
 <script lang="ts">
 	import { recentFeed } from '$lib/stores/feed';
-	import { entryCount } from '$lib/stores/game';
+	import { entryCount, isActive } from '$lib/stores/game';
+	import { secondsLeft } from '$lib/stores/clock';
 	import { publicKey } from '$lib/stores/wallet';
 	import { truncateAddress, formatTimeAgo, formatTimerReset, formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
+
+	let roundLive = $derived($isActive && $secondsLeft > 0);
 
 	function isYou(playerAddr: string): boolean {
 		return $publicKey?.toBase58() === playerAddr;
 	}
 </script>
 
+{#if roundLive}
 <div class="feed-container">
 	<div class="feed-header">
 		<div class="feed-title">
@@ -38,10 +42,14 @@
 		{/each}
 
 		{#if $recentFeed.length === 0}
-			<div class="feed-empty">No entries yet this round.</div>
+			<div class="feed-empty">
+				<span class="feed-empty-pulse" aria-hidden="true"></span>
+				Waiting for the first cat to enter...
+			</div>
 		{/if}
 	</div>
 </div>
+{/if}
 
 <style>
 	.feed-container {
@@ -137,9 +145,23 @@
 	}
 
 	.feed-empty {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
 		text-align: center;
 		padding: 24px;
-		color: var(--text-muted);
+		color: var(--text-secondary);
 		font-size: 14px;
+		font-style: italic;
+	}
+
+	.feed-empty-pulse {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent-cyan);
+		box-shadow: 0 0 10px var(--accent-cyan);
+		animation: pulse 1.6s ease-in-out infinite;
 	}
 </style>

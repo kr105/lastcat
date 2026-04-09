@@ -16,14 +16,17 @@
 
 	$effect(() => {
 		if (active) {
-			const colors = ['#facc15', '#67e8f9', '#f87171', '#4ade80', '#fb923c', '#a78bfa'];
-			pieces = Array.from({ length: 40 }, (_, i) => ({
+			const colors = [
+				'#facc15', '#67e8f9', '#f87171', '#4ade80', '#fb923c', '#a78bfa',
+				'#f472b6', '#fde047', '#34d399', '#60a5fa', '#fb7185', '#c084fc',
+			];
+			pieces = Array.from({ length: 220 }, (_, i) => ({
 				id: i,
 				x: Math.random() * 100,
 				color: colors[Math.floor(Math.random() * colors.length)],
-				delay: Math.random() * 2,
-				duration: 2 + Math.random() * 3,
-				sway: (Math.random() - 0.5) * 60,
+				delay: Math.random() * 4,
+				duration: 2.5 + Math.random() * 4,
+				sway: (Math.random() - 0.5) * 160,
 			}));
 		} else {
 			pieces = [];
@@ -60,10 +63,11 @@
 	.confetti-piece {
 		position: absolute;
 		top: -10px;
-		width: 10px;
-		height: 10px;
+		width: 12px;
+		height: 12px;
 		border-radius: 2px;
-		animation: confettiDrop linear forwards;
+		animation: confettiDrop linear infinite;
+		box-shadow: 0 0 6px currentColor;
 	}
 
 	@keyframes confettiDrop {

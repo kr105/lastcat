@@ -23,11 +23,21 @@
 		position: fixed;
 		top: 72px;
 		right: 16px;
-		z-index: 200;
+		left: auto;
+		z-index: 320;
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
 		max-width: 360px;
+	}
+
+	@media (max-width: 480px) {
+		.toast-container {
+			top: 64px;
+			left: 12px;
+			right: 12px;
+			max-width: none;
+		}
 	}
 
 	.toast {

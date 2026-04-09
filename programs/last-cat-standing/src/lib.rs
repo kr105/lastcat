@@ -3,10 +3,12 @@ use anchor_spl::{
     associated_token::AssociatedToken,
     token::{self, Burn, Mint, Token, TokenAccount, Transfer},
 };
+use anchor_spl::token::spl_token::solana_program::program_option::COption;
 
 declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 
 // ── Hardcoded constants (immutable by design) ───────────────────────────────
+// Deploy checklist: build production artifacts without the `testing` feature.
 
 /// Official $CAT mint for this deployment.
 #[cfg(not(feature = "testing"))]
@@ -14,22 +16,32 @@ const OFFICIAL_MINT: Pubkey = pubkey!("HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpY
 #[cfg(feature = "testing")]
 const OFFICIAL_MINT: Pubkey = pubkey!("CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5");
 
-/// Initializer authority — only this key can call initialize_game.
+/// Authorized operator keys for initialization and round starts.
+/// Keep one hot key for production and two backups.
 #[cfg(not(feature = "testing"))]
-const INITIALIZER_AUTHORITY: Pubkey = pubkey!("FGDe3SYWcRNHVtqZ84guoUmP5EJesXpJeQitNv5FQKK5");
+const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("AjZgcsNNgq1kH6HL7otNQiVhXFtHUievHUmrdv6aVtif");
 #[cfg(feature = "testing")]
-const INITIALIZER_AUTHORITY: Pubkey = pubkey!("D2rG3SRhWjYRebELGqe5qYSqREGQi5T9qG2s5u4yX6KY");
+const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("D2rG3SRhWjYRebELGqe5qYSqREGQi5T9qG2s5u4yX6KY");
+#[cfg(not(feature = "testing"))]
+const OPERATOR_AUTHORITY_BACKUP: Pubkey = pubkey!("6LGma71VXG5Fu9LjhccKiNGFYtxXEKDUShxVxx3vFR44");
+#[cfg(feature = "testing")]
+const OPERATOR_AUTHORITY_BACKUP: Pubkey = pubkey!("11111111111111111111111111111113");
+#[cfg(not(feature = "testing"))]
+const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("BKf7yFUUSmtWRKDquiSehw7nDEWgJXPE4ZzdyWFZyLgC");
+#[cfg(feature = "testing")]
+const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("11111111111111111111111111111115");
 
 // Fee splits (basis points, must sum to 10000)
 // No house fee — deflationary model: 5% burned permanently each round
 const WINNER_FEE_BPS: u16 = 9000; // 90%
-const SEED_FEE_BPS: u16 = 500;    // 5%
-const BURN_FEE_BPS: u16 = 500;    // 5% — permanently removed from supply
+const SEED_FEE_BPS: u16 = 500; // 5%
+const BURN_FEE_BPS: u16 = 500; // 5% — permanently removed from supply
 
 // Timer constants
-const BASE_TIME_EXTENSION: i64 = 600;  // 10 minutes
-const MIN_TIME_EXTENSION: i64 = 30;    // 30 seconds
-const DECAY_RATE_BPS: u16 = 200;       // 2% decay per entry
+const BASE_TIME_EXTENSION: i64 = 600; // 10 minutes
+const MIN_TIME_EXTENSION: i64 = 30; // 30 seconds
+const DECAY_RATE_BPS: u16 = 200; // 2% decay per entry
+const MAX_MINT_DECIMALS: u8 = 9;
 
 // Compile-time assertions on invariants
 const _: () = assert!(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS == 10000);
@@ -38,6 +50,18 @@ const _: () = assert!(MIN_TIME_EXTENSION > 0);
 const _: () = assert!(BASE_TIME_EXTENSION >= MIN_TIME_EXTENSION);
 const _: () = assert!(DECAY_RATE_BPS > 0);
 const _: () = assert!((DECAY_RATE_BPS as u16) < 10000);
+
+fn is_authorized_operator(key: &Pubkey) -> bool {
+    *key == OPERATOR_AUTHORITY_PRIMARY
+        || *key == OPERATOR_AUTHORITY_BACKUP
+        || *key == OPERATOR_AUTHORITY_TERTIARY
+}
+
+fn is_current_operator(game: &GameState, key: &Pubkey) -> bool {
+    *key == game.operator_primary
+        || *key == game.operator_backup
+        || *key == game.operator_tertiary
+}
 
 // ── Timer decay ─────────────────────────────────────────────────────────────
 
@@ -66,9 +90,20 @@ pub mod last_cat_standing {
         let mint = &ctx.accounts.token_mint;
         let game = &mut ctx.accounts.game_state;
 
-        game.authority = ctx.accounts.authority.key();
+        require!(
+            mint.freeze_authority == COption::None,
+            GameError::MintHasFreezeAuthority
+        );
+        require!(
+            mint.mint_authority == COption::None,
+            GameError::MintHasMintAuthority
+        );
+        require!(
+            mint.decimals <= MAX_MINT_DECIMALS,
+            GameError::UnsupportedMintDecimals
+        );
+
         game.token_mint = mint.key();
-        game.token_decimals = mint.decimals;
         game.vault = ctx.accounts.vault.key();
         game.seed_vault = ctx.accounts.seed_vault.key();
         game.last_buyer = Pubkey::default();
@@ -78,10 +113,19 @@ pub mod last_cat_standing {
         game.entry_count = 0;
         game.round = 1;
         game.min_buy = 1000u64
-            .checked_mul(10u64.checked_pow(mint.decimals as u32).unwrap())
-            .unwrap();
+            .checked_mul(
+                10u64
+                    .checked_pow(mint.decimals as u32)
+                    .ok_or(GameError::UnsupportedMintDecimals)?,
+            )
+            .ok_or(GameError::InvalidMinBuy)?;
         game.is_active = false;
         game.bump = ctx.bumps.game_state;
+        game.vault_bump = ctx.bumps.vault;
+        game.seed_vault_bump = ctx.bumps.seed_vault;
+        game.operator_primary = OPERATOR_AUTHORITY_PRIMARY;
+        game.operator_backup = OPERATOR_AUTHORITY_BACKUP;
+        game.operator_tertiary = OPERATOR_AUTHORITY_TERTIARY;
 
         Ok(())
     }
@@ -91,9 +135,12 @@ pub mod last_cat_standing {
         require!(amount > 0, GameError::InvalidAmount);
 
         let game = &mut ctx.accounts.game_state;
+        let now = Clock::get()?.unix_timestamp;
+        let round_accepts_pot_deposits =
+            game.is_active && (game.deadline == 0 || game.deadline >= now);
 
-        if game.is_active {
-            // Mid-round: deposit goes to active vault (pot boost)
+        if round_accepts_pot_deposits {
+            // Live round: deposit goes to the active vault (pot boost).
             token::transfer(
                 CpiContext::new(
                     ctx.accounts.token_program.to_account_info(),
@@ -108,7 +155,7 @@ pub mod last_cat_standing {
             ctx.accounts.vault.reload()?;
             game.pot_amount = ctx.accounts.vault.amount;
         } else {
-            // Between rounds: deposit goes to seed_vault
+            // Between rounds or after expiry-before-claim: queue for the next round.
             token::transfer(
                 CpiContext::new(
                     ctx.accounts.token_program.to_account_info(),
@@ -127,12 +174,14 @@ pub mod last_cat_standing {
         Ok(())
     }
 
-    /// Starts a new round. Moves seed_vault balance → vault. Permissionless.
+    /// Starts a new round. Moves seed_vault balance → vault.
     pub fn start_round(ctx: Context<StartRound>) -> Result<()> {
         let game = &mut ctx.accounts.game_state;
 
         require!(!game.is_active, GameError::RoundAlreadyActive);
 
+        ctx.accounts.vault.reload()?;
+        require!(ctx.accounts.vault.amount == 0, GameError::VaultNotEmpty);
         ctx.accounts.seed_vault.reload()?;
         require!(
             ctx.accounts.seed_vault.amount >= game.min_buy,
@@ -143,7 +192,7 @@ pub mod last_cat_standing {
         let seeds = &[
             b"seed_vault".as_ref(),
             game_state_key.as_ref(),
-            &[ctx.bumps.seed_vault],
+            &[game.seed_vault_bump],
         ];
         let signer_seeds = &[&seeds[..]];
 
@@ -169,6 +218,12 @@ pub mod last_cat_standing {
         game.last_buyer = Pubkey::default();
         game.pot_amount = ctx.accounts.vault.amount;
         game.seed_amount = ctx.accounts.seed_vault.amount;
+
+        emit!(RoundStarted {
+            round: game.round,
+            starting_pot_amount: game.pot_amount,
+            seed_vault_remaining: game.seed_amount,
+        });
 
         Ok(())
     }
@@ -198,7 +253,7 @@ pub mod last_cat_standing {
         )?;
 
         game.last_buyer = ctx.accounts.player.key();
-        game.entry_count = game.entry_count.checked_add(1).unwrap();
+        let next_entry_count = game.entry_count.checked_add(1).unwrap();
 
         ctx.accounts.vault.reload()?;
         game.pot_amount = ctx.accounts.vault.amount;
@@ -208,14 +263,16 @@ pub mod last_cat_standing {
         } else {
             calc_time_extension(game.entry_count)
         };
+        game.entry_count = next_entry_count;
         game.deadline = now.checked_add(timer_reset).unwrap();
+        let seed_amount = game.seed_amount;
 
         emit!(KeyPurchased {
             player: ctx.accounts.player.key(),
             round: game.round,
             entry_count: game.entry_count,
             pot_amount: game.pot_amount,
-            seed_amount: game.seed_amount,
+            seed_amount,
             new_deadline: game.deadline,
             timer_reset,
         });
@@ -237,6 +294,7 @@ pub mod last_cat_standing {
         // Read live vault balance — source of truth
         ctx.accounts.vault.reload()?;
         let vault_balance = ctx.accounts.vault.amount;
+        require!(vault_balance > 0, GameError::EmptyVault);
 
         // Compute splits from live balance
         let winner_cut = (vault_balance as u128)
@@ -249,18 +307,24 @@ pub mod last_cat_standing {
             .unwrap()
             .checked_div(10000)
             .unwrap() as u64;
-        // Seed absorbs rounding dust — no tokens stuck in vault
+        let seed_cut_base = (vault_balance as u128)
+            .checked_mul(SEED_FEE_BPS as u128)
+            .unwrap()
+            .checked_div(10000)
+            .unwrap() as u64;
+        // Seed absorbs rounding dust — no tokens stuck in vault.
         let seed_cut = vault_balance
             .checked_sub(winner_cut)
             .unwrap()
             .checked_sub(burn_cut)
-            .unwrap();
+            .unwrap()
+            .max(seed_cut_base);
 
         let game_state_key = game.key();
         let vault_seeds = &[
             b"vault".as_ref(),
             game_state_key.as_ref(),
-            &[ctx.bumps.vault],
+            &[game.vault_bump],
         ];
         let signer_seeds = &[&vault_seeds[..]];
 
@@ -278,6 +342,7 @@ pub mod last_cat_standing {
                 ),
                 winner_cut,
             )?;
+            ctx.accounts.winner_token_account.reload()?;
         }
 
         // Burn 5% permanently — reduces total $CAT supply
@@ -312,18 +377,17 @@ pub mod last_cat_standing {
             )?;
         }
 
-        // Emit event
+        ctx.accounts.seed_vault.reload()?;
+
+        // Emit the post-settlement seed balance, not just this round's seed cut.
         emit!(RoundWon {
             winner: game.last_buyer,
             round: game.round,
             winner_payout: winner_cut,
             burned: burn_cut,
-            seed_amount: seed_cut,
+            seed_amount: ctx.accounts.seed_vault.amount,
             total_entries: game.entry_count,
         });
-
-        // Refresh balances
-        ctx.accounts.seed_vault.reload()?;
 
         // Reset state for next round
         game.round = game.round.checked_add(1).unwrap();
@@ -336,6 +400,41 @@ pub mod last_cat_standing {
 
         Ok(())
     }
+
+    /// Rotates the operator keys used for future round starts.
+    pub fn rotate_operators(
+        ctx: Context<RotateOperators>,
+        new_primary: Pubkey,
+        new_backup: Pubkey,
+        new_tertiary: Pubkey,
+    ) -> Result<()> {
+        require!(new_primary != Pubkey::default(), GameError::InvalidOperator);
+        require!(new_backup != Pubkey::default(), GameError::InvalidOperator);
+        require!(new_tertiary != Pubkey::default(), GameError::InvalidOperator);
+        require!(new_primary != new_backup, GameError::InvalidOperator);
+        require!(new_primary != new_tertiary, GameError::InvalidOperator);
+        require!(new_backup != new_tertiary, GameError::InvalidOperator);
+
+        let game = &mut ctx.accounts.game_state;
+        require!(
+            is_current_operator(game, &ctx.accounts.caller_one.key()),
+            GameError::UnauthorizedOperatorRotation
+        );
+        require!(
+            is_current_operator(game, &ctx.accounts.caller_two.key()),
+            GameError::UnauthorizedOperatorRotation
+        );
+        require!(
+            ctx.accounts.caller_one.key() != ctx.accounts.caller_two.key(),
+            GameError::OperatorCosignersMustDiffer
+        );
+
+        game.operator_primary = new_primary;
+        game.operator_backup = new_backup;
+        game.operator_tertiary = new_tertiary;
+
+        Ok(())
+    }
 }
 
 // ── Account structs ─────────────────────────────────────────────────────────
@@ -344,7 +443,7 @@ pub mod last_cat_standing {
 pub struct InitializeGame<'info> {
     #[account(
         mut,
-        constraint = authority.key() == INITIALIZER_AUTHORITY @ GameError::UnauthorizedInitializer
+        constraint = is_authorized_operator(&authority.key()) @ GameError::UnauthorizedInitializer
     )]
     pub authority: Signer<'info>,
 
@@ -434,7 +533,10 @@ pub struct Deposit<'info> {
 
 #[derive(Accounts)]
 pub struct StartRound<'info> {
-    #[account(mut)]
+    #[account(
+        mut,
+        constraint = caller.key() == game_state.operator_primary || caller.key() == game_state.operator_backup || caller.key() == game_state.operator_tertiary @ GameError::UnauthorizedRoundStarter
+    )]
     pub caller: Signer<'info>,
 
     #[account(
@@ -447,7 +549,7 @@ pub struct StartRound<'info> {
     #[account(
         mut,
         seeds = [b"vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.vault_bump,
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
@@ -456,7 +558,7 @@ pub struct StartRound<'info> {
     #[account(
         mut,
         seeds = [b"seed_vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.seed_vault_bump,
         constraint = seed_vault.key() == game_state.seed_vault @ GameError::InvalidSeedVault,
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
@@ -485,15 +587,30 @@ pub struct EnterRound<'info> {
     pub player_token_account: Account<'info, TokenAccount>,
 
     #[account(
+        init_if_needed,
+        payer = player,
+        associated_token::mint = game_token_mint,
+        associated_token::authority = player,
+    )]
+    pub player_winner_token_account: Account<'info, TokenAccount>,
+
+    #[account(
+        constraint = game_token_mint.key() == game_state.token_mint @ GameError::InvalidMint
+    )]
+    pub game_token_mint: Account<'info, Mint>,
+
+    #[account(
         mut,
         seeds = [b"vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.vault_bump,
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
     pub vault: Account<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -521,8 +638,7 @@ pub struct ClaimPot<'info> {
     pub winner: AccountInfo<'info>,
 
     #[account(
-        init_if_needed,
-        payer = caller,
+        mut,
         associated_token::mint = token_mint,
         associated_token::authority = winner,
     )]
@@ -531,7 +647,7 @@ pub struct ClaimPot<'info> {
     #[account(
         mut,
         seeds = [b"vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.vault_bump,
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
@@ -540,15 +656,29 @@ pub struct ClaimPot<'info> {
     #[account(
         mut,
         seeds = [b"seed_vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.seed_vault_bump,
         constraint = seed_vault.key() == game_state.seed_vault @ GameError::InvalidSeedVault,
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
     pub seed_vault: Account<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token>,
-    pub associated_token_program: Program<'info, AssociatedToken>,
-    pub system_program: Program<'info, System>,
+}
+
+#[derive(Accounts)]
+pub struct RotateOperators<'info> {
+    #[account(mut)]
+    pub caller_one: Signer<'info>,
+
+    #[account(mut)]
+    pub caller_two: Signer<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"game", game_state.token_mint.as_ref()],
+        bump = game_state.bump,
+    )]
+    pub game_state: Account<'info, GameState>,
 }
 
 // ── State ───────────────────────────────────────────────────────────────────
@@ -556,20 +686,23 @@ pub struct ClaimPot<'info> {
 #[account]
 #[derive(InitSpace)]
 pub struct GameState {
-    pub authority: Pubkey,       // 32
-    pub token_mint: Pubkey,      // 32
-    pub token_decimals: u8,      // 1
-    pub vault: Pubkey,           // 32
-    pub seed_vault: Pubkey,      // 32
-    pub last_buyer: Pubkey,      // 32
-    pub deadline: i64,           // 8
-    pub pot_amount: u64,         // 8
-    pub seed_amount: u64,        // 8
-    pub entry_count: u64,        // 8
-    pub round: u64,              // 8
-    pub min_buy: u64,            // 8
-    pub is_active: bool,         // 1
-    pub bump: u8,                // 1
+    pub token_mint: Pubkey, // 32
+    pub vault: Pubkey,      // 32
+    pub seed_vault: Pubkey, // 32
+    pub last_buyer: Pubkey, // 32
+    pub operator_primary: Pubkey, // 32
+    pub operator_backup: Pubkey, // 32
+    pub operator_tertiary: Pubkey, // 32
+    pub deadline: i64,      // 8
+    pub pot_amount: u64,    // 8
+    pub seed_amount: u64,   // 8
+    pub entry_count: u64,   // 8
+    pub round: u64,         // 8
+    pub min_buy: u64,       // 8
+    pub is_active: bool,    // 1
+    pub bump: u8,           // 1
+    pub vault_bump: u8,     // 1
+    pub seed_vault_bump: u8, // 1
 }
 
 // ── Events ──────────────────────────────────────────────────────────────────
@@ -595,6 +728,13 @@ pub struct RoundWon {
     pub total_entries: u64,
 }
 
+#[event]
+pub struct RoundStarted {
+    pub round: u64,
+    pub starting_pot_amount: u64,
+    pub seed_vault_remaining: u64,
+}
+
 // ── Errors ──────────────────────────────────────────────────────────────────
 
 #[error_code]
@@ -603,6 +743,10 @@ pub enum GameError {
     InvalidMint,
     #[msg("Unauthorized initializer")]
     UnauthorizedInitializer,
+    #[msg("Unauthorized round starter")]
+    UnauthorizedRoundStarter,
+    #[msg("Unauthorized operator rotation")]
+    UnauthorizedOperatorRotation,
     #[msg("Round is already active")]
     RoundAlreadyActive,
     #[msg("Round is not active")]
@@ -627,4 +771,20 @@ pub enum GameError {
     InvalidSeedVault,
     #[msg("Invalid winner")]
     InvalidWinner,
+    #[msg("Mint freeze authority must be disabled")]
+    MintHasFreezeAuthority,
+    #[msg("Mint authority must be disabled")]
+    MintHasMintAuthority,
+    #[msg("Mint decimals exceed the supported maximum")]
+    UnsupportedMintDecimals,
+    #[msg("Computed minimum buy is invalid")]
+    InvalidMinBuy,
+    #[msg("Vault must be empty before starting a new round")]
+    VaultNotEmpty,
+    #[msg("Vault balance must be greater than zero")]
+    EmptyVault,
+    #[msg("Invalid operator key")]
+    InvalidOperator,
+    #[msg("Operator cosigners must be two different current operators")]
+    OperatorCosignersMustDiffer,
 }

@@ -6,7 +6,7 @@
 		{ num: '2', title: 'Pay 1,000 $CAT to enter', desc: 'Each entry makes you the "Last Cat" and resets the countdown timer.' },
 		{ num: '3', title: 'Timer shrinks with each entry', desc: 'The more players enter, the shorter the reset becomes (from 10 min down to 30 seconds).' },
 		{ num: '4', title: 'Timer hits zero', desc: "When nobody enters in time, the round ends. The last person who entered wins." },
-		{ num: '5', title: 'Winner takes 95%', desc: 'The prize pool is split: 95% to the winner, 3% house fee, 2% seeds the next round.' },
+		{ num: '5', title: 'Winner takes 90%', desc: 'The prize pool is split: 90% to the winner, 5% is burned permanently, and 5% seeds the next round.' },
 	];
 </script>
 

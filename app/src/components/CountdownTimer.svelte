@@ -2,6 +2,13 @@
 	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
 	import { isActive, deadline } from '$lib/stores/game';
 	import { formatTimer } from '$lib/utils/format';
+	import { playTick } from '$lib/utils/tick';
+	import {
+		TICK_NORMAL_FROM,
+		TICK_NORMAL_TO,
+		TICK_URGENT_FROM,
+		TICK_URGENT_TO,
+	} from '$lib/solana/constants';
 
 	let urgency = $derived($timerUrgency);
 	let displayTime = $derived(formatTimer($secondsLeft));
@@ -22,6 +29,47 @@
 		if (urgency === 'expired') return 'timer-red';
 		return 'timer-cyan';
 	});
+
+	// Tick/tock audio: 1Hz between 11–30s, 2Hz urgent between 1–10s.
+	let lastWhole = -1;
+	let tickToggle = false;
+	let urgentTimeout: ReturnType<typeof setTimeout> | null = null;
+
+	$effect(() => {
+		const s = $secondsLeft;
+		const active = $isActive;
+		if (!active || s <= 0) {
+			lastWhole = -1;
+			if (urgentTimeout) {
+				clearTimeout(urgentTimeout);
+				urgentTimeout = null;
+			}
+			return;
+		}
+		const whole = Math.ceil(s);
+		if (whole === lastWhole) return;
+		lastWhole = whole;
+
+		if (whole >= TICK_NORMAL_TO && whole <= TICK_NORMAL_FROM) {
+			playTick({ high: tickToggle });
+			tickToggle = !tickToggle;
+		} else if (whole >= TICK_URGENT_TO && whole <= TICK_URGENT_FROM) {
+			playTick({ high: tickToggle, urgent: true });
+			tickToggle = !tickToggle;
+			if (urgentTimeout) clearTimeout(urgentTimeout);
+			urgentTimeout = setTimeout(() => {
+				playTick({ high: tickToggle, urgent: true });
+				tickToggle = !tickToggle;
+				urgentTimeout = null;
+			}, 500);
+		}
+	});
+
+	$effect(() => {
+		return () => {
+			if (urgentTimeout) clearTimeout(urgentTimeout);
+		};
+	});
 </script>
 
 <div class="timer-container">
@@ -32,15 +80,14 @@
 		class:glow-red={urgency === 'critical' || urgency === 'expired'}
 	></div>
 
-	{#if urgency === 'critical' && $secondsLeft > 0}
-		<div class="pulse-ring"></div>
-		<div class="pulse-ring delay"></div>
-	{/if}
-
 	<div
 		class="timer-display mono {colorClass()}"
 		class:animate-shake={urgency === 'critical' && $secondsLeft > 0}
 	>
+		{#if urgency === 'critical' && $secondsLeft > 0}
+			<div class="pulse-ring"></div>
+			<div class="pulse-ring delay"></div>
+		{/if}
 		{#if waiting}
 			<span class="timer-waiting">--:--</span>
 		{:else if !$isActive}

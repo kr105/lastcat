@@ -10,6 +10,9 @@
 
 	let confirming = $state(false);
 
+	// Hide the sticky CTA entirely when there's no live round to act on.
+	let roundLive = $derived($isActive && $secondsLeft > 0);
+
 	let ctaState = $derived((): CTAState => {
 		if (!$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
@@ -19,10 +22,10 @@
 			return 'seed-round';
 		}
 
-		if ($deadline > 0 && $secondsLeft <= 0) {
-			if ($publicKey && $lastBuyer && $publicKey.equals($lastBuyer)) return 'claim-winner';
-			return 'claim-settle';
-		}
+		// Round ended: payout is handled by an off-chain bot calling claim_pot.
+		// The frontend shows a passive "settling…" status — there is nothing
+		// for the player to click here, winner or not.
+		if ($deadline > 0 && $secondsLeft <= 0) return 'expired';
 
 		if ($secondsLeft > 0 && $secondsLeft < 15) return 'enter-critical';
 		return 'enter';
@@ -36,8 +39,12 @@
 			const reset = calcTimeExtension($entryCount + 1);
 			return `Pay ${ENTRY_FEE_DISPLAY} · Reset ${formatTimerReset(reset)} · Win ${formatTokenAmountFull($winnerAmount, DECIMALS)}`;
 		}
-		if (state === 'claim-winner') return `Claim your prize: ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT!`;
-		if (state === 'claim-settle') return 'Settle the round for the winner';
+		if (state === 'expired') {
+			const youWon = $publicKey && $lastBuyer && $publicKey.equals($lastBuyer);
+			return youWon
+				? `You won ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT — payout incoming…`
+				: 'Round ended — settling on-chain…';
+		}
 		if (state === 'start-round') return 'Start the next round from the seed pot';
 		if (state === 'seed-round') return 'Deposit $CAT to seed the next round';
 		return '';
@@ -54,6 +61,7 @@
 	}
 </script>
 
+{#if roundLive}
 <div class="sticky-cta">
 	{#if subInfo()}
 		<div class="cta-subinfo">{subInfo()}</div>
@@ -63,11 +71,10 @@
 		class="cta-button"
 		class:cta-gold={ctaState() === 'enter' || ctaState() === 'start-round'}
 		class:cta-red={ctaState() === 'enter-critical'}
-		class:cta-green={ctaState() === 'claim-winner'}
-		class:cta-cyan={ctaState() === 'claim-settle' || ctaState() === 'seed-round'}
+		class:cta-cyan={ctaState() === 'seed-round'}
 		class:cta-pulse={ctaState() === 'enter' || ctaState() === 'enter-critical'}
-		class:cta-confirming={ctaState() === 'confirming'}
-		disabled={ctaState() === 'confirming'}
+		class:cta-confirming={ctaState() === 'confirming' || ctaState() === 'expired'}
+		disabled={ctaState() === 'confirming' || ctaState() === 'expired'}
 		onclick={handleClick}
 	>
 		{#if ctaState() === 'not-connected'}
@@ -78,10 +85,8 @@
 			⚡ Enter — {ENTRY_FEE_DISPLAY} $CAT
 		{:else if ctaState() === 'enter-critical'}
 			⚡ Enter NOW — {ENTRY_FEE_DISPLAY} $CAT
-		{:else if ctaState() === 'claim-winner'}
-			🏆 Claim Your Prize!
-		{:else if ctaState() === 'claim-settle'}
-			Settle Round
+		{:else if ctaState() === 'expired'}
+			<span class="spinner"></span> Settling round…
 		{:else if ctaState() === 'start-round'}
 			Start Next Round →
 		{:else if ctaState() === 'seed-round'}
@@ -89,6 +94,7 @@
 		{/if}
 	</button>
 </div>
+{/if}
 
 <style>
 	.sticky-cta {
@@ -138,10 +144,6 @@
 		color: white;
 	}
 
-	.cta-green {
-		background: linear-gradient(135deg, var(--success-green), #22c55e);
-	}
-
 	.cta-cyan {
 		background: linear-gradient(135deg, var(--accent-cyan), #22d3ee);
 	}
@@ -157,13 +159,43 @@
 		animation: pulse 2s ease-in-out infinite;
 	}
 
+	.spinner {
+		display: inline-block;
+		width: 12px;
+		height: 12px;
+		border: 2px solid currentColor;
+		border-top-color: transparent;
+		border-radius: 50%;
+		animation: spin 0.9s linear infinite;
+		vertical-align: -2px;
+		margin-right: 6px;
+	}
+
+	@keyframes spin {
+		to { transform: rotate(360deg); }
+	}
+
 	@media (max-width: 640px) {
 		.sticky-cta {
-			padding: 12px 16px 20px;
+			padding: 10px 14px 16px;
 		}
 		.cta-button {
 			font-size: 15px;
 			padding: 14px 24px;
+		}
+	}
+
+	@media (max-width: 360px) {
+		.sticky-cta {
+			padding: 8px 12px 12px;
+		}
+		.cta-subinfo {
+			font-size: 11px;
+			margin-bottom: 6px;
+		}
+		.cta-button {
+			font-size: 14px;
+			padding: 12px 18px;
 		}
 	}
 </style>

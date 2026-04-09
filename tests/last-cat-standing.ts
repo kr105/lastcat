@@ -12,6 +12,7 @@ import {
   TOKEN_PROGRAM_ID,
   ASSOCIATED_TOKEN_PROGRAM_ID,
   createMint,
+  createAccount,
   createAssociatedTokenAccount,
   mintTo,
   getAccount,
@@ -22,8 +23,18 @@ import { expect } from "chai";
 
 // ── Test keypairs (must match pubkeys compiled with `testing` feature) ───────
 
-const TEST_MINT_SECRET = Uint8Array.from([119,38,144,117,36,21,151,219,156,76,32,129,186,16,61,68,138,160,8,57,233,116,61,159,77,121,232,108,165,174,248,199,168,148,41,174,2,239,53,99,66,100,154,26,211,109,69,28,76,225,132,212,137,200,66,59,129,152,125,180,74,243,235,242]);
-const TEST_AUTHORITY_SECRET = Uint8Array.from([7,240,200,170,234,223,203,241,15,186,23,186,159,85,125,212,75,193,227,62,123,74,215,47,15,32,187,207,140,130,201,71,178,197,133,138,132,152,26,221,234,185,107,173,140,77,117,138,224,19,106,69,83,155,246,88,233,249,204,190,29,188,201,247]);
+const TEST_MINT_SECRET = Uint8Array.from([
+  119, 38, 144, 117, 36, 21, 151, 219, 156, 76, 32, 129, 186, 16, 61, 68, 138,
+  160, 8, 57, 233, 116, 61, 159, 77, 121, 232, 108, 165, 174, 248, 199, 168,
+  148, 41, 174, 2, 239, 53, 99, 66, 100, 154, 26, 211, 109, 69, 28, 76, 225,
+  132, 212, 137, 200, 66, 59, 129, 152, 125, 180, 74, 243, 235, 242,
+]);
+const TEST_AUTHORITY_SECRET = Uint8Array.from([
+  7, 240, 200, 170, 234, 223, 203, 241, 15, 186, 23, 186, 159, 85, 125, 212, 75,
+  193, 227, 62, 123, 74, 215, 47, 15, 32, 187, 207, 140, 130, 201, 71, 178, 197,
+  133, 138, 132, 152, 26, 221, 234, 185, 107, 173, 140, 77, 117, 138, 224, 19,
+  106, 69, 83, 155, 246, 88, 233, 249, 204, 190, 29, 188, 201, 247,
+]);
 
 const mintKeypair = Keypair.fromSecretKey(TEST_MINT_SECRET);
 const authorityKeypair = Keypair.fromSecretKey(TEST_AUTHORITY_SECRET);
@@ -39,8 +50,8 @@ const BASE_TIME_EXTENSION = 600;
 const MIN_TIME_EXTENSION = 30;
 const DECAY_RATE_BPS = 200;
 const WINNER_FEE_BPS = 9000; // 90%
-const SEED_FEE_BPS = 500;    // 5%
-const BURN_FEE_BPS = 500;    // 5% burned permanently
+const SEED_FEE_BPS = 500; // 5%
+const BURN_FEE_BPS = 500; // 5% burned permanently
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -54,21 +65,39 @@ function calcTimeExtension(entries: number): number {
   return Math.max(MIN_TIME_EXTENSION, result);
 }
 
-async function airdrop(conn: anchor.web3.Connection, pk: PublicKey, lamports: number) {
+async function airdrop(
+  conn: anchor.web3.Connection,
+  pk: PublicKey,
+  lamports: number
+) {
   const sig = await conn.requestAirdrop(pk, lamports);
   await conn.confirmTransaction(sig, "confirmed");
 }
 
-function findGameStatePDA(pid: PublicKey, mint: PublicKey): [PublicKey, number] {
-  return PublicKey.findProgramAddressSync([Buffer.from("game"), mint.toBuffer()], pid);
+function findGameStatePDA(
+  pid: PublicKey,
+  mint: PublicKey
+): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("game"), mint.toBuffer()],
+    pid
+  );
 }
 function findVaultPDA(pid: PublicKey, gs: PublicKey): [PublicKey, number] {
-  return PublicKey.findProgramAddressSync([Buffer.from("vault"), gs.toBuffer()], pid);
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("vault"), gs.toBuffer()],
+    pid
+  );
 }
 function findSeedVaultPDA(pid: PublicKey, gs: PublicKey): [PublicKey, number] {
-  return PublicKey.findProgramAddressSync([Buffer.from("seed_vault"), gs.toBuffer()], pid);
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("seed_vault"), gs.toBuffer()],
+    pid
+  );
 }
-function sleep(ms: number) { return new Promise((r) => setTimeout(r, ms)); }
+function sleep(ms: number) {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
@@ -87,12 +116,15 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
   const player1 = Keypair.generate();
   const player2 = Keypair.generate();
   const player3 = Keypair.generate();
+  const player4 = Keypair.generate();
   const cranker = Keypair.generate();
 
   let player1ATA: PublicKey;
   let player2ATA: PublicKey;
   let player3ATA: PublicKey;
+  let player4TokenAccount: PublicKey;
   let authorityATA: PublicKey;
+  let altMint: PublicKey;
 
   let initialMintSupply: bigint;
 
@@ -108,27 +140,107 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       airdrop(connection, player1.publicKey, sol),
       airdrop(connection, player2.publicKey, sol),
       airdrop(connection, player3.publicKey, sol),
+      airdrop(connection, player4.publicKey, sol),
       airdrop(connection, cranker.publicKey, sol),
     ]);
 
-    tokenMint = await createMint(connection, authorityKeypair, authorityKeypair.publicKey, null, DECIMALS, mintKeypair);
+    tokenMint = await createMint(
+      connection,
+      authorityKeypair,
+      authorityKeypair.publicKey,
+      null,
+      DECIMALS,
+      mintKeypair
+    );
     expect(tokenMint.toBase58()).to.equal(EXPECTED_MINT);
+    altMint = await createMint(
+      connection,
+      authorityKeypair,
+      authorityKeypair.publicKey,
+      null,
+      DECIMALS
+    );
 
-    [gameStatePDA, gameStateBump] = findGameStatePDA(program.programId, tokenMint);
+    [gameStatePDA, gameStateBump] = findGameStatePDA(
+      program.programId,
+      tokenMint
+    );
     [vaultPDA] = findVaultPDA(program.programId, gameStatePDA);
     [seedVaultPDA] = findSeedVaultPDA(program.programId, gameStatePDA);
 
     const amt = BigInt(10_000_000) * BigInt(10 ** DECIMALS);
-    player1ATA = await createAssociatedTokenAccount(connection, player1, tokenMint, player1.publicKey);
-    player2ATA = await createAssociatedTokenAccount(connection, player2, tokenMint, player2.publicKey);
-    player3ATA = await createAssociatedTokenAccount(connection, player3, tokenMint, player3.publicKey);
-    authorityATA = await createAssociatedTokenAccount(connection, authorityKeypair, tokenMint, authorityKeypair.publicKey);
+    player1ATA = await createAssociatedTokenAccount(
+      connection,
+      player1,
+      tokenMint,
+      player1.publicKey
+    );
+    player2ATA = await createAssociatedTokenAccount(
+      connection,
+      player2,
+      tokenMint,
+      player2.publicKey
+    );
+    player3ATA = await createAssociatedTokenAccount(
+      connection,
+      player3,
+      tokenMint,
+      player3.publicKey
+    );
+    player4TokenAccount = await createAccount(
+      connection,
+      player4,
+      tokenMint,
+      player4.publicKey
+    );
+    authorityATA = await createAssociatedTokenAccount(
+      connection,
+      authorityKeypair,
+      tokenMint,
+      authorityKeypair.publicKey
+    );
 
     await Promise.all([
-      mintTo(connection, authorityKeypair, tokenMint, player1ATA, authorityKeypair, amt),
-      mintTo(connection, authorityKeypair, tokenMint, player2ATA, authorityKeypair, amt),
-      mintTo(connection, authorityKeypair, tokenMint, player3ATA, authorityKeypair, amt),
-      mintTo(connection, authorityKeypair, tokenMint, authorityATA, authorityKeypair, amt),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player1ATA,
+        authorityKeypair,
+        amt
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player2ATA,
+        authorityKeypair,
+        amt
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player3ATA,
+        authorityKeypair,
+        amt
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player4TokenAccount,
+        authorityKeypair,
+        amt
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        authorityATA,
+        authorityKeypair,
+        amt
+      ),
     ]);
 
     initialMintSupply = (await getMint(connection, tokenMint)).supply;
@@ -138,16 +250,25 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
   describe("initialize_game", () => {
     it("initializes correctly (no house wallet in state)", async () => {
-      await program.methods.initializeGame()
+      await program.methods
+        .initializeGame()
         .accountsStrict({
-          authority: authorityKeypair.publicKey, tokenMint,
-          gameState: gameStatePDA, vault: vaultPDA, seedVault: seedVaultPDA,
-          systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID, rent: SYSVAR_RENT_PUBKEY,
+          authority: authorityKeypair.publicKey,
+          tokenMint,
+          gameState: gameStatePDA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          systemProgram: SystemProgram.programId,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          rent: SYSVAR_RENT_PUBKEY,
         })
-        .signers([authorityKeypair]).rpc();
+        .signers([authorityKeypair])
+        .rpc();
 
       const gs = await program.account.gameState.fetch(gameStatePDA);
-      expect(gs.authority.toBase58()).to.equal(authorityKeypair.publicKey.toBase58());
+      expect(gs.authority.toBase58()).to.equal(
+        authorityKeypair.publicKey.toBase58()
+      );
       expect(gs.tokenMint.toBase58()).to.equal(tokenMint.toBase58());
       expect(gs.tokenDecimals).to.equal(DECIMALS);
       expect(gs.vault.toBase58()).to.equal(vaultPDA.toBase58());
@@ -165,28 +286,46 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
     it("fails if called again (PDA exists)", async () => {
       try {
-        await program.methods.initializeGame()
+        await program.methods
+          .initializeGame()
           .accountsStrict({
-            authority: authorityKeypair.publicKey, tokenMint,
-            gameState: gameStatePDA, vault: vaultPDA, seedVault: seedVaultPDA,
-            systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID, rent: SYSVAR_RENT_PUBKEY,
+            authority: authorityKeypair.publicKey,
+            tokenMint,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            systemProgram: SystemProgram.programId,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            rent: SYSVAR_RENT_PUBKEY,
           })
-          .signers([authorityKeypair]).rpc();
+          .signers([authorityKeypair])
+          .rpc();
         expect.fail("Should fail");
-      } catch (err) { expect(err).to.exist; }
+      } catch (err) {
+        expect(err).to.exist;
+      }
     });
 
     it("fails with wrong authority", async () => {
       try {
-        await program.methods.initializeGame()
+        await program.methods
+          .initializeGame()
           .accountsStrict({
-            authority: player1.publicKey, tokenMint,
-            gameState: gameStatePDA, vault: vaultPDA, seedVault: seedVaultPDA,
-            systemProgram: SystemProgram.programId, tokenProgram: TOKEN_PROGRAM_ID, rent: SYSVAR_RENT_PUBKEY,
+            authority: player1.publicKey,
+            tokenMint,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            systemProgram: SystemProgram.programId,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            rent: SYSVAR_RENT_PUBKEY,
           })
-          .signers([player1]).rpc();
+          .signers([player1])
+          .rpc();
         expect.fail("Should fail");
-      } catch (err) { expect(err).to.exist; }
+      } catch (err) {
+        expect(err).to.exist;
+      }
     });
   });
 
@@ -194,12 +333,19 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
   describe("deposit (pre-round seeding)", () => {
     it("deposits to seed_vault when inactive", async () => {
-      await program.methods.deposit(new BN(MIN_BUY * 5))
+      await program.methods
+        .deposit(new BN(MIN_BUY * 5))
         .accountsStrict({
-          player: authorityKeypair.publicKey, gameState: gameStatePDA, tokenMint,
-          playerTokenAccount: authorityATA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID,
+          player: authorityKeypair.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          playerTokenAccount: authorityATA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
         })
-        .signers([authorityKeypair]).rpc();
+        .signers([authorityKeypair])
+        .rpc();
 
       const gs = await program.account.gameState.fetch(gameStatePDA);
       expect(gs.seedAmount.toNumber()).to.equal(MIN_BUY * 5);
@@ -208,24 +354,86 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
     it("fails with zero amount", async () => {
       try {
-        await program.methods.deposit(new BN(0))
+        await program.methods
+          .deposit(new BN(0))
           .accountsStrict({
-            player: authorityKeypair.publicKey, gameState: gameStatePDA, tokenMint,
-            playerTokenAccount: authorityATA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID,
+            player: authorityKeypair.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            playerTokenAccount: authorityATA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
           })
-          .signers([authorityKeypair]).rpc();
+          .signers([authorityKeypair])
+          .rpc();
         expect.fail("Should fail");
-      } catch (err: any) { expect(err.toString()).to.include("InvalidAmount"); }
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidAmount");
+      }
     });
 
     it("multiple deposits accumulate", async () => {
-      await program.methods.deposit(new BN(MIN_BUY))
+      await program.methods
+        .deposit(new BN(MIN_BUY))
         .accountsStrict({
-          player: player1.publicKey, gameState: gameStatePDA, tokenMint,
-          playerTokenAccount: player1ATA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID,
+          player: player1.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          playerTokenAccount: player1ATA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
         })
-        .signers([player1]).rpc();
-      expect((await program.account.gameState.fetch(gameStatePDA)).seedAmount.toNumber()).to.equal(MIN_BUY * 6);
+        .signers([player1])
+        .rpc();
+      expect(
+        (
+          await program.account.gameState.fetch(gameStatePDA)
+        ).seedAmount.toNumber()
+      ).to.equal(MIN_BUY * 6);
+    });
+
+    it("rejects a mismatched token mint account", async () => {
+      try {
+        await program.methods
+          .deposit(new BN(MIN_BUY))
+          .accountsStrict({
+            player: player1.publicKey,
+            gameState: gameStatePDA,
+            tokenMint: altMint,
+            playerTokenAccount: player1ATA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([player1])
+          .rpc();
+        expect.fail("Should fail");
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidMint");
+      }
+    });
+
+    it("rejects a non-canonical seed vault", async () => {
+      try {
+        await program.methods
+          .deposit(new BN(MIN_BUY))
+          .accountsStrict({
+            player: player1.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            playerTokenAccount: player1ATA,
+            vault: vaultPDA,
+            seedVault: authorityATA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([player1])
+          .rpc();
+        expect.fail("Should fail");
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidSeedVault");
+      }
     });
   });
 
@@ -233,13 +441,20 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
   describe("start_round", () => {
     it("starts round 1", async () => {
-      const preSeed = (await program.account.gameState.fetch(gameStatePDA)).seedAmount.toNumber();
-      await program.methods.startRound()
+      const preSeed = (
+        await program.account.gameState.fetch(gameStatePDA)
+      ).seedAmount.toNumber();
+      await program.methods
+        .startRound()
         .accountsStrict({
-          caller: player1.publicKey, gameState: gameStatePDA,
-          vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID,
+          caller: authorityKeypair.publicKey,
+          gameState: gameStatePDA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
         })
-        .signers([player1]).rpc();
+        .signers([authorityKeypair])
+        .rpc();
 
       const gs = await program.account.gameState.fetch(gameStatePDA);
       expect(gs.isActive).to.equal(true);
@@ -249,11 +464,59 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
     it("fails if already active", async () => {
       try {
-        await program.methods.startRound()
-          .accountsStrict({ caller: player1.publicKey, gameState: gameStatePDA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-          .signers([player1]).rpc();
+        await program.methods
+          .startRound()
+          .accountsStrict({
+            caller: authorityKeypair.publicKey,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([authorityKeypair])
+          .rpc();
         expect.fail("Should fail");
-      } catch (err: any) { expect(err.toString()).to.include("RoundAlreadyActive"); }
+      } catch (err: any) {
+        expect(err.toString()).to.include("RoundAlreadyActive");
+      }
+    });
+
+    it("rejects unauthorized callers", async () => {
+      try {
+        await program.methods
+          .startRound()
+          .accountsStrict({
+            caller: player1.publicKey,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([player1])
+          .rpc();
+        expect.fail("Should fail");
+      } catch (err: any) {
+        expect(err.toString()).to.include("UnauthorizedRoundStarter");
+      }
+    });
+
+    it("rejects a non-canonical vault account", async () => {
+      try {
+        await program.methods
+          .startRound()
+          .accountsStrict({
+            caller: authorityKeypair.publicKey,
+            gameState: gameStatePDA,
+            vault: authorityATA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([authorityKeypair])
+          .rpc();
+        expect.fail("Should fail");
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidVault");
+      }
     });
   });
 
@@ -261,32 +524,63 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
   describe("enter_round", () => {
     it("first entry sets deadline to now + 600", async () => {
-      await program.methods.enterRound()
-        .accountsStrict({ player: player1.publicKey, gameState: gameStatePDA, playerTokenAccount: player1ATA, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([player1]).rpc();
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player1.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player1ATA,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player1])
+        .rpc();
 
       const gs = await program.account.gameState.fetch(gameStatePDA);
       expect(gs.lastBuyer.toBase58()).to.equal(player1.publicKey.toBase58());
       expect(gs.entryCount.toNumber()).to.equal(1);
       const slot = await connection.getSlot();
       const bt = await connection.getBlockTime(slot);
-      expect(gs.deadline.toNumber()).to.be.approximately(bt! + BASE_TIME_EXTENSION, 5);
+      expect(gs.deadline.toNumber()).to.be.approximately(
+        bt! + BASE_TIME_EXTENSION,
+        5
+      );
     });
 
     it("second entry updates last_buyer", async () => {
-      await program.methods.enterRound()
-        .accountsStrict({ player: player2.publicKey, gameState: gameStatePDA, playerTokenAccount: player2ATA, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([player2]).rpc();
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player2.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player2ATA,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player2])
+        .rpc();
       const gs = await program.account.gameState.fetch(gameStatePDA);
       expect(gs.lastBuyer.toBase58()).to.equal(player2.publicKey.toBase58());
       expect(gs.entryCount.toNumber()).to.equal(2);
     });
 
     it("third entry works", async () => {
-      await program.methods.enterRound()
-        .accountsStrict({ player: player3.publicKey, gameState: gameStatePDA, playerTokenAccount: player3ATA, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([player3]).rpc();
-      expect((await program.account.gameState.fetch(gameStatePDA)).entryCount.toNumber()).to.equal(3);
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player3.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player3ATA,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player3])
+        .rpc();
+      expect(
+        (
+          await program.account.gameState.fetch(gameStatePDA)
+        ).entryCount.toNumber()
+      ).to.equal(3);
     });
 
     it("pot matches vault balance", async () => {
@@ -297,10 +591,22 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
     });
 
     it("same player can re-enter", async () => {
-      await program.methods.enterRound()
-        .accountsStrict({ player: player1.publicKey, gameState: gameStatePDA, playerTokenAccount: player1ATA, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([player1]).rpc();
-      expect((await program.account.gameState.fetch(gameStatePDA)).entryCount.toNumber()).to.equal(4);
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player1.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player1ATA,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player1])
+        .rpc();
+      expect(
+        (
+          await program.account.gameState.fetch(gameStatePDA)
+        ).entryCount.toNumber()
+      ).to.equal(4);
     });
   });
 
@@ -308,13 +614,22 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
 
   describe("deposit (mid-round pot boost)", () => {
     it("deposits to vault when active", async () => {
-      const potBefore = (await program.account.gameState.fetch(gameStatePDA)).potAmount.toNumber();
-      await program.methods.deposit(new BN(MIN_BUY * 2))
+      const potBefore = (
+        await program.account.gameState.fetch(gameStatePDA)
+      ).potAmount.toNumber();
+      await program.methods
+        .deposit(new BN(MIN_BUY * 2))
         .accountsStrict({
-          player: player1.publicKey, gameState: gameStatePDA, tokenMint,
-          playerTokenAccount: player1ATA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID,
+          player: player1.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          playerTokenAccount: player1ATA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
         })
-        .signers([player1]).rpc();
+        .signers([player1])
+        .rpc();
       const gs = await program.account.gameState.fetch(gameStatePDA);
       expect(gs.potAmount.toNumber()).to.equal(potBefore + MIN_BUY * 2);
       expect(gs.seedAmount.toNumber()).to.equal(0);
@@ -327,16 +642,29 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
     it("fails if not expired", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       try {
-        await program.methods.claimPot()
+        await program.methods
+          .claimPot()
           .accountsStrict({
-            caller: cranker.publicKey, gameState: gameStatePDA, tokenMint,
-            winner: gs.lastBuyer, winnerTokenAccount: getAssociatedTokenAddressSync(tokenMint, gs.lastBuyer),
-            vault: vaultPDA, seedVault: seedVaultPDA,
-            tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+            caller: cranker.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            winner: gs.lastBuyer,
+            winnerTokenAccount: getAssociatedTokenAddressSync(
+              tokenMint,
+              gs.lastBuyer
+            ),
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
-          .signers([cranker]).rpc();
+          .signers([cranker])
+          .rpc();
         expect.fail("Should fail");
-      } catch (err: any) { expect(err.toString()).to.include("RoundNotExpired"); }
+      } catch (err: any) {
+        expect(err.toString()).to.include("RoundNotExpired");
+      }
     });
 
     it("fails with wrong winner", async () => {
@@ -344,16 +672,26 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       const fake = player2.publicKey;
       if (gs.lastBuyer.equals(fake)) return;
       try {
-        await program.methods.claimPot()
+        await program.methods
+          .claimPot()
           .accountsStrict({
-            caller: cranker.publicKey, gameState: gameStatePDA, tokenMint,
-            winner: fake, winnerTokenAccount: getAssociatedTokenAddressSync(tokenMint, fake),
-            vault: vaultPDA, seedVault: seedVaultPDA,
-            tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+            caller: cranker.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            winner: fake,
+            winnerTokenAccount: getAssociatedTokenAddressSync(tokenMint, fake),
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
-          .signers([cranker]).rpc();
+          .signers([cranker])
+          .rpc();
         expect.fail("Should fail");
-      } catch (err: any) { expect(err.toString()).to.include("InvalidWinner"); }
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidWinner");
+      }
     });
   });
 
@@ -362,9 +700,12 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
   describe("full round 1 claim (burn verification)", () => {
     let winnerBalanceBefore: bigint;
     let supplyBeforeClaim: bigint;
+    let seedBeforeClaim = 0;
 
     it("add entries to reach 30s timer", async () => {
-      const current = (await program.account.gameState.fetch(gameStatePDA)).entryCount.toNumber();
+      const current = (
+        await program.account.gameState.fetch(gameStatePDA)
+      ).entryCount.toNumber();
       const players = [
         { kp: player1, ata: player1ATA },
         { kp: player2, ata: player2ATA },
@@ -372,21 +713,48 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       ];
       for (let i = 0; i < 150 - current; i++) {
         const p = players[i % 3];
-        await program.methods.enterRound()
-          .accountsStrict({ player: p.kp.publicKey, gameState: gameStatePDA, playerTokenAccount: p.ata, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-          .signers([p.kp]).rpc();
+        await program.methods
+          .enterRound()
+          .accountsStrict({
+            player: p.kp.publicKey,
+            gameState: gameStatePDA,
+            playerTokenAccount: p.ata,
+            vault: vaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([p.kp])
+          .rpc();
       }
-      expect((await program.account.gameState.fetch(gameStatePDA)).entryCount.toNumber()).to.equal(150);
+      expect(
+        (
+          await program.account.gameState.fetch(gameStatePDA)
+        ).entryCount.toNumber()
+      ).to.equal(150);
     });
 
     it("one more entry → 30s timer, record state", async () => {
-      await program.methods.enterRound()
-        .accountsStrict({ player: player1.publicKey, gameState: gameStatePDA, playerTokenAccount: player1ATA, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([player1]).rpc();
-      expect((await program.account.gameState.fetch(gameStatePDA)).entryCount.toNumber()).to.equal(151);
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player1.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player1ATA,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player1])
+        .rpc();
+      expect(
+        (
+          await program.account.gameState.fetch(gameStatePDA)
+        ).entryCount.toNumber()
+      ).to.equal(151);
 
       winnerBalanceBefore = (await getAccount(connection, player1ATA)).amount;
       supplyBeforeClaim = (await getMint(connection, tokenMint)).supply;
+      seedBeforeClaim = Number(
+        (await getAccount(connection, seedVaultPDA)).amount
+      );
     });
 
     it("wait for expiry", async () => {
@@ -410,14 +778,22 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       const winnerATA = getAssociatedTokenAddressSync(tokenMint, winner);
 
       // Cranker (not winner) claims — permissionless
-      await program.methods.claimPot()
+      await program.methods
+        .claimPot()
         .accountsStrict({
-          caller: cranker.publicKey, gameState: gameStatePDA, tokenMint,
-          winner, winnerTokenAccount: winnerATA,
-          vault: vaultPDA, seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+          caller: cranker.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          winner,
+          winnerTokenAccount: winnerATA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: SystemProgram.programId,
         })
-        .signers([cranker]).rpc();
+        .signers([cranker])
+        .rpc();
 
       // Verify state reset
       const newGs = await program.account.gameState.fetch(gameStatePDA);
@@ -427,13 +803,17 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       expect(newGs.entryCount.toNumber()).to.equal(0);
 
       // Verify winner payout (90%)
-      const winnerAfter = Number((await getAccount(connection, winnerATA)).amount);
+      const winnerAfter = Number(
+        (await getAccount(connection, winnerATA)).amount
+      );
       const winnerReceived = winnerAfter - Number(winnerBalanceBefore);
       expect(winnerReceived).to.equal(expectedWinner);
 
       // Verify seed (5% + rounding dust)
-      const seedVaultBal = Number((await getAccount(connection, seedVaultPDA)).amount);
-      expect(seedVaultBal).to.equal(expectedSeed);
+      const seedVaultBal = Number(
+        (await getAccount(connection, seedVaultPDA)).amount
+      );
+      expect(seedVaultBal).to.equal(seedBeforeClaim + expectedSeed);
       expect(newGs.seedAmount.toNumber()).to.equal(expectedSeed);
 
       // *** CRITICAL: Verify burn reduced total supply ***
@@ -442,16 +822,22 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       expect(actualBurned).to.equal(expectedBurn);
 
       // Verify vault is empty
-      expect(Number((await getAccount(connection, vaultPDA)).amount)).to.equal(0);
+      expect(Number((await getAccount(connection, vaultPDA)).amount)).to.equal(
+        0
+      );
 
       // Verify everything adds up (winner + seed + burned = vault)
-      expect(winnerReceived + seedVaultBal + actualBurned).to.equal(vaultBal);
+      expect(
+        winnerReceived + (seedVaultBal - seedBeforeClaim) + actualBurned
+      ).to.equal(vaultBal);
 
       console.log(`    Vault: ${vaultBal}`);
       console.log(`    Winner (90%): ${winnerReceived}`);
       console.log(`    Burned (5%):  ${actualBurned} 🔥`);
-      console.log(`    Seed   (5%):  ${seedVaultBal}`);
-      console.log(`    Supply before: ${supplyBeforeClaim}, after: ${supplyAfter}`);
+      console.log(`    Seed   (5%):  ${seedVaultBal - seedBeforeClaim}`);
+      console.log(
+        `    Supply before: ${supplyBeforeClaim}, after: ${supplyAfter}`
+      );
     });
   });
 
@@ -464,9 +850,17 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       const seedBefore = gs.seedAmount.toNumber();
       expect(seedBefore).to.be.greaterThan(0);
 
-      await program.methods.startRound()
-        .accountsStrict({ caller: player2.publicKey, gameState: gameStatePDA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-        .signers([player2]).rpc();
+      await program.methods
+        .startRound()
+        .accountsStrict({
+          caller: authorityKeypair.publicKey,
+          gameState: gameStatePDA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([authorityKeypair])
+        .rpc();
 
       const newGs = await program.account.gameState.fetch(gameStatePDA);
       expect(newGs.isActive).to.equal(true);
@@ -482,9 +876,17 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       ];
       for (let i = 0; i < 151; i++) {
         const p = players[i % 3];
-        await program.methods.enterRound()
-          .accountsStrict({ player: p.kp.publicKey, gameState: gameStatePDA, playerTokenAccount: p.ata, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-          .signers([p.kp]).rpc();
+        await program.methods
+          .enterRound()
+          .accountsStrict({
+            player: p.kp.publicKey,
+            gameState: gameStatePDA,
+            playerTokenAccount: p.ata,
+            vault: vaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([p.kp])
+          .rpc();
       }
 
       const gs = await program.account.gameState.fetch(gameStatePDA);
@@ -496,16 +898,26 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       await sleep(35000);
 
       const winnerATA = getAssociatedTokenAddressSync(tokenMint, lastBuyer);
-      const winnerBefore = Number((await getAccount(connection, winnerATA)).amount);
+      const winnerBefore = Number(
+        (await getAccount(connection, winnerATA)).amount
+      );
 
-      await program.methods.claimPot()
+      await program.methods
+        .claimPot()
         .accountsStrict({
-          caller: cranker.publicKey, gameState: gameStatePDA, tokenMint,
-          winner: lastBuyer, winnerTokenAccount: winnerATA,
-          vault: vaultPDA, seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_PROGRAM_ID, associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId,
+          caller: cranker.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          winner: lastBuyer,
+          winnerTokenAccount: winnerATA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: SystemProgram.programId,
         })
-        .signers([cranker]).rpc();
+        .signers([cranker])
+        .rpc();
 
       const finalGs = await program.account.gameState.fetch(gameStatePDA);
       expect(finalGs.round.toNumber()).to.equal(3);
@@ -517,7 +929,9 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
       expect(burned).to.equal(expectedBurn);
 
-      console.log(`    Round 2 burned: ${burned} 🔥 (supply: ${supplyBefore} → ${supplyAfter})`);
+      console.log(
+        `    Round 2 burned: ${burned} 🔥 (supply: ${supplyBefore} → ${supplyAfter})`
+      );
     }).timeout(180000);
   });
 
@@ -527,45 +941,272 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
     it("enter_round rejects mismatched player/token account", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       if (!gs.isActive) {
-        const seedBal = Number((await getAccount(connection, seedVaultPDA)).amount);
+        const seedBal = Number(
+          (await getAccount(connection, seedVaultPDA)).amount
+        );
         if (seedBal < MIN_BUY) {
-          await program.methods.deposit(new BN(MIN_BUY))
+          await program.methods
+            .deposit(new BN(MIN_BUY))
             .accountsStrict({
-              player: authorityKeypair.publicKey, gameState: gameStatePDA, tokenMint,
-              playerTokenAccount: authorityATA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID,
+              player: authorityKeypair.publicKey,
+              gameState: gameStatePDA,
+              tokenMint,
+              playerTokenAccount: authorityATA,
+              vault: vaultPDA,
+              seedVault: seedVaultPDA,
+              tokenProgram: TOKEN_PROGRAM_ID,
             })
-            .signers([authorityKeypair]).rpc();
+            .signers([authorityKeypair])
+            .rpc();
         }
-        await program.methods.startRound()
-          .accountsStrict({ caller: player1.publicKey, gameState: gameStatePDA, vault: vaultPDA, seedVault: seedVaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-          .signers([player1]).rpc();
+        await program.methods
+          .startRound()
+          .accountsStrict({
+            caller: authorityKeypair.publicKey,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([authorityKeypair])
+          .rpc();
       }
 
       try {
-        await program.methods.enterRound()
-          .accountsStrict({ player: player1.publicKey, gameState: gameStatePDA, playerTokenAccount: player2ATA, vault: vaultPDA, tokenProgram: TOKEN_PROGRAM_ID })
-          .signers([player1]).rpc();
+        await program.methods
+          .enterRound()
+          .accountsStrict({
+            player: player1.publicKey,
+            gameState: gameStatePDA,
+            playerTokenAccount: player2ATA,
+            vault: vaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([player1])
+          .rpc();
         expect.fail("Should reject");
-      } catch (err: any) { expect(err.toString()).to.include("InvalidTokenAccountOwner"); }
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidTokenAccountOwner");
+      }
     });
+  });
+
+  describe("claim_pot security and payout edge cases", () => {
+    it("requires the winner ATA to exist before claim_pot", async () => {
+      const gs = await program.account.gameState.fetch(gameStatePDA);
+      if (!gs.isActive) {
+        const seedBal = Number(
+          (await getAccount(connection, seedVaultPDA)).amount
+        );
+        if (seedBal < MIN_BUY) {
+          await program.methods
+            .deposit(new BN(MIN_BUY))
+            .accountsStrict({
+              player: authorityKeypair.publicKey,
+              gameState: gameStatePDA,
+              tokenMint,
+              playerTokenAccount: authorityATA,
+              vault: vaultPDA,
+              seedVault: seedVaultPDA,
+              tokenProgram: TOKEN_PROGRAM_ID,
+            })
+            .signers([authorityKeypair])
+            .rpc();
+        }
+        await program.methods
+          .startRound()
+          .accountsStrict({
+            caller: authorityKeypair.publicKey,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([authorityKeypair])
+          .rpc();
+      }
+
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player4.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player4TokenAccount,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player4])
+        .rpc();
+
+      const freshWinnerAta = getAssociatedTokenAddressSync(
+        tokenMint,
+        player4.publicKey
+      );
+      const preClaimAtaInfo = await connection.getAccountInfo(freshWinnerAta);
+      expect(preClaimAtaInfo).to.equal(null);
+
+      await sleep(35000);
+
+      try {
+        await program.methods
+          .claimPot()
+          .accountsStrict({
+            caller: cranker.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            winner: player4.publicKey,
+            winnerTokenAccount: freshWinnerAta,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
+          })
+          .signers([cranker])
+          .rpc();
+        expect.fail("Should fail");
+      } catch (err) {
+        expect(err).to.exist;
+      }
+
+      await createAssociatedTokenAccount(
+        connection,
+        cranker,
+        tokenMint,
+        player4.publicKey
+      );
+
+      await program.methods
+        .claimPot()
+        .accountsStrict({
+          caller: cranker.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          winner: player4.publicKey,
+          winnerTokenAccount: freshWinnerAta,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: SystemProgram.programId,
+        })
+        .signers([cranker])
+        .rpc();
+
+      const postClaimWinnerAta = await getAccount(connection, freshWinnerAta);
+      expect(Number(postClaimWinnerAta.amount)).to.be.greaterThan(0);
+    }).timeout(60000);
+
+    it("rejects claim_pot with a mismatched mint account", async () => {
+      const seedBal = Number(
+        (await getAccount(connection, seedVaultPDA)).amount
+      );
+      if (seedBal < MIN_BUY) {
+        await program.methods
+          .deposit(new BN(MIN_BUY))
+          .accountsStrict({
+            player: authorityKeypair.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            playerTokenAccount: authorityATA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([authorityKeypair])
+          .rpc();
+      }
+
+      await program.methods
+        .startRound()
+        .accountsStrict({
+          caller: authorityKeypair.publicKey,
+          gameState: gameStatePDA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([authorityKeypair])
+        .rpc();
+
+      await program.methods
+        .enterRound()
+        .accountsStrict({
+          player: player1.publicKey,
+          gameState: gameStatePDA,
+          playerTokenAccount: player1ATA,
+          vault: vaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .signers([player1])
+        .rpc();
+
+      await sleep(35000);
+
+      const winnerAta = getAssociatedTokenAddressSync(
+        tokenMint,
+        player1.publicKey
+      );
+
+      try {
+        await program.methods
+          .claimPot()
+          .accountsStrict({
+            caller: cranker.publicKey,
+            gameState: gameStatePDA,
+            tokenMint: altMint,
+            winner: player1.publicKey,
+            winnerTokenAccount: winnerAta,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            tokenProgram: TOKEN_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
+          })
+          .signers([cranker])
+          .rpc();
+        expect.fail("Should fail");
+      } catch (err: any) {
+        expect(err.toString()).to.include("InvalidMint");
+      }
+    }).timeout(60000);
   });
 
   // ── Timer decay (pure math) ───────────────────────────────────────────
 
   describe("timer decay formula", () => {
-    it("0 entries → 600s", () => { expect(calcTimeExtension(0)).to.equal(600); });
-    it("1 entry → 588s", () => { expect(calcTimeExtension(1)).to.equal(588); });
-    it("20 entries → 392s", () => { expect(calcTimeExtension(20)).to.equal(392); });
-    it("50 entries → 202s", () => { expect(calcTimeExtension(50)).to.equal(202); });
-    it("100 entries → 58s", () => { expect(calcTimeExtension(100)).to.equal(58); });
-    it("150 entries → 30s (floor)", () => { expect(calcTimeExtension(150)).to.equal(30); });
-    it("200+ → still 30s", () => { expect(calcTimeExtension(200)).to.equal(30); });
+    it("0 entries → 600s", () => {
+      expect(calcTimeExtension(0)).to.equal(600);
+    });
+    it("1 entry → 588s", () => {
+      expect(calcTimeExtension(1)).to.equal(588);
+    });
+    it("20 entries → 392s", () => {
+      expect(calcTimeExtension(20)).to.equal(392);
+    });
+    it("50 entries → 202s", () => {
+      expect(calcTimeExtension(50)).to.equal(202);
+    });
+    it("100 entries → 58s", () => {
+      expect(calcTimeExtension(100)).to.equal(58);
+    });
+    it("150 entries → 30s (floor)", () => {
+      expect(calcTimeExtension(150)).to.equal(30);
+    });
+    it("200+ → still 30s", () => {
+      expect(calcTimeExtension(200)).to.equal(30);
+    });
     it("never below MIN_TIME_EXTENSION", () => {
-      for (let i = 0; i <= 300; i++) expect(calcTimeExtension(i)).to.be.at.least(MIN_TIME_EXTENSION);
+      for (let i = 0; i <= 300; i++)
+        expect(calcTimeExtension(i)).to.be.at.least(MIN_TIME_EXTENSION);
     });
     it("monotonically decreasing", () => {
       let prev = calcTimeExtension(0);
-      for (let i = 1; i <= 200; i++) { const c = calcTimeExtension(i); expect(c).to.be.at.most(prev); prev = c; }
+      for (let i = 1; i <= 200; i++) {
+        const c = calcTimeExtension(i);
+        expect(c).to.be.at.most(prev);
+        prev = c;
+      }
     });
   });
 
@@ -577,7 +1218,9 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
     });
 
     it("remainder pattern: total always matches, dust → seed", () => {
-      for (const bal of [1, 3, 7, 11, 100, 999, 10001, 1_000_000_000, 999_999_999_999]) {
+      for (const bal of [
+        1, 3, 7, 11, 100, 999, 10001, 1_000_000_000, 999_999_999_999,
+      ]) {
         const winner = Math.floor((bal * WINNER_FEE_BPS) / 10000);
         const burn = Math.floor((bal * BURN_FEE_BPS) / 10000);
         const seed = bal - winner - burn;

@@ -1,9 +1,12 @@
 <script lang="ts">
-	import { potAmount, winnerAmount, seedAmount, lastBuyer } from '$lib/stores/game';
+	import { potAmount, winnerAmount, seedAmount, lastBuyer, isActive } from '$lib/stores/game';
+	import { secondsLeft } from '$lib/stores/clock';
 	import { publicKey } from '$lib/stores/wallet';
 	import { formatTokenAmountFull, truncateAddress } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 	import { PublicKey } from '@solana/web3.js';
+
+	let roundLive = $derived($isActive && $secondsLeft > 0);
 
 	let isLeader = $derived(
 		$publicKey && $lastBuyer && !$lastBuyer.equals(PublicKey.default)
@@ -18,6 +21,7 @@
 	);
 </script>
 
+{#if roundLive}
 <div class="pool-card">
 	<div class="shimmer-overlay"></div>
 
@@ -57,6 +61,7 @@
 		</div>
 	{/if}
 </div>
+{/if}
 
 <style>
 	.pool-card {

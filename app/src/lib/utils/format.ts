@@ -1,4 +1,12 @@
-import { DECIMALS } from '$lib/solana/constants';
+import { DECIMALS, SOLSCAN_BASE } from '$lib/solana/constants';
+
+export function solscanAddress(addr: string): string {
+	return `${SOLSCAN_BASE}/account/${addr}`;
+}
+
+export function solscanTx(sig: string): string {
+	return `${SOLSCAN_BASE}/tx/${sig}`;
+}
 
 export function truncateAddress(address: string, chars = 4): string {
 	if (address.length <= chars * 2 + 3) return address;

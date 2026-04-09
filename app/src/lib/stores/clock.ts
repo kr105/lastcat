@@ -15,29 +15,34 @@ function createClockStore() {
 		degraded: false,
 	});
 
-	let rafId: number | null = null;
+	// Use setInterval rather than requestAnimationFrame so the clock keeps
+	// advancing when the tab is hidden. RAF is paused on inactive tabs, which
+	// would freeze the countdown (and silence the tick/tock audio). setInterval
+	// is throttled to ~1Hz in background tabs — still enough to cross whole
+	// seconds and fire ticks. 50ms (~20fps) is plenty smooth when visible.
+	let intervalId: ReturnType<typeof setInterval> | null = null;
 
 	function tick() {
 		update((s) => ({
 			...s,
 			now: (Date.now() + s.offset) / 1000,
 		}));
-		rafId = requestAnimationFrame(tick);
 	}
 
 	return {
 		subscribe,
 
 		start: () => {
-			if (rafId === null) {
+			if (intervalId === null) {
 				tick();
+				intervalId = setInterval(tick, 50);
 			}
 		},
 
 		stop: () => {
-			if (rafId !== null) {
-				cancelAnimationFrame(rafId);
-				rafId = null;
+			if (intervalId !== null) {
+				clearInterval(intervalId);
+				intervalId = null;
 			}
 		},
 

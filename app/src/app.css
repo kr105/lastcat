@@ -5,8 +5,8 @@
 	--surface: #18181b;
 	--surface-border: #27272a;
 	--text-primary: #fafafa;
-	--text-secondary: #a1a1aa;
-	--text-muted: #71717a;
+	--text-secondary: #b8b8c0;  /* bumped from #a1a1aa for WCAG AA on --bg */
+	--text-muted: #8a8a93;       /* bumped from #71717a for AA on --bg */
 	--accent-gold: #facc15;
 	--accent-cyan: #67e8f9;
 	--warning-orange: #fb923c;
@@ -57,6 +57,18 @@ button {
 	cursor: pointer;
 	border: none;
 	outline: none;
+}
+
+/* Visible focus for keyboard users on every interactive element. */
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+	outline: 2px solid var(--accent-cyan);
+	outline-offset: 2px;
+	border-radius: 4px;
 }
 
 /* ── Utilities ─────────────────────────────────────────────────────────── */
@@ -118,8 +130,8 @@ button {
 }
 
 @keyframes pulseRing {
-	0% { transform: scale(1); opacity: 0.5; }
-	100% { transform: scale(2); opacity: 0; }
+	0% { transform: translate(-50%, -50%) scale(1); opacity: 0.5; }
+	100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
 }
 
 @keyframes pop {
