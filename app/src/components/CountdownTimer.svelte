@@ -1,0 +1,135 @@
+<script lang="ts">
+	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
+	import { isActive, deadline } from '$lib/stores/game';
+	import { formatTimer } from '$lib/utils/format';
+
+	let urgency = $derived($timerUrgency);
+	let displayTime = $derived(formatTimer($secondsLeft));
+	let showSubMs = $derived($secondsLeft > 0 && $secondsLeft < 60);
+	let waiting = $derived($isActive && $deadline === 0);
+
+	let subtitle = $derived(() => {
+		if (waiting) return 'Waiting for first entry...';
+		if (urgency === 'expired') return "Time's up!";
+		if (urgency === 'critical') return 'FINAL SECONDS!';
+		if (urgency === 'warning') return 'Running low...';
+		return 'Until someone wins';
+	});
+
+	let colorClass = $derived(() => {
+		if (urgency === 'critical') return 'timer-red';
+		if (urgency === 'warning') return 'timer-orange';
+		if (urgency === 'expired') return 'timer-red';
+		return 'timer-cyan';
+	});
+</script>
+
+<div class="timer-container">
+	<div
+		class="timer-glow"
+		class:glow-cyan={urgency === 'safe'}
+		class:glow-orange={urgency === 'warning'}
+		class:glow-red={urgency === 'critical' || urgency === 'expired'}
+	></div>
+
+	{#if urgency === 'critical' && $secondsLeft > 0}
+		<div class="pulse-ring"></div>
+		<div class="pulse-ring delay"></div>
+	{/if}
+
+	<div
+		class="timer-display mono {colorClass()}"
+		class:animate-shake={urgency === 'critical' && $secondsLeft > 0}
+	>
+		{#if waiting}
+			<span class="timer-waiting">--:--</span>
+		{:else if !$isActive}
+			<span class="timer-waiting">--:--</span>
+		{:else}
+			{displayTime}
+		{/if}
+	</div>
+
+	<div class="timer-subtitle {colorClass()}">
+		{#if !$isActive}
+			Between rounds
+		{:else}
+			{subtitle()}
+		{/if}
+	</div>
+</div>
+
+<style>
+	.timer-container {
+		position: relative;
+		text-align: center;
+		padding: 32px 24px 24px;
+	}
+
+	.timer-glow {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		width: 300px;
+		height: 300px;
+		border-radius: 50%;
+		filter: blur(80px);
+		opacity: 0.15;
+		pointer-events: none;
+		transition: background 0.5s;
+	}
+
+	.glow-cyan { background: var(--accent-cyan); }
+	.glow-orange { background: var(--warning-orange); }
+	.glow-red { background: var(--critical-red); }
+
+	.pulse-ring {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		width: 200px;
+		height: 200px;
+		border: 2px solid var(--critical-red);
+		border-radius: 50%;
+		animation: pulseRing 1.5s ease-out infinite;
+		pointer-events: none;
+	}
+
+	.pulse-ring.delay {
+		animation-delay: 0.75s;
+	}
+
+	.timer-display {
+		font-size: 72px;
+		font-weight: 700;
+		letter-spacing: 4px;
+		position: relative;
+		z-index: 1;
+		transition: color 0.3s;
+	}
+
+	.timer-waiting {
+		opacity: 0.4;
+	}
+
+	.timer-cyan { color: var(--accent-cyan); }
+	.timer-orange { color: var(--warning-orange); }
+	.timer-red { color: var(--critical-red); }
+
+	.timer-subtitle {
+		font-size: 14px;
+		font-weight: 500;
+		margin-top: 8px;
+		position: relative;
+		z-index: 1;
+		opacity: 0.8;
+	}
+
+	@media (max-width: 640px) {
+		.timer-display {
+			font-size: 48px;
+		}
+	}
+</style>
