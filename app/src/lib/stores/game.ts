@@ -27,7 +27,7 @@ function createMockGameState(): GameState {
     vault: PublicKey.default,
     seedVault: PublicKey.default,
     lastBuyer: new PublicKey("7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV"),
-    deadline: Math.floor(Date.now() / 1000) - 30, // DEMO: round already ended
+    deadline: Math.floor(Date.now() / 1000) + 35, // mock active round
     potAmount: 2_450_000 * 10 ** DECIMALS,
     seedAmount: 0,
     entryCount: 47,
@@ -69,6 +69,19 @@ function createGameStore() {
       update((s) => ({
         ...s,
         gameState: s.gameState ? { ...s.gameState, deadline: unixSeconds } : s.gameState,
+      })),
+
+    setIsActive: (active: boolean) =>
+      update((s) => ({
+        ...s,
+        gameState: s.gameState ? { ...s.gameState, isActive: active } : s.gameState,
+      })),
+
+    setSeedAmount: (amount: number) =>
+      update((s) => ({
+        ...s,
+        seedVaultBalance: amount,
+        gameState: s.gameState ? { ...s.gameState, seedAmount: amount } : s.gameState,
       })),
 
     setLoading: (loading: boolean) => update((s) => ({ ...s, loading })),

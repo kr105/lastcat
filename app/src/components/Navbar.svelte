@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { walletStore, isConnected } from '$lib/stores/wallet';
 	import { round, entryCount } from '$lib/stores/game';
-	import { truncateAddress } from '$lib/utils/format';
 
 	function handleConnect() {
 		walletStore.connect();
@@ -21,19 +20,10 @@
 
 <nav class="navbar">
 	<div class="navbar-left">
-		<div class="logo-container">
+		<a class="logo-container" href="/">
 			<img src="/catlogo.jpg" alt="" class="logo" onerror={(e) => { e.currentTarget.style.display = 'none'; }} />
 			<span class="logo-text">Last Cat Standing</span>
-		</div>
-		{#if $round > 0}
-			<div class="round-info">
-				<span class="round-label">Round</span>
-				<span class="round-number">#{$round}</span>
-				<span class="round-sep">·</span>
-				<span class="round-count">{$entryCount}</span>
-				<span class="round-label">players</span>
-			</div>
-		{/if}
+		</a>
 	</div>
 
 	<div class="navbar-right">
@@ -82,6 +72,12 @@
 		display: flex;
 		align-items: center;
 		gap: 10px;
+		text-decoration: none;
+		color: inherit;
+	}
+
+	.logo-container:hover {
+		text-decoration: none;
 	}
 
 	.logo {
@@ -95,45 +91,6 @@
 		font-weight: 700;
 		font-size: 18px;
 		color: var(--text-primary);
-	}
-
-	.round-info {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		padding: 9px 18px;
-		font-size: 16px;
-		font-family: var(--font-mono);
-		color: var(--text-primary);
-		background: var(--surface);
-		border: 1px solid var(--surface-border);
-		border-radius: 999px;
-		letter-spacing: 0.3px;
-	}
-
-	.round-label {
-		color: var(--text-secondary);
-		text-transform: uppercase;
-		font-size: 13px;
-		font-weight: 600;
-		letter-spacing: 0.8px;
-	}
-
-	.round-number {
-		color: var(--accent-gold);
-		font-weight: 700;
-		font-size: 17px;
-	}
-
-	.round-count {
-		color: var(--accent-cyan);
-		font-weight: 700;
-		font-size: 17px;
-	}
-
-	.round-sep {
-		color: var(--text-muted);
-		font-size: 14px;
 	}
 
 	.navbar-right {
@@ -183,9 +140,6 @@
 	@media (max-width: 640px) {
 		.navbar {
 			padding: 12px 16px;
-		}
-		.round-info {
-			display: none;
 		}
 		.logo-text {
 			font-size: 15px;

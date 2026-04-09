@@ -19,17 +19,11 @@
 
 	let { hidden = false }: { hidden?: boolean } = $props();
 
-	// Show whenever the displayed round is over: either still-unsettled
-	// (active but expired) or already settled (between rounds).
+	// Show whenever the round is over (either expired-but-unsettled or
+	// already-settled). For the player both are the same thing: round done,
+	// wait for the next one. The bot handles claim_pot.
 	let deadlinePassed = $derived($secondsLeft <= 0);
 	let visible = $derived(!hidden && (!$isActive || deadlinePassed));
-
-	// Two distinct phases of "round is over":
-	//   - settling: the round just expired but the on-chain claim_pot hasn't run yet
-	//   - waiting:  the previous round is fully settled, awaiting next start
-	let phase = $derived<'settling' | 'waiting'>(
-		!$isActive ? 'waiting' : 'settling'
-	);
 
 	let winnerB58 = $derived(
 		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
@@ -93,9 +87,7 @@
 
 		<div class="stay-tuned">
 			<span class="pulse-dot" aria-hidden="true"></span>
-			{#if phase === 'settling'}
-				Settling on-chain... payout in progress
-			{:else if $seedAmount > 0}
+			{#if $seedAmount > 0}
 				Next round seeded with
 				<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CAT</span>
 				- starting soon
@@ -109,7 +101,7 @@
 <style>
 	.round-over {
 		max-width: 560px;
-		margin: 16px auto 8px;
+		margin: 16px auto 32px;
 		padding: 24px 28px;
 		background: linear-gradient(135deg,
 			rgba(15, 18, 30, 0.85),
@@ -234,7 +226,7 @@
 
 	@media (max-width: 640px) {
 		.round-over {
-			margin: 12px 16px 8px;
+			margin: 12px 16px 24px;
 			padding: 20px 18px;
 		}
 		.title { font-size: 18px; }

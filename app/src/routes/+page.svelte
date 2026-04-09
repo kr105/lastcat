@@ -10,10 +10,11 @@
 		round,
 		isActive,
 	} from '$lib/stores/game';
-	import { publicKey } from '$lib/stores/wallet';
-	import { SEED_FEE_BPS, BURN_FEE_BPS } from '$lib/solana/constants';
+	import { publicKey, walletStore } from '$lib/stores/wallet';
+	import { SEED_FEE_BPS, BURN_FEE_BPS, DECIMALS, MIN_BUY } from '$lib/solana/constants';
 	import { PublicKey } from '@solana/web3.js';
 	import Navbar from '../components/Navbar.svelte';
+	import DevTestBar from '../components/DevTestBar.svelte';
 	import HeroTagline from '../components/HeroTagline.svelte';
 	import ContractAddress from '../components/ContractAddress.svelte';
 	import CountdownTimer from '../components/CountdownTimer.svelte';
@@ -22,7 +23,7 @@
 	import WalletSafeNotice from '../components/WalletSafeNotice.svelte';
 	import HowItWorks from '../components/HowItWorks.svelte';
 	import LiveFeed from '../components/LiveFeed.svelte';
-	import StatsBar from '../components/StatsBar.svelte';
+	import PastRounds from '../components/PastRounds.svelte';
 	import Footer from '../components/Footer.svelte';
 	import StickyCTA from '../components/StickyCTA.svelte';
 	import Toast from '../components/Toast.svelte';
@@ -31,7 +32,6 @@
 	import RoundOverBanner from '../components/RoundOverBanner.svelte';
 	import ErrorBanner from '../components/ErrorBanner.svelte';
 	import AudioUnlockPrompt from '../components/AudioUnlockPrompt.svelte';
-	import DevPanel from '../components/DevPanel.svelte';
 
 	let showRoundEnd = $state(false);
 	let showConfetti = $state(false);
@@ -50,15 +50,70 @@
 
 	onMount(() => {
 		clockStore.start();
+		applyDevtestParam();
 	});
 
-	// DEMO: when the user connects a wallet, make them the current "last buyer"
-	// in the mock data so they appear as the prospective winner.
-	$effect(() => {
-		if ($publicKey) {
-			gameStore.setLastBuyer($publicKey);
+	// ── ?devtest= scenarios ────────────────────────────────────────────────
+	// Lets you bookmark / share / refresh into any scenario without poking
+	// the DevPanel. Recognised values:
+	//
+	//   live      — fresh active round, 35s on the clock (default mock)
+	//   win-live  — active round 8s, you are the last buyer (modal at 0)
+	//   lose-live — active round 8s, someone else is last buyer
+	//   ended     — round is over (no live transition), seeded for next
+	//   error     — global error banner showing
+	//
+	// Anything else / no param: leaves the default mock state untouched.
+	async function applyDevtestParam() {
+		if (typeof window === 'undefined') return;
+		const value = new URLSearchParams(window.location.search).get('devtest');
+		if (!value) return;
+
+		const OTHER_PK = new PublicKey('7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV');
+		const now = Math.floor(Date.now() / 1000);
+
+		// Helper: connect a fake wallet so the "you" branches light up.
+		async function connectMock() {
+			(window as unknown as { __MOCK_WALLET__: boolean }).__MOCK_WALLET__ = true;
+			await walletStore.connect();
 		}
-	});
+
+		switch (value) {
+			case 'live':
+				gameStore.setIsActive(true);
+				gameStore.setLastBuyer(PublicKey.default);
+				gameStore.setDeadline(now + 35);
+				break;
+
+			case 'win-live': {
+				await connectMock();
+				const me = $publicKey;
+				if (me) gameStore.setLastBuyer(me);
+				gameStore.setIsActive(true);
+				gameStore.setDeadline(now + 8);
+				break;
+			}
+
+			case 'lose-live':
+				await connectMock();
+				gameStore.setIsActive(true);
+				gameStore.setLastBuyer(OTHER_PK); // override the publicKey effect
+				gameStore.setDeadline(now + 8);
+				break;
+
+			case 'ended':
+				gameStore.setIsActive(false);
+				gameStore.setLastBuyer(OTHER_PK);
+				gameStore.setDeadline(now - 30);
+				gameStore.setSeedAmount(180_000 * 10 ** DECIMALS);
+				sawTickingDown = false;
+				break;
+
+			case 'error':
+				gameStore.setError('Lost connection to the Solana RPC. Retrying...');
+				break;
+		}
+	}
 
 	// Track whether we witnessed the countdown crossing from >0 to 0 in this
 	// session. If a visitor refreshes after the round already ended, we don't
@@ -107,6 +162,7 @@
 <div class="app">
 	<ErrorBanner />
 	<Navbar />
+	<DevTestBar />
 	<main>
 		<HeroTagline />
 		<ContractAddress />
@@ -117,14 +173,10 @@
 		<WalletSafeNotice />
 		<HowItWorks />
 		<LiveFeed />
-		<StatsBar />
+		<PastRounds />
 		<Footer />
 	</main>
 	<StickyCTA />
-	<DevPanel
-		onResetModal={() => { showRoundEnd = false; showConfetti = false; }}
-		onClearWitness={() => { sawTickingDown = false; }}
-	/>
 	<AudioUnlockPrompt />
 	<Toast />
 	<ConfettiRain active={showConfetti} />
@@ -137,7 +189,7 @@
 		totalEntries={endSnapshot.totalEntries}
 		roundNumber={endSnapshot.roundNumber}
 		userWon={endSnapshot.userWon}
-		onNext={() => { showRoundEnd = false; showConfetti = false; }}
+		onNext={() => { window.location.reload(); }}
 	/>
 </div>
 

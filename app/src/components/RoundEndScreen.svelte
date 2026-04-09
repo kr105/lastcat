@@ -29,14 +29,35 @@
 	let dialogEl: HTMLDivElement | undefined = $state();
 	let lastFocused: Element | null = null;
 
+	// Payout phase for the winner. The bot runs claim_pot off-chain so the
+	// player just sees: processing -> confirmed.
+	// Mocked for now with a 3s timer; replace with the real bot/event subscription.
+	let payoutPhase = $state<'processing' | 'confirmed'>('processing');
+	let payoutTimer: ReturnType<typeof setTimeout> | null = null;
+
 	$effect(() => {
 		if (visible) {
 			lastFocused = document.activeElement;
 			// Focus the dialog after mount so screen readers announce it.
 			queueMicrotask(() => dialogEl?.focus());
-		} else if (lastFocused instanceof HTMLElement) {
-			lastFocused.focus();
-			lastFocused = null;
+
+			if (userWon) {
+				payoutPhase = 'processing';
+				if (payoutTimer) clearTimeout(payoutTimer);
+				payoutTimer = setTimeout(() => {
+					payoutPhase = 'confirmed';
+					payoutTimer = null;
+				}, 3000);
+			}
+		} else {
+			if (lastFocused instanceof HTMLElement) {
+				lastFocused.focus();
+				lastFocused = null;
+			}
+			if (payoutTimer) {
+				clearTimeout(payoutTimer);
+				payoutTimer = null;
+			}
 		}
 	});
 
@@ -124,9 +145,32 @@
 				</div>
 			</div>
 
-			<button class="next-btn" class:retry={!userWon} onclick={onNext}>
-				{userWon ? 'Claim & Next Round →' : 'Try Again →'}
-			</button>
+			{#if userWon}
+				{#if payoutPhase === 'processing'}
+					<div class="payout-status processing" aria-live="polite">
+						<span class="spinner" aria-hidden="true"></span>
+						<div class="payout-text">
+							<div class="payout-title">Processing payout...</div>
+							<div class="payout-sub">The bot is sending your $CAT on-chain</div>
+						</div>
+					</div>
+				{:else}
+					<div class="payout-status confirmed animate-fade-in" aria-live="polite">
+						<span class="check" aria-hidden="true">✓</span>
+						<div class="payout-text">
+							<div class="payout-title">Payout confirmed 🚀</div>
+							<div class="payout-sub">Check your wallet — your $CAT just landed</div>
+						</div>
+					</div>
+				{/if}
+				<button class="next-btn" onclick={onNext}>
+					Close
+				</button>
+			{:else}
+				<button class="next-btn retry" onclick={onNext}>
+					Close
+				</button>
+			{/if}
 		</div>
 	</div>
 {/if}
@@ -272,5 +316,78 @@
 
 	.next-btn:hover {
 		filter: brightness(1.1);
+	}
+
+	.payout-status {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		padding: 14px 16px;
+		border-radius: var(--radius-sm);
+		margin-bottom: 16px;
+		text-align: left;
+	}
+
+	.payout-status.processing {
+		background: rgba(103, 232, 249, 0.07);
+		border: 1px solid rgba(103, 232, 249, 0.3);
+	}
+
+	.payout-status.confirmed {
+		background: linear-gradient(135deg,
+			rgba(74, 222, 128, 0.12),
+			rgba(250, 204, 21, 0.12));
+		border: 1px solid rgba(74, 222, 128, 0.45);
+		box-shadow: 0 0 24px rgba(74, 222, 128, 0.18);
+	}
+
+	.payout-text {
+		flex: 1;
+		line-height: 1.3;
+	}
+
+	.payout-title {
+		font-size: 14px;
+		font-weight: 700;
+		color: var(--text-primary);
+	}
+
+	.payout-status.confirmed .payout-title {
+		color: var(--success-green);
+	}
+
+	.payout-sub {
+		font-size: 11px;
+		color: var(--text-muted);
+		margin-top: 2px;
+	}
+
+	.spinner {
+		width: 22px;
+		height: 22px;
+		border: 2px solid rgba(103, 232, 249, 0.3);
+		border-top-color: var(--accent-cyan);
+		border-radius: 50%;
+		animation: spin 0.9s linear infinite;
+		flex-shrink: 0;
+	}
+
+	.check {
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: var(--success-green);
+		color: #000;
+		font-weight: 900;
+		font-size: 18px;
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
+		animation: pop 0.4s ease-out;
+		box-shadow: 0 0 16px rgba(74, 222, 128, 0.5);
+	}
+
+	@keyframes spin {
+		to { transform: rotate(360deg); }
 	}
 </style>

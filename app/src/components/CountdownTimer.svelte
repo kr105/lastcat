@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
-	import { isActive, deadline } from '$lib/stores/game';
+	import { isActive, deadline, round, entryCount } from '$lib/stores/game';
 	import { formatTimer } from '$lib/utils/format';
 	import { playTick } from '$lib/utils/tick';
 	import {
@@ -14,6 +14,9 @@
 	let displayTime = $derived(formatTimer($secondsLeft));
 	let showSubMs = $derived($secondsLeft > 0 && $secondsLeft < 60);
 	let waiting = $derived($isActive && $deadline === 0);
+	// Hide the entire timer block when the round is over — RoundOverBanner
+	// takes over from there.
+	let visible = $derived($isActive && $secondsLeft > 0);
 
 	let subtitle = $derived(() => {
 		if (waiting) return 'Waiting for first entry...';
@@ -72,7 +75,15 @@
 	});
 </script>
 
+{#if visible}
 <div class="timer-container">
+	<div class="round-meta mono">
+		<span class="round-pill">ROUND <span class="text-gold">#{$round}</span></span>
+		<span class="meta-sep" aria-hidden="true">·</span>
+		<span class="players-pill">
+			<span class="text-cyan">{$entryCount}</span> {$entryCount === 1 ? 'player' : 'players'}
+		</span>
+	</div>
 	<div
 		class="timer-glow"
 		class:glow-cyan={urgency === 'safe'}
@@ -90,27 +101,39 @@
 		{/if}
 		{#if waiting}
 			<span class="timer-waiting">--:--</span>
-		{:else if !$isActive}
-			<span class="timer-waiting">--:--</span>
 		{:else}
 			{displayTime}
 		{/if}
 	</div>
 
 	<div class="timer-subtitle {colorClass()}">
-		{#if !$isActive}
-			Between rounds
-		{:else}
-			{subtitle()}
-		{/if}
+		{subtitle()}
 	</div>
 </div>
+{/if}
 
 <style>
 	.timer-container {
 		position: relative;
 		text-align: center;
 		padding: 32px 24px 24px;
+	}
+
+	.round-meta {
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		gap: 10px;
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.6px;
+		color: var(--text-muted);
+		margin-bottom: 12px;
+		text-transform: uppercase;
+	}
+
+	.meta-sep {
+		opacity: 0.5;
 	}
 
 	.timer-glow {

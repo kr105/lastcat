@@ -27,6 +27,28 @@ export interface FeedEntry {
   txSignature: string;
 }
 
+/**
+ * A finished round, enriched with everything the indexer/bot can derive
+ * from the on-chain events (RoundStarted, KeyPurchased, RoundWon) plus
+ * block timestamps. Shape is the source of truth for the future REST
+ * endpoints GET /api/rounds and GET /api/rounds/:id.
+ */
+export interface PastRound {
+  round: number;
+  winner: string;                  // base58 pubkey
+  winnerPayout: number;            // lamports — 90% of final pot
+  burnedAmount: number;            // lamports — 5% of final pot
+  seedAmount: number;              // lamports — seed_vault balance after settle
+  finalPot: number;                // lamports — total pot when claim_pot ran
+  totalEntries: number;
+  uniquePlayers: number;           // distinct buyer addresses this round
+  startedAt: number;               // unix seconds — RoundStarted block time
+  endedAt: number;                 // unix seconds — claim_pot block time
+  durationSec: number;             // endedAt - startedAt
+  claimTxSignature: string;        // claim_pot tx (the payout)
+  winningEntryTxSignature: string; // last KeyPurchased tx (the winning entry)
+}
+
 export type CTAState =
   | "not-connected"
   | "enter"

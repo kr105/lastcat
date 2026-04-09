@@ -47,6 +47,25 @@ export function formatTimeAgo(timestamp: number): string {
 	return `${Math.floor(diff / 86400)}d ago`;
 }
 
+export function formatDuration(seconds: number): string {
+	if (seconds < 60) return `${seconds}s`;
+	const h = Math.floor(seconds / 3600);
+	const m = Math.floor((seconds % 3600) / 60);
+	const s = seconds % 60;
+	if (h > 0) return s > 0 ? `${h}h ${m}m ${s}s` : `${h}h ${m}m`;
+	return s > 0 ? `${m}m ${s}s` : `${m}m`;
+}
+
+export function formatDateTime(unixSeconds: number): string {
+	return new Date(unixSeconds * 1000).toLocaleString(undefined, {
+		year: 'numeric',
+		month: 'short',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+	});
+}
+
 export function formatTimerReset(seconds: number): string {
 	if (seconds >= 60) {
 		const m = Math.floor(seconds / 60);
