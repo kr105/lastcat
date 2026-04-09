@@ -21,7 +21,12 @@
 <nav class="navbar">
 	<div class="navbar-left">
 		<a class="logo-container" href="/">
-			<img src="/catlogo.jpg" alt="" class="logo" onerror={(e) => { e.currentTarget.style.display = 'none'; }} />
+			<img
+				src="/catlogo.jpg"
+				alt=""
+				class="logo"
+				onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
+			/>
 			<span class="logo-text">Last Cat Standing</span>
 		</a>
 	</div>

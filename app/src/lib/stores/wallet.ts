@@ -1,5 +1,6 @@
 import { writable, derived } from 'svelte/store';
 import type { PublicKey } from '@solana/web3.js';
+import { toastStore } from './toast';
 
 interface WalletState {
 	connected: boolean;
@@ -7,6 +8,27 @@ interface WalletState {
 	displayAddress: string;
 	connecting: boolean;
 	walletName: string | null;
+}
+
+// Browser wallet adapters inject themselves onto `window` at runtime.
+// We narrow them here so the store doesn't sprinkle `as any` around.
+interface InjectedAdapter {
+	isPhantom?: boolean;
+	isSolflare?: boolean;
+	publicKey?: PublicKey;
+	connect(): Promise<{ publicKey: PublicKey }>;
+	disconnect?(): Promise<void>;
+}
+
+interface SolanaWindow {
+	solana?: InjectedAdapter;
+	phantom?: { solana?: InjectedAdapter };
+	solflare?: InjectedAdapter;
+	__MOCK_WALLET__?: boolean;
+}
+
+function getWin(): SolanaWindow | null {
+	return typeof window === 'undefined' ? null : (window as unknown as SolanaWindow);
 }
 
 const initial: WalletState = {
@@ -23,11 +45,14 @@ function createWalletStore() {
 	return {
 		subscribe,
 
-		connect: async (adapterName?: string) => {
+		connect: async () => {
+			const win = getWin();
+			if (!win) return;
+
 			update((s) => ({ ...s, connecting: true }));
 
 			// Mock mode: simulate wallet connection
-			if (typeof window !== 'undefined' && (window as any).__MOCK_WALLET__) {
+			if (win.__MOCK_WALLET__) {
 				const { PublicKey } = await import('@solana/web3.js');
 				const mockPk = new PublicKey('11111111111111111111111111111112');
 				update((s) => ({
@@ -42,10 +67,10 @@ function createWalletStore() {
 			}
 
 			try {
-				// Try Phantom first, then Solflare, then Backpack
-				const solana = (window as any).solana || (window as any).phantom?.solana;
-				if (solana?.isPhantom) {
-					const resp = await solana.connect();
+				// Try Phantom first, then Solflare.
+				const phantom = win.solana ?? win.phantom?.solana;
+				if (phantom?.isPhantom) {
+					const resp = await phantom.connect();
 					const pk = resp.publicKey;
 					const addr = pk.toBase58();
 					set({
@@ -58,10 +83,11 @@ function createWalletStore() {
 					return;
 				}
 
-				const solflare = (window as any).solflare;
+				const solflare = win.solflare;
 				if (solflare?.isSolflare) {
 					await solflare.connect();
 					const pk = solflare.publicKey;
+					if (!pk) throw new Error('Solflare returned no public key');
 					const addr = pk.toBase58();
 					set({
 						connected: true,
@@ -75,20 +101,30 @@ function createWalletStore() {
 
 				// No wallet found
 				update((s) => ({ ...s, connecting: false }));
-				alert('No Solana wallet found. Please install Phantom or Solflare.');
+				toastStore.show({
+					type: 'warning',
+					text: 'No Solana wallet found. Install Phantom or Solflare to play.',
+					duration: 6000,
+				});
 			} catch (err) {
 				console.error('Wallet connection failed:', err);
 				update((s) => ({ ...s, connecting: false }));
+				toastStore.show({
+					type: 'error',
+					text: err instanceof Error ? err.message : 'Wallet connection failed',
+				});
 			}
 		},
 
 		disconnect: async () => {
+			const win = getWin();
 			try {
-				const solana = (window as any).solana || (window as any).phantom?.solana;
-				if (solana?.disconnect) await solana.disconnect();
-				const solflare = (window as any).solflare;
-				if (solflare?.disconnect) await solflare.disconnect();
-			} catch (_) {}
+				const phantom = win?.solana ?? win?.phantom?.solana;
+				await phantom?.disconnect?.();
+				await win?.solflare?.disconnect?.();
+			} catch (err) {
+				console.warn('Wallet disconnect error:', err);
+			}
 			set(initial);
 		},
 

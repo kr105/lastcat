@@ -1,4 +1,7 @@
 <script lang="ts">
+	// Only ever shown in dev builds — stripped from production bundles by Vite.
+	const enabled = import.meta.env.DEV;
+
 	const modes: { value: string; label: string }[] = [
 		{ value: '', label: 'default' },
 		{ value: 'live', label: 'live' },
@@ -11,7 +14,7 @@
 	let current = $state<string>('');
 
 	$effect(() => {
-		if (typeof window === 'undefined') return;
+		if (!enabled || typeof window === 'undefined') return;
 		current = new URLSearchParams(window.location.search).get('devtest') ?? '';
 	});
 
@@ -20,6 +23,7 @@
 	}
 </script>
 
+{#if enabled}
 <div class="devtest-bar" role="navigation" aria-label="Dev test scenarios">
 	<span class="label">DEV</span>
 	{#each modes as m (m.value)}
@@ -33,6 +37,7 @@
 		</a>
 	{/each}
 </div>
+{/if}
 
 <style>
 	.devtest-bar {

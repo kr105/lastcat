@@ -10,8 +10,18 @@ export interface ToastMessage {
 
 function createToastStore() {
 	const { subscribe, update } = writable<ToastMessage[]>([]);
+	const timers = new Map<string, ReturnType<typeof setTimeout>>();
+
+	function clearTimer(id: string) {
+		const t = timers.get(id);
+		if (t !== undefined) {
+			clearTimeout(t);
+			timers.delete(id);
+		}
+	}
 
 	function dismiss(id: string) {
+		clearTimer(id);
 		update((toasts) => toasts.filter((t) => t.id !== id));
 	}
 
@@ -23,14 +33,18 @@ function createToastStore() {
 			const duration = toast.duration ?? 4000;
 			update((toasts) => [...toasts, { ...toast, id }]);
 			if (duration > 0) {
-				setTimeout(() => dismiss(id), duration);
+				timers.set(id, setTimeout(() => dismiss(id), duration));
 			}
 			return id;
 		},
 
 		dismiss,
 
-		clear: () => update(() => []),
+		clear: () => {
+			for (const t of timers.values()) clearTimeout(t);
+			timers.clear();
+			update(() => []);
+		},
 	};
 }
 

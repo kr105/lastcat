@@ -20,7 +20,7 @@
 	let loading = $state(true);
 	let notFound = $state(false);
 
-	let roundId = $derived(parseInt($page.params.id, 10));
+	let roundId = $derived(parseInt($page.params.id ?? '', 10));
 
 	onMount(async () => {
 		if (Number.isNaN(roundId) || roundId <= 0) {

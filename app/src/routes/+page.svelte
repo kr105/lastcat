@@ -7,7 +7,6 @@
 		winnerAmount,
 		lastBuyer,
 		entryCount,
-		round,
 		isActive,
 	} from '$lib/stores/game';
 	import { publicKey, walletStore } from '$lib/stores/wallet';
@@ -44,7 +43,6 @@
 		burnedAmount: 0,
 		seedCut: 0,
 		totalEntries: 0,
-		roundNumber: 0,
 		userWon: false,
 	});
 
@@ -65,6 +63,7 @@
 	//
 	// Anything else / no param: leaves the default mock state untouched.
 	async function applyDevtestParam() {
+		if (!import.meta.env.DEV) return;
 		if (typeof window === 'undefined') return;
 		const value = new URLSearchParams(window.location.search).get('devtest');
 		if (!value) return;
@@ -146,7 +145,6 @@
 			burnedAmount: Math.floor((pot * BURN_FEE_BPS) / 10000),
 			seedCut: Math.floor((pot * SEED_FEE_BPS) / 10000),
 			totalEntries: $entryCount,
-			roundNumber: $round,
 			userWon,
 		};
 
@@ -187,9 +185,8 @@
 		burnedAmount={endSnapshot.burnedAmount}
 		seedCut={endSnapshot.seedCut}
 		totalEntries={endSnapshot.totalEntries}
-		roundNumber={endSnapshot.roundNumber}
 		userWon={endSnapshot.userWon}
-		onNext={() => { window.location.reload(); }}
+		onNext={() => { showRoundEnd = false; showConfetti = false; }}
 	/>
 </div>
 

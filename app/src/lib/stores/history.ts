@@ -28,7 +28,12 @@ const initial: HistoryState = {
 };
 
 // Cache for fetchOne so /round/[id] reads the same deterministic mock list.
-let createMockHistoryCache: PastRound[] = [];
+let mockHistoryCache: PastRound[] | null = null;
+
+function getMockHistory(): PastRound[] {
+	if (mockHistoryCache === null) mockHistoryCache = createMockHistory();
+	return mockHistoryCache;
+}
 
 function createMockHistory(): PastRound[] {
 	const now = Math.floor(Date.now() / 1000);
@@ -78,10 +83,7 @@ function createHistoryStore() {
 			if (MOCK_MODE) {
 				// Simulate network latency so loading state is observable.
 				await new Promise((r) => setTimeout(r, 300));
-				if (createMockHistoryCache.length === 0) {
-					createMockHistoryCache = createMockHistory();
-				}
-				set({ rounds: createMockHistoryCache, loading: false, error: null });
+				set({ rounds: getMockHistory(), loading: false, error: null });
 				return;
 			}
 
@@ -109,10 +111,7 @@ function createHistoryStore() {
 		 */
 		async fetchOne(roundNumber: number): Promise<PastRound | null> {
 			if (MOCK_MODE) {
-				if (createMockHistoryCache.length === 0) {
-					createMockHistoryCache = createMockHistory();
-				}
-				return createMockHistoryCache.find((r) => r.round === roundNumber) ?? null;
+				return getMockHistory().find((r) => r.round === roundNumber) ?? null;
 			}
 			try {
 				const res = await fetch(`/api/rounds/${roundNumber}`);

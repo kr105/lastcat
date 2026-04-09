@@ -1,19 +1,18 @@
 <script lang="ts">
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
-	import { isActive, deadline, lastBuyer, entryCount, winnerAmount, seedAmount, potAmount } from '$lib/stores/game';
-	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
+	import { isActive, deadline, lastBuyer, entryCount, winnerAmount, seedAmount } from '$lib/stores/game';
+	import { secondsLeft } from '$lib/stores/clock';
 	import { calcTimeExtension } from '$lib/utils/timer';
 	import { formatTokenAmountFull, formatTimerReset } from '$lib/utils/format';
 	import { DECIMALS, MIN_BUY, ENTRY_FEE_DISPLAY } from '$lib/solana/constants';
 	import type { CTAState } from '$lib/types';
-	import { PublicKey } from '@solana/web3.js';
 
 	let confirming = $state(false);
 
 	// Hide the sticky CTA entirely when there's no live round to act on.
 	let roundLive = $derived($isActive && $secondsLeft > 0);
 
-	let ctaState = $derived((): CTAState => {
+	let ctaState: CTAState = $derived.by(() => {
 		if (!$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
 
@@ -27,69 +26,67 @@
 		// for the player to click here, winner or not.
 		if ($deadline > 0 && $secondsLeft <= 0) return 'expired';
 
-		if ($secondsLeft > 0 && $secondsLeft < 15) return 'enter-critical';
+		if ($secondsLeft < 15) return 'enter-critical';
 		return 'enter';
 	});
 
-	let subInfo = $derived(() => {
-		const state = ctaState();
-		if (state === 'not-connected') return '';
-		if (state === 'confirming') return 'Waiting for confirmation...';
-		if (state === 'enter' || state === 'enter-critical') {
+	let subInfo: string = $derived.by(() => {
+		if (ctaState === 'not-connected') return '';
+		if (ctaState === 'confirming') return 'Waiting for confirmation...';
+		if (ctaState === 'enter' || ctaState === 'enter-critical') {
 			const reset = calcTimeExtension($entryCount + 1);
 			return `Pay ${ENTRY_FEE_DISPLAY} · Reset ${formatTimerReset(reset)} · Win ${formatTokenAmountFull($winnerAmount, DECIMALS)}`;
 		}
-		if (state === 'expired') {
-			const youWon = $publicKey && $lastBuyer && $publicKey.equals($lastBuyer);
+		if (ctaState === 'expired') {
+			const youWon = !!($publicKey && $lastBuyer && $publicKey.equals($lastBuyer));
 			return youWon
 				? `You won ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT — payout incoming…`
 				: 'Round ended — settling on-chain…';
 		}
-		if (state === 'start-round') return 'Start the next round from the seed pot';
-		if (state === 'seed-round') return 'Deposit $CAT to seed the next round';
+		if (ctaState === 'start-round') return 'Start the next round from the seed pot';
+		if (ctaState === 'seed-round') return 'Deposit $CAT to seed the next round';
 		return '';
 	});
 
 	function handleClick() {
-		const state = ctaState();
-		if (state === 'not-connected') {
+		if (ctaState === 'not-connected') {
 			walletStore.connect();
 			return;
 		}
 		// TODO: wire to actual Solana transactions
-		console.log('CTA action:', state);
+		console.log('CTA action:', ctaState);
 	}
 </script>
 
 {#if roundLive}
 <div class="sticky-cta">
-	{#if subInfo()}
-		<div class="cta-subinfo">{subInfo()}</div>
+	{#if subInfo}
+		<div class="cta-subinfo">{subInfo}</div>
 	{/if}
 
 	<button
 		class="cta-button"
-		class:cta-gold={ctaState() === 'enter' || ctaState() === 'start-round'}
-		class:cta-red={ctaState() === 'enter-critical'}
-		class:cta-cyan={ctaState() === 'seed-round'}
-		class:cta-pulse={ctaState() === 'enter' || ctaState() === 'enter-critical'}
-		class:cta-confirming={ctaState() === 'confirming' || ctaState() === 'expired'}
-		disabled={ctaState() === 'confirming' || ctaState() === 'expired'}
+		class:cta-gold={ctaState === 'enter' || ctaState === 'start-round'}
+		class:cta-red={ctaState === 'enter-critical'}
+		class:cta-cyan={ctaState === 'seed-round'}
+		class:cta-pulse={ctaState === 'enter' || ctaState === 'enter-critical'}
+		class:cta-confirming={ctaState === 'confirming' || ctaState === 'expired'}
+		disabled={ctaState === 'confirming' || ctaState === 'expired'}
 		onclick={handleClick}
 	>
-		{#if ctaState() === 'not-connected'}
+		{#if ctaState === 'not-connected'}
 			Connect wallet to play
-		{:else if ctaState() === 'confirming'}
+		{:else if ctaState === 'confirming'}
 			Confirming...
-		{:else if ctaState() === 'enter'}
+		{:else if ctaState === 'enter'}
 			⚡ Enter — {ENTRY_FEE_DISPLAY} $CAT
-		{:else if ctaState() === 'enter-critical'}
+		{:else if ctaState === 'enter-critical'}
 			⚡ Enter NOW — {ENTRY_FEE_DISPLAY} $CAT
-		{:else if ctaState() === 'expired'}
+		{:else if ctaState === 'expired'}
 			<span class="spinner"></span> Settling round…
-		{:else if ctaState() === 'start-round'}
+		{:else if ctaState === 'start-round'}
 			Start Next Round →
-		{:else if ctaState() === 'seed-round'}
+		{:else if ctaState === 'seed-round'}
 			Seed the next round
 		{/if}
 	</button>

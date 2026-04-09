@@ -1,6 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-
 	let { active = false } = $props();
 
 	interface Piece {
@@ -12,25 +10,27 @@
 		sway: number;
 	}
 
+	const COLORS = [
+		'#facc15', '#67e8f9', '#f87171', '#4ade80', '#fb923c', '#a78bfa',
+		'#f472b6', '#fde047', '#34d399', '#60a5fa', '#fb7185', '#c084fc',
+	];
+	const PIECE_COUNT = 120;
+
 	let pieces = $state<Piece[]>([]);
 
 	$effect(() => {
-		if (active) {
-			const colors = [
-				'#facc15', '#67e8f9', '#f87171', '#4ade80', '#fb923c', '#a78bfa',
-				'#f472b6', '#fde047', '#34d399', '#60a5fa', '#fb7185', '#c084fc',
-			];
-			pieces = Array.from({ length: 220 }, (_, i) => ({
-				id: i,
-				x: Math.random() * 100,
-				color: colors[Math.floor(Math.random() * colors.length)],
-				delay: Math.random() * 4,
-				duration: 2.5 + Math.random() * 4,
-				sway: (Math.random() - 0.5) * 160,
-			}));
-		} else {
+		if (!active) {
 			pieces = [];
+			return;
 		}
+		pieces = Array.from({ length: PIECE_COUNT }, (_, i) => ({
+			id: i,
+			x: Math.random() * 100,
+			color: COLORS[Math.floor(Math.random() * COLORS.length)],
+			delay: Math.random() * 2,
+			duration: 2.5 + Math.random() * 3,
+			sway: (Math.random() - 0.5) * 160,
+		}));
 	});
 </script>
 
@@ -66,7 +66,10 @@
 		width: 12px;
 		height: 12px;
 		border-radius: 2px;
-		animation: confettiDrop linear infinite;
+		animation-name: confettiDrop;
+		animation-timing-function: linear;
+		animation-iteration-count: 1;
+		animation-fill-mode: forwards;
 		box-shadow: 0 0 6px currentColor;
 	}
 

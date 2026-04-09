@@ -10,26 +10,23 @@
 		TICK_URGENT_TO,
 	} from '$lib/solana/constants';
 
-	let urgency = $derived($timerUrgency);
 	let displayTime = $derived(formatTimer($secondsLeft));
-	let showSubMs = $derived($secondsLeft > 0 && $secondsLeft < 60);
 	let waiting = $derived($isActive && $deadline === 0);
 	// Hide the entire timer block when the round is over — RoundOverBanner
 	// takes over from there.
 	let visible = $derived($isActive && $secondsLeft > 0);
 
-	let subtitle = $derived(() => {
+	let subtitle: string = $derived.by(() => {
 		if (waiting) return 'Waiting for first entry...';
-		if (urgency === 'expired') return "Time's up!";
-		if (urgency === 'critical') return 'FINAL SECONDS!';
-		if (urgency === 'warning') return 'Running low...';
+		if ($timerUrgency === 'expired') return "Time's up!";
+		if ($timerUrgency === 'critical') return 'FINAL SECONDS!';
+		if ($timerUrgency === 'warning') return 'Running low...';
 		return 'Until someone wins';
 	});
 
-	let colorClass = $derived(() => {
-		if (urgency === 'critical') return 'timer-red';
-		if (urgency === 'warning') return 'timer-orange';
-		if (urgency === 'expired') return 'timer-red';
+	let colorClass: string = $derived.by(() => {
+		if ($timerUrgency === 'warning') return 'timer-orange';
+		if ($timerUrgency === 'critical' || $timerUrgency === 'expired') return 'timer-red';
 		return 'timer-cyan';
 	});
 
@@ -86,16 +83,16 @@
 	</div>
 	<div
 		class="timer-glow"
-		class:glow-cyan={urgency === 'safe'}
-		class:glow-orange={urgency === 'warning'}
-		class:glow-red={urgency === 'critical' || urgency === 'expired'}
+		class:glow-cyan={$timerUrgency === 'safe'}
+		class:glow-orange={$timerUrgency === 'warning'}
+		class:glow-red={$timerUrgency === 'critical' || $timerUrgency === 'expired'}
 	></div>
 
 	<div
-		class="timer-display mono {colorClass()}"
-		class:animate-shake={urgency === 'critical' && $secondsLeft > 0}
+		class="timer-display mono {colorClass}"
+		class:animate-shake={$timerUrgency === 'critical' && $secondsLeft > 0}
 	>
-		{#if urgency === 'critical' && $secondsLeft > 0}
+		{#if $timerUrgency === 'critical' && $secondsLeft > 0}
 			<div class="pulse-ring"></div>
 			<div class="pulse-ring delay"></div>
 		{/if}
@@ -106,8 +103,8 @@
 		{/if}
 	</div>
 
-	<div class="timer-subtitle {colorClass()}">
-		{subtitle()}
+	<div class="timer-subtitle {colorClass}">
+		{subtitle}
 	</div>
 </div>
 {/if}

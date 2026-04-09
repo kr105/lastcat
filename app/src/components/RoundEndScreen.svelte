@@ -2,6 +2,17 @@
 	import { truncateAddress, formatTokenAmountFull, solscanAddress } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 
+	interface Props {
+		visible?: boolean;
+		winner?: string;
+		winnerPayout?: number;
+		burnedAmount?: number;
+		seedCut?: number;
+		totalEntries?: number;
+		userWon?: boolean;
+		onNext?: () => void;
+	}
+
 	let {
 		visible = false,
 		winner = '',
@@ -9,10 +20,9 @@
 		burnedAmount = 0,
 		seedCut = 0,
 		totalEntries = 0,
-		roundNumber = 0,
 		userWon = false,
 		onNext = () => {},
-	} = $props();
+	}: Props = $props();
 
 	const loserLines = [
 		'So close, yet so far...',
@@ -22,9 +32,9 @@
 		'A wild cat outlasted you.',
 		'You blinked. They pounced.',
 	];
-	let randomLoserLine = $derived(
-		loserLines[Math.floor(Math.random() * loserLines.length)]
-	);
+	// Re-roll the flavor line each time the modal opens — a plain $derived
+	// with no reactive deps would lock in on first mount and never change.
+	let randomLoserLine = $state(loserLines[0]);
 
 	let dialogEl: HTMLDivElement | undefined = $state();
 	let lastFocused: Element | null = null;
@@ -37,6 +47,7 @@
 
 	$effect(() => {
 		if (visible) {
+			randomLoserLine = loserLines[Math.floor(Math.random() * loserLines.length)];
 			lastFocused = document.activeElement;
 			// Focus the dialog after mount so screen readers announce it.
 			queueMicrotask(() => dialogEl?.focus());
