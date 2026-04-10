@@ -86,7 +86,7 @@ function pickAdapter(win: SolanaWindow): InjectedAdapter | null {
 }
 
 /**
- * Phantom and Solflare inject their providers asynchronously — if we
+ * Phantom and Solflare inject their providers asynchronously. If we
  * run on `onMount` the provider may not be on `window` yet. Poll for
  * up to `timeoutMs` before giving up. Resolves immediately if the
  * provider is already available.
@@ -101,6 +101,27 @@ async function waitForAdapter(timeoutMs = 2000): Promise<InjectedAdapter | null>
 		await new Promise((r) => setTimeout(r, 75));
 	}
 	return null;
+}
+
+function isMobile(): boolean {
+	if (typeof navigator === 'undefined') return false;
+	return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+}
+
+/**
+ * On iOS Safari and Chrome-iOS, Phantom does NOT inject window.solana
+ * into the page: the mobile app has its own in-app browser that does
+ * the injection. The canonical fix across Solana dApps is to redirect
+ * into Phantom's universal link, which opens the same URL inside the
+ * Phantom app's browser where the provider is available and the
+ * normal connect flow just works. If Phantom isn't installed, the
+ * universal link falls back to the App Store / Play Store page.
+ */
+function openInPhantom(): void {
+	if (typeof window === 'undefined') return;
+	const target = window.location.href;
+	const encoded = encodeURIComponent(target);
+	window.location.href = `https://phantom.app/ul/browse/${encoded}?ref=${encoded}`;
 }
 
 // Store state at page load — we haven't yet attempted autoConnect so
@@ -247,11 +268,11 @@ function createWalletStore() {
 			// Poll briefly for the injected adapter. On autoConnect this
 			// matters because Phantom / Solflare inject their providers
 			// asynchronously and `onMount` usually fires before they're
-			// ready. On the interactive path it also helps if the user
-			// clicks Connect the instant the page loads.
-			const adapter = onlyIfTrusted
-				? await waitForAdapter(2000)
-				: pickAdapter(win);
+			// ready. On the interactive path the shorter window covers
+			// a click landing just as the provider is finishing its
+			// injection, without stalling iOS Safari where no provider
+			// is ever going to arrive.
+			const adapter = await waitForAdapter(onlyIfTrusted ? 2000 : 500);
 
 			if (adapter?.isPhantom) {
 				const resp = await adapter.connect({ onlyIfTrusted });
@@ -267,8 +288,17 @@ function createWalletStore() {
 				return;
 			}
 
-			// No wallet found
+			// No wallet found on this page. On iOS Safari and
+			// Chrome-iOS, Phantom never injects window.solana: the
+			// provider only exists inside Phantom's own in-app browser.
+			// Bouncing into that browser via Phantom's universal link
+			// is the working flow and what every other Solana dApp
+			// does. Android has the same limitation in stock browsers.
 			if (!onlyIfTrusted) {
+				if (isMobile()) {
+					openInPhantom();
+					return;
+				}
 				toastStore.show({
 					type: 'warning',
 					text: 'No Solana wallet found. Install Phantom or Solflare to play.',
