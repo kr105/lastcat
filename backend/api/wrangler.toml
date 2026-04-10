@@ -24,6 +24,10 @@ API_VERSION = "0.1.0"
 
 [env.mainnet]
 name = "lastcat-api-mainnet"
+workers_dev = false
+routes = [
+  { pattern = "api.lastcat.gg", custom_domain = true }
+]
 [env.mainnet.vars]
 CLUSTER = "mainnet"
 API_VERSION = "0.1.0"

@@ -4,6 +4,9 @@ target/
 dist/
 .DS_Store
 ops/keys/
+.env
+.env.*
+!.env.example
 
 # Local tooling / agent state — not shared across machines.
 .claude/
