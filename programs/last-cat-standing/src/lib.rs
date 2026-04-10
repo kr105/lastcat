@@ -14,22 +14,22 @@ declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 #[cfg(not(feature = "testing"))]
 const OFFICIAL_MINT: Pubkey = pubkey!("HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav");
 #[cfg(feature = "testing")]
-const OFFICIAL_MINT: Pubkey = pubkey!("CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5");
+const OFFICIAL_MINT: Pubkey = pubkey!("9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c");
 
 /// Authorized operator keys for initialization and round starts.
 /// Keep one hot key for production and two backups.
 #[cfg(not(feature = "testing"))]
 const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("AjZgcsNNgq1kH6HL7otNQiVhXFtHUievHUmrdv6aVtif");
 #[cfg(feature = "testing")]
-const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("D2rG3SRhWjYRebELGqe5qYSqREGQi5T9qG2s5u4yX6KY");
+const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("HbbPBm1bAPWCStxBjzpDYUGLcdrgpWiPsxReXwhgNq4g");
 #[cfg(not(feature = "testing"))]
 const OPERATOR_AUTHORITY_BACKUP: Pubkey = pubkey!("6LGma71VXG5Fu9LjhccKiNGFYtxXEKDUShxVxx3vFR44");
 #[cfg(feature = "testing")]
-const OPERATOR_AUTHORITY_BACKUP: Pubkey = pubkey!("11111111111111111111111111111113");
+const OPERATOR_AUTHORITY_BACKUP: Pubkey = pubkey!("B6ayQLqq3Bz98fpVrQNCYnyZdmFoaScSXUGMSr7JH6WE");
 #[cfg(not(feature = "testing"))]
 const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("BKf7yFUUSmtWRKDquiSehw7nDEWgJXPE4ZzdyWFZyLgC");
 #[cfg(feature = "testing")]
-const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("11111111111111111111111111111115");
+const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgBP5cTETM2teDocw5rs");
 
 // Fee splits (basis points, must sum to 10000)
 // No house fee — deflationary model: 5% burned permanently each round
@@ -136,8 +136,12 @@ pub mod last_cat_standing {
 
         let game = &mut ctx.accounts.game_state;
         let now = Clock::get()?.unix_timestamp;
+        // Only route to the pot vault once a round is live AND the timer has
+        // actually started (first enter_round sets the deadline). Before the
+        // first entry, deposits go to seed_vault so they can't get stranded
+        // in a round that no one ever enters.
         let round_accepts_pot_deposits =
-            game.is_active && (game.deadline == 0 || game.deadline >= now);
+            game.is_active && game.deadline > 0 && game.deadline >= now;
 
         if round_accepts_pot_deposits {
             // Live round: deposit goes to the active vault (pot boost).
@@ -180,8 +184,10 @@ pub mod last_cat_standing {
 
         require!(!game.is_active, GameError::RoundAlreadyActive);
 
-        ctx.accounts.vault.reload()?;
-        require!(ctx.accounts.vault.amount == 0, GameError::VaultNotEmpty);
+        // NOTE: we intentionally do NOT require the vault to be empty here.
+        // The vault is a PDA-owned SPL account, so anyone can transfer tokens
+        // directly to it — a 1-unit donation could otherwise permanently brick
+        // start_round. Any stray balance is simply absorbed into the new pot.
         ctx.accounts.seed_vault.reload()?;
         require!(
             ctx.accounts.seed_vault.amount >= game.min_buy,
@@ -513,7 +519,7 @@ pub struct Deposit<'info> {
     #[account(
         mut,
         seeds = [b"vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.vault_bump,
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
@@ -522,7 +528,7 @@ pub struct Deposit<'info> {
     #[account(
         mut,
         seeds = [b"seed_vault", game_state.key().as_ref()],
-        bump,
+        bump = game_state.seed_vault_bump,
         constraint = seed_vault.key() == game_state.seed_vault @ GameError::InvalidSeedVault,
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
@@ -587,19 +593,6 @@ pub struct EnterRound<'info> {
     pub player_token_account: Account<'info, TokenAccount>,
 
     #[account(
-        init_if_needed,
-        payer = player,
-        associated_token::mint = game_token_mint,
-        associated_token::authority = player,
-    )]
-    pub player_winner_token_account: Account<'info, TokenAccount>,
-
-    #[account(
-        constraint = game_token_mint.key() == game_state.token_mint @ GameError::InvalidMint
-    )]
-    pub game_token_mint: Account<'info, Mint>,
-
-    #[account(
         mut,
         seeds = [b"vault", game_state.key().as_ref()],
         bump = game_state.vault_bump,
@@ -609,8 +602,6 @@ pub struct EnterRound<'info> {
     pub vault: Account<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token>,
-    pub associated_token_program: Program<'info, AssociatedToken>,
-    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -637,8 +628,12 @@ pub struct ClaimPot<'info> {
     )]
     pub winner: AccountInfo<'info>,
 
+    // init_if_needed: the crank is permissionless, so if the winner closed
+    // their ATA between entering and the deadline we still want claim_pot to
+    // succeed. Cranker pays rent for the recreated ATA.
     #[account(
-        mut,
+        init_if_needed,
+        payer = caller,
         associated_token::mint = token_mint,
         associated_token::authority = winner,
     )]
@@ -663,6 +658,8 @@ pub struct ClaimPot<'info> {
     pub seed_vault: Account<'info, TokenAccount>,
 
     pub token_program: Program<'info, Token>,
+    pub associated_token_program: Program<'info, AssociatedToken>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]
@@ -779,8 +776,6 @@ pub enum GameError {
     UnsupportedMintDecimals,
     #[msg("Computed minimum buy is invalid")]
     InvalidMinBuy,
-    #[msg("Vault must be empty before starting a new round")]
-    VaultNotEmpty,
     #[msg("Vault balance must be greater than zero")]
     EmptyVault,
     #[msg("Invalid operator key")]
