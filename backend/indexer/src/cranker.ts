@@ -70,6 +70,12 @@ export interface CrankerOptions {
   operatorHotKeyB58: string | null;
   graceSec: number;
   pollMs: number;
+  // When false, the cranker settles expired rounds but does NOT fire
+  // start_round for the next one. A human has to kick the game back
+  // off manually (tied to announcements on mainnet). When true, the
+  // cranker rolls the game forward on its own once seed_vault has
+  // enough for min_buy.
+  autoStartRound: boolean;
   log: (msg: string) => void;
 }
 
@@ -123,6 +129,7 @@ export async function startCranker(
     operatorHotKeyB58,
     graceSec,
     pollMs,
+    autoStartRound,
     log,
   } = opts;
 
@@ -182,6 +189,7 @@ export async function startCranker(
   let running = true;
   let lastFiredAt = 0;
   let lastSeedTooLowFor: string | null = null; // "round:N" fingerprint
+  let lastManualWaitFor: string | null = null; // "round:N" fingerprint for manual-start mode
 
   async function fetchSeedBalance(): Promise<bigint | null> {
     const info = await conn.getAccountInfo(seedVaultPDA, "confirmed");
@@ -309,12 +317,28 @@ export async function startCranker(
       return;
     }
 
-    // Round not active — start the next one.
+    // Round not active. If autoStartRound is off, leave the next kick
+    // off to a human and log once per round so we know the cranker saw
+    // the transition without flooding the feed.
+    if (!autoStartRound) {
+      const fp = `round:${game.round.toString()}`;
+      if (lastManualWaitFor !== fp) {
+        log(
+          `cranker: round ${game.round.toString()} settled, auto-start disabled — waiting for manual start_round`,
+        );
+        lastManualWaitFor = fp;
+      }
+      return;
+    }
+
+    // Auto mode: start the next round.
     await runStartRound(game);
   }
 
   const loop = async (): Promise<void> => {
-    log(`cranker: online (poll=${pollMs}ms grace=${graceSec}s)`);
+    log(
+      `cranker: online (poll=${pollMs}ms grace=${graceSec}s auto_start=${autoStartRound})`,
+    );
     while (running) {
       try {
         await tick();

@@ -17,6 +17,13 @@ export interface IndexerConfig {
   tokenMint: PublicKey;
   databaseUrl: string;
   enableSettlementBot: boolean;
+  // When true the cranker, after settling an expired round, also fires
+  // start_round to roll the game forward on the next poll tick. When
+  // false the cranker settles and stops, leaving the next round for a
+  // human to start manually (ops/scripts/mainnet-start-round.ts or
+  // equivalent). Default: false. Mainnet runs manual so round kick-offs
+  // can be tied to announcements; devnet/dev loops can opt in.
+  autoStartRound: boolean;
   // Exactly one of these two must be set when the settlement bot is on.
   // Path is the dev convenience (points at the JSON keyfile used by the
   // ops scripts); B58 is what we'll ship to prod (injected as a secret).
@@ -83,6 +90,7 @@ export function loadConfig(): IndexerConfig {
     tokenMint: new PublicKey(required("TOKEN_MINT")),
     databaseUrl: required("DATABASE_URL"),
     enableSettlementBot: enableBot,
+    autoStartRound: parseBool(optional("ENABLE_AUTO_START_ROUND", "false")),
     operatorHotKeyPath,
     operatorHotKeyB58,
     settlementGraceSec: parseInt10(

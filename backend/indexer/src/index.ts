@@ -82,6 +82,7 @@ async function main(): Promise<void> {
         operatorHotKeyB58: cfg.operatorHotKeyB58,
         graceSec: cfg.settlementGraceSec,
         pollMs: cfg.settlementPollMs,
+        autoStartRound: cfg.autoStartRound,
         log,
       });
     } catch (err) {
