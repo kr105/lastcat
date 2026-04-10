@@ -4,3 +4,7 @@ target/
 dist/
 .DS_Store
 ops/keys/
+
+# Local tooling / agent state — not shared across machines.
+.claude/
+.codex

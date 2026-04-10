@@ -1,0 +1,342 @@
+/**
+ * Settlement cranker.
+ *
+ * Watches the game state on a short poll interval and runs the two
+ * operator-gated instructions that move the game forward:
+ *
+ *   1. `claim_pot` — once a round's deadline has passed (plus a small
+ *      grace window), split the pot 90/5/5 and pay the winner.
+ *   2. `start_round` — once the previous round has been claimed, bump
+ *      to the next round so the game loop continues. Skipped with a
+ *      warning if the seed vault is below `min_buy`.
+ *
+ * The cranker is intentionally a SINGLE background loop inside the
+ * indexer process. Running it as its own service is possible but would
+ * double the number of Solana connections, and the indexer is already
+ * the natural owner of the operator hot key (it's the only service
+ * that signs anything other than user-initiated traffic).
+ *
+ * Safety:
+ *   - We cooldown for `MIN_ACTION_INTERVAL_MS` after any successful or
+ *     failed action so a stale RPC read doesn't cause us to fire the
+ *     same tx twice.
+ *   - We never automatically top up the seed vault. If the pot is so
+ *     small that 5% < min_buy, the cranker logs and stops starting
+ *     rounds until a human intervenes (deposit more seed manually).
+ */
+
+import * as fs from "fs";
+import * as anchor from "@coral-xyz/anchor";
+import {
+  Connection,
+  Keypair,
+  PublicKey,
+} from "@solana/web3.js";
+import bs58 from "bs58";
+
+// Anchor's ESM build doesn't re-export BN at the root — access via
+// the namespace. Typed loosely (`any` on the Anchor side) because the
+// constructor signature we need is plain numeric.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const BN: new (n: number | string) => { toNumber(): number; toString(): string; add(other: unknown): unknown } = (anchor as any).BN;
+type BN = { toNumber(): number; toString(): string; add(other: unknown): unknown };
+
+// SPL token + ATA program IDs. Hardcoded so we don't need to pull in
+// @solana/spl-token just for two constants.
+const TOKEN_PROGRAM_ID = new PublicKey(
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+);
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+);
+
+/** Derive the associated token account address for (mint, owner). */
+function getAssociatedTokenAddress(
+  mint: PublicKey,
+  owner: PublicKey,
+): PublicKey {
+  const [ata] = PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    ASSOCIATED_TOKEN_PROGRAM_ID,
+  );
+  return ata;
+}
+
+export interface CrankerOptions {
+  conn: Connection;
+  programId: PublicKey;
+  tokenMint: PublicKey;
+  operatorHotKeyPath: string | null;
+  operatorHotKeyB58: string | null;
+  graceSec: number;
+  pollMs: number;
+  log: (msg: string) => void;
+}
+
+export interface CrankerHandle {
+  stop: () => void;
+}
+
+/**
+ * Load the operator hot key from whichever source the caller
+ * configured. Path takes precedence if both are set — only devs should
+ * be pointing at a path on disk, and a dev who set both almost
+ * certainly wants the path variant.
+ */
+function loadOperatorKey(
+  path: string | null,
+  b58: string | null,
+): Keypair {
+  if (path) {
+    const raw = fs.readFileSync(path, "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.some((n) => typeof n !== "number")) {
+      throw new Error(
+        `Invalid operator keyfile at ${path}: expected a JSON array of bytes`,
+      );
+    }
+    return Keypair.fromSecretKey(Uint8Array.from(parsed as number[]));
+  }
+  if (b58) {
+    const decoded = bs58.decode(b58);
+    return Keypair.fromSecretKey(decoded);
+  }
+  throw new Error("loadOperatorKey called with no source configured");
+}
+
+/** Minimum wait between any two actions, in milliseconds. */
+const MIN_ACTION_INTERVAL_MS = 15_000;
+
+/** Sleep helper that respects early exit via the shared `running` flag. */
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+export async function startCranker(
+  opts: CrankerOptions,
+): Promise<CrankerHandle> {
+  const {
+    conn,
+    programId,
+    tokenMint,
+    operatorHotKeyPath,
+    operatorHotKeyB58,
+    graceSec,
+    pollMs,
+    log,
+  } = opts;
+
+  const operator = loadOperatorKey(operatorHotKeyPath, operatorHotKeyB58);
+  log(`cranker: operator ${operator.publicKey.toBase58()}`);
+
+  // Anchor Program client. Re-uses the indexer's Connection so it
+  // benefits from the same resilient-fetch wrapper.
+  const wallet = new anchor.Wallet(operator);
+  const provider = new anchor.AnchorProvider(conn, wallet, {
+    commitment: "confirmed",
+    preflightCommitment: "confirmed",
+  });
+
+  // The IDL is a frozen copy checked in under src/idl.json — see
+  // package.json's sync-idl script. Anchor's generic types can't
+  // follow a dynamically-loaded IDL, so we widen to `any` at the
+  // single creation site rather than sprinkling casts through every
+  // .methods / .account call below.
+  const idl = JSON.parse(
+    fs.readFileSync(new URL("./idl.json", import.meta.url), "utf8"),
+  );
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const program = new anchor.Program(idl, provider) as unknown as {
+    methods: {
+      claimPot: () => {
+        accounts: (accounts: Record<string, PublicKey>) => {
+          rpc: () => Promise<string>;
+        };
+      };
+      startRound: () => {
+        accounts: (accounts: Record<string, PublicKey>) => {
+          rpc: () => Promise<string>;
+        };
+      };
+    };
+    account: {
+      gameState: { fetch: (pda: PublicKey) => Promise<unknown> };
+    };
+  };
+
+  // Derived PDAs. Computed once — the game state address never moves.
+  const [gameStatePDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("game"), tokenMint.toBuffer()],
+    programId,
+  );
+  const [vaultPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("vault"), gameStatePDA.toBuffer()],
+    programId,
+  );
+  const [seedVaultPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
+    programId,
+  );
+
+  // State for debouncing and to log state transitions only once.
+  let running = true;
+  let lastFiredAt = 0;
+  let lastSeedTooLowFor: string | null = null; // "round:N" fingerprint
+
+  async function fetchSeedBalance(): Promise<bigint | null> {
+    const info = await conn.getAccountInfo(seedVaultPDA, "confirmed");
+    if (!info || info.data.length < 72) return null;
+    return Buffer.from(info.data).readBigUInt64LE(64);
+  }
+
+  async function runClaimPot(game: {
+    round: BN;
+    lastBuyer: PublicKey;
+  }): Promise<void> {
+    const winner = game.lastBuyer;
+    const winnerAta = getAssociatedTokenAddress(tokenMint, winner);
+
+    log(
+      `cranker: claim_pot round=${game.round.toString()} winner=${winner.toBase58()}`,
+    );
+
+    try {
+      const tx = await program.methods
+        .claimPot()
+        .accounts({
+          caller: operator.publicKey,
+          gameState: gameStatePDA,
+          tokenMint: tokenMint,
+          winner,
+          winnerTokenAccount: winnerAta,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+          systemProgram: anchor.web3.SystemProgram.programId,
+        })
+        .rpc();
+      lastFiredAt = Date.now();
+      log(`cranker: claim_pot ok ${tx}`);
+    } catch (err) {
+      lastFiredAt = Date.now();
+      log(
+        `cranker: claim_pot FAILED round=${game.round.toString()}: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
+  async function runStartRound(game: {
+    round: BN;
+    minBuy: BN;
+  }): Promise<void> {
+    const seed = await fetchSeedBalance();
+    if (seed === null) {
+      log(`cranker: seed_vault not found, skipping start_round`);
+      return;
+    }
+    const minBuy = BigInt(game.minBuy.toString());
+    if (seed < minBuy) {
+      // Log once per (round) so we don't spam every poll tick while
+      // the game waits for manual intervention.
+      const prevRound = game.round.toString();
+      const fp = `round:${prevRound}`;
+      if (lastSeedTooLowFor !== fp) {
+        const nextRound = BigInt(prevRound) + 1n;
+        log(
+          `cranker: seed ${seed} < min_buy ${minBuy}, cranker is NOT starting round ${nextRound} — top up the seed vault manually`,
+        );
+        lastSeedTooLowFor = fp;
+      }
+      return;
+    }
+
+    log(
+      `cranker: start_round (previous=${game.round.toString()}, seed=${seed})`,
+    );
+    try {
+      const tx = await program.methods
+        .startRound()
+        .accounts({
+          caller: operator.publicKey,
+          gameState: gameStatePDA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_PROGRAM_ID,
+        })
+        .rpc();
+      lastFiredAt = Date.now();
+      lastSeedTooLowFor = null;
+      log(`cranker: start_round ok ${tx}`);
+    } catch (err) {
+      lastFiredAt = Date.now();
+      log(
+        `cranker: start_round FAILED: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      );
+    }
+  }
+
+  async function tick(): Promise<void> {
+    // Respect the cooldown no matter what — if we just fired, give the
+    // chain a chance to reflect the new state before we read it again.
+    if (Date.now() - lastFiredAt < MIN_ACTION_INTERVAL_MS) return;
+
+    const gameRaw = await program.account.gameState.fetch(gameStatePDA);
+    // Anchor returns a loosely-typed account struct; narrow the fields
+    // we care about (BN for u64/i64, boolean for is_active, PublicKey).
+    const game = gameRaw as unknown as {
+      round: BN;
+      deadline: BN;
+      minBuy: BN;
+      isActive: boolean;
+      lastBuyer: PublicKey;
+    };
+
+    const now = Math.floor(Date.now() / 1000);
+    const deadlineSec = game.deadline.toNumber();
+
+    if (game.isActive) {
+      // Round is running. Claim only once the deadline (+ grace) has
+      // passed. `deadline === 0` means "waiting for first entry" — not
+      // our problem.
+      if (deadlineSec > 0 && deadlineSec + graceSec <= now) {
+        await runClaimPot(game);
+      }
+      return;
+    }
+
+    // Round not active — start the next one.
+    await runStartRound(game);
+  }
+
+  const loop = async (): Promise<void> => {
+    log(`cranker: online (poll=${pollMs}ms grace=${graceSec}s)`);
+    while (running) {
+      try {
+        await tick();
+      } catch (err) {
+        log(
+          `cranker: tick error: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+      await sleep(pollMs);
+    }
+    log(`cranker: stopped`);
+  };
+
+  // Fire-and-forget the loop. We return immediately so the caller can
+  // wire the stop handle into its shutdown path without blocking.
+  loop();
+
+  return {
+    stop: () => {
+      running = false;
+    },
+  };
+}

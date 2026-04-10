@@ -1,0 +1,67 @@
+# @lastcat/indexer
+
+Long-running Node process that keeps Postgres in sync with on-chain events
+emitted by the last-cat-standing Anchor program, and (optionally) runs the
+settlement bot that calls `claim_pot` on expired rounds.
+
+One process per cluster (devnet/mainnet).
+
+## Layout
+
+```
+backend/indexer/
+├── src/
+│   ├── idl.json         # Frozen copy of target/idl/last_cat_standing.json
+│   ├── events.ts        # BorshEventCoder-based event decoder
+│   ├── events.test.ts   # Offline round-trip tests for the decoder
+│   ├── config.ts        # Env var loading (fail-fast)
+│   └── index.ts         # Entrypoint (to be written in step 3)
+├── package.json
+├── tsconfig.json
+├── .env.example
+└── README.md
+```
+
+## Scripts
+
+```bash
+npm install
+npm run typecheck          # tsc --noEmit
+npx tsx src/events.test.ts # offline decoder tests
+npm run sync-idl           # copy target/idl/last_cat_standing.json → src/idl.json
+npm run build              # compile to dist/
+npm run dev                # tsx watch src/index.ts
+npm run start              # node dist/index.js (production)
+```
+
+## IDL sync workflow
+
+The IDL is **frozen** at `src/idl.json` so the deployed container does not
+need the Anchor build artifacts at runtime. When the program's `#[event]`
+structs change:
+
+1. `cd <repo root>`
+2. `anchor build` (regenerates `target/idl/last_cat_standing.json`)
+3. `cd backend/indexer && npm run sync-idl`
+4. `npx tsx src/events.test.ts` — the tests will fail loudly if the shape
+   drifted in a way the decoder can't handle.
+5. Commit the updated `src/idl.json` alongside the program changes.
+
+The offline tests use `@coral-xyz/borsh` layouts to construct canonical
+Anchor event payloads in-process, so they catch drift without needing a
+devnet round-trip.
+
+## Environment
+
+See `.env.example` for the full list. Required:
+
+- `CLUSTER` — `devnet` | `mainnet`
+- `HELIUS_RPC_URL`, `HELIUS_RPC_WS_URL`
+- `PROGRAM_ID`, `TOKEN_MINT`
+- `DATABASE_URL` — **direct** (non-pooled) Neon connection string for this
+  cluster's branch
+
+Optional:
+
+- `ENABLE_SETTLEMENT_BOT=true` + `OPERATOR_HOT_KEY_B58=...` to turn on the
+  bot (off by default).
