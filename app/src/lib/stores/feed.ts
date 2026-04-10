@@ -3,49 +3,68 @@ import type { FeedEntry } from '$lib/types';
 
 const MAX_FEED_SIZE = 50;
 
-function createMockFeed(): FeedEntry[] {
-	const now = Math.floor(Date.now() / 1000);
-	const players = [
-		'7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV',
-		'FGDe3SYWcRNHVtqZ84guoUmP5EJesXpJeQitNv5FQKK5',
-		'9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286',
-		'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
-		'HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav',
-	];
-
-	return Array.from({ length: 8 }, (_, i) => ({
-		player: players[i % players.length],
-		round: 3,
-		entryCount: 47 - i,
-		potAmount: (2_450_000 - i * 1000) * 1e6,
-		timerReset: Math.max(30, 202 - i * 5),
-		timestamp: now - i * 15,
-		txSignature: `mock_tx_${i}_${Math.random().toString(36).slice(2)}`,
-	}));
+interface FeedState {
+	entries: FeedEntry[];
+	// True until the bootstrap backfill has completed (success OR error).
+	// Without this, the feed component can't distinguish "we haven't
+	// asked the backend yet" from "the backend confirmed zero entries" —
+	// and flashes the "Waiting for the first cat to enter…" empty state
+	// for a split second while the HTTP call is in flight.
+	loading: boolean;
 }
 
+const initial: FeedState = { entries: [], loading: true };
+
 function createFeedStore() {
-	const { subscribe, update } = writable<FeedEntry[]>(createMockFeed());
+	const { subscribe, update } = writable<FeedState>(initial);
 
 	return {
 		subscribe,
 
 		addEntry: (entry: FeedEntry) => {
-			update((entries) => {
-				const updated = [entry, ...entries];
-				return updated.slice(0, MAX_FEED_SIZE);
-			});
+			update((s) => ({
+				...s,
+				loading: false,
+				entries: [entry, ...s.entries].slice(0, MAX_FEED_SIZE),
+			}));
 		},
 
 		setEntries: (entries: FeedEntry[]) => {
-			update(() => entries.slice(0, MAX_FEED_SIZE));
+			update((s) => ({
+				...s,
+				loading: false,
+				entries: entries.slice(0, MAX_FEED_SIZE),
+			}));
+		},
+
+		// Called by the bootstrap path when the backfill either fails or
+		// the API returns an empty list — flips `loading` off without
+		// touching the entries array.
+		finishLoading: () => {
+			update((s) => ({ ...s, loading: false }));
 		},
 
 		clear: () => {
-			update(() => []);
+			update(() => ({ entries: [], loading: false }));
 		},
 	};
 }
 
 export const feedStore = createFeedStore();
-export const recentFeed = derived(feedStore, ($f) => $f.slice(0, 6));
+// Show only the latest 6 entries in the live feed. The store still
+// keeps up to MAX_FEED_SIZE internally (for eventual "view all"),
+// but the visible ticker-style feed caps at 6 with a slide-in
+// animation when a new entry pushes the list.
+export const recentFeed = derived(feedStore, ($f) => $f.entries.slice(0, 6));
+export const feedLoading = derived(feedStore, ($f) => $f.loading);
+// Number of distinct players in the feed buffer. Used by the timer
+// pill so "1 player" isn't shown as "14 players" when the same wallet
+// bought 14 keys. Capped by MAX_FEED_SIZE — for rounds with more
+// than 50 entries this undercounts slightly, which is an acceptable
+// trade-off until we expose a dedicated /api/rounds/:round endpoint
+// for the in-flight round.
+export const uniquePlayerCount = derived(feedStore, ($f) => {
+	const seen = new Set<string>();
+	for (const e of $f.entries) seen.add(e.player);
+	return seen.size;
+});

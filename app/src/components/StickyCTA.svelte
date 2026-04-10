@@ -1,29 +1,35 @@
 <script lang="ts">
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
-	import { isActive, deadline, lastBuyer, entryCount, winnerAmount, seedAmount } from '$lib/stores/game';
+	import { isActive, deadline, lastBuyer, entryCount, winnerAmount } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
+	import { toastStore } from '$lib/stores/toast';
 	import { calcTimeExtension } from '$lib/utils/timer';
 	import { formatTokenAmountFull, formatTimerReset } from '$lib/utils/format';
-	import { DECIMALS, MIN_BUY, ENTRY_FEE_DISPLAY } from '$lib/solana/constants';
+	import { DECIMALS, ENTRY_FEE_DISPLAY } from '$lib/solana/constants';
+	import { sendEnterRound } from '$lib/solana/actions';
+	import { translateTxError } from '$lib/utils/txError';
 	import type { CTAState } from '$lib/types';
 
 	let confirming = $state(false);
 
-	// Hide the sticky CTA entirely when there's no live round to act on.
-	let roundLive = $derived($isActive && $secondsLeft > 0);
+	// Show the CTA whenever the round is active. "Active" includes both
+	// the ticking-down state (`secondsLeft > 0`) and the
+	// waiting-for-first-entry state (`deadline === 0`, which makes
+	// `secondsLeft === -1`). The player CAN enter during the waiting
+	// state — that's the entry that starts the countdown.
+	//
+	// Every other lifecycle state (expired, between rounds, settling)
+	// is bot-owned and the frontend has nothing to offer the user — the
+	// RoundOverBanner shows the appropriate passive status above the fold.
+	let roundLive = $derived($isActive && ($deadline === 0 || $secondsLeft > 0));
 
 	let ctaState: CTAState = $derived.by(() => {
 		if (!$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
 
-		if (!$isActive) {
-			if ($seedAmount >= MIN_BUY) return 'start-round';
-			return 'seed-round';
-		}
-
-		// Round ended: payout is handled by an off-chain bot calling claim_pot.
-		// The frontend shows a passive "settling…" status — there is nothing
-		// for the player to click here, winner or not.
+		// Round ended: settlement is handled exclusively by the off-chain
+		// bot. The frontend shows a passive "settling…" status — never a
+		// clickable settle button, winner or not.
 		if ($deadline > 0 && $secondsLeft <= 0) return 'expired';
 
 		if ($secondsLeft < 15) return 'enter-critical';
@@ -43,18 +49,50 @@
 				? `You won ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT. Payout incoming…`
 				: 'Round ended. Settling on-chain…';
 		}
-		if (ctaState === 'start-round') return 'Start the next round from the seed pot';
-		if (ctaState === 'seed-round') return 'Deposit $CAT to seed the next round';
 		return '';
 	});
 
-	function handleClick() {
+	async function handleClick() {
 		if (ctaState === 'not-connected') {
 			walletStore.connect();
 			return;
 		}
-		// TODO: wire to actual Solana transactions
-		console.log('CTA action:', ctaState);
+		if (ctaState !== 'enter' && ctaState !== 'enter-critical') {
+			// Confirming / expired are non-actionable from the UI by design.
+			return;
+		}
+		const pk = $publicKey;
+		if (!pk) return;
+
+		confirming = true;
+		try {
+			const sig = await sendEnterRound(pk);
+			toastStore.show({
+				type: 'success',
+				text: '👑 Entry submitted!',
+				duration: 4000,
+			});
+			console.log('enter_round tx:', sig);
+			// We intentionally don't await confirmation — the live
+			// onAccountChange subscription will reflect the new state as
+			// soon as the chain commits. Drop the confirming flag now so
+			// the next entry can be queued (the user might want to retry
+			// or stack entries quickly in the final seconds).
+		} catch (err) {
+			const translated = translateTxError(err);
+			// Log the raw error unconditionally — even user cancellations
+			// can be useful when debugging a flaky wallet popup.
+			console.error('enter_round failed:', err);
+			if (!translated.userCancelled) {
+				toastStore.show({
+					type: 'error',
+					text: translated.message,
+					duration: 6000,
+				});
+			}
+		} finally {
+			confirming = false;
+		}
 	}
 </script>
 
@@ -66,9 +104,8 @@
 
 	<button
 		class="cta-button"
-		class:cta-gold={ctaState === 'enter' || ctaState === 'start-round'}
+		class:cta-gold={ctaState === 'enter'}
 		class:cta-red={ctaState === 'enter-critical'}
-		class:cta-cyan={ctaState === 'seed-round'}
 		class:cta-pulse={ctaState === 'enter' || ctaState === 'enter-critical'}
 		class:cta-confirming={ctaState === 'confirming' || ctaState === 'expired'}
 		disabled={ctaState === 'confirming' || ctaState === 'expired'}
@@ -84,10 +121,6 @@
 			⚡ Enter NOW · {ENTRY_FEE_DISPLAY} $CAT
 		{:else if ctaState === 'expired'}
 			<span class="spinner"></span> Settling round…
-		{:else if ctaState === 'start-round'}
-			Start Next Round →
-		{:else if ctaState === 'seed-round'}
-			Seed the next round
 		{/if}
 	</button>
 </div>
@@ -139,10 +172,6 @@
 	.cta-red {
 		background: linear-gradient(135deg, var(--critical-red), #ef4444);
 		color: white;
-	}
-
-	.cta-cyan {
-		background: linear-gradient(135deg, var(--accent-cyan), #22d3ee);
 	}
 
 	.cta-confirming {

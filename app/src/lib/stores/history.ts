@@ -1,19 +1,21 @@
 import { writable } from 'svelte/store';
 import type { PastRound } from '$lib/types';
-import { DECIMALS } from '$lib/solana/constants';
+import { API_BASE, DECIMALS } from '$lib/solana/constants';
 
 /**
  * Store for the history of finished rounds.
  *
  * On-chain there is NO persistent record of past rounds — only the current
- * GameState lives in account storage. The bot that runs claim_pot is the
- * natural place to indexes RoundWon events into a small DB and expose them
- * via a REST endpoint. This store is wired to a mock for now; swap
- * `MOCK_MODE` off and point `HISTORY_ENDPOINT` at the real URL when ready.
+ * GameState lives in account storage. The indexer service (see
+ * backend/indexer) watches RoundWon events and populates a Postgres table,
+ * which the Hono API (backend/api) exposes as GET /api/rounds.
+ *
+ * When VITE_API_BASE is unset (local dev without a running API), we fall
+ * back to the same deterministic mock list so the UI stays navigable.
  */
 
-const MOCK_MODE = true;
-const HISTORY_ENDPOINT = '/api/rounds?limit=10';
+const MOCK_MODE = API_BASE === '';
+const HISTORY_ENDPOINT = `${API_BASE}/api/rounds?limit=10`;
 
 interface HistoryState {
 	rounds: PastRound[];
@@ -114,7 +116,7 @@ function createHistoryStore() {
 				return getMockHistory().find((r) => r.round === roundNumber) ?? null;
 			}
 			try {
-				const res = await fetch(`/api/rounds/${roundNumber}`);
+				const res = await fetch(`${API_BASE}/api/rounds/${roundNumber}`);
 				if (res.status === 404) return null;
 				if (!res.ok) throw new Error(`HTTP ${res.status}`);
 				return await res.json();

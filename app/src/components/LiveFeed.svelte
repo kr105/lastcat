@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { recentFeed } from '$lib/stores/feed';
+	import { fly } from 'svelte/transition';
+	import { flip } from 'svelte/animate';
+	import { recentFeed, feedLoading } from '$lib/stores/feed';
 	import { entryCount, isActive } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
 	import { publicKey } from '$lib/stores/wallet';
@@ -7,6 +9,16 @@
 	import { DECIMALS } from '$lib/solana/constants';
 
 	let roundLive = $derived($isActive && $secondsLeft > 0);
+
+	// Track whether the component has finished its first paint. During
+	// the initial render we suppress enter transitions so the feed
+	// doesn't slide-in all 6 rows at once on load — only live additions
+	// after mount should animate.
+	let mounted = $state(false);
+	$effect(() => {
+		// Fires once after the first paint, then never again.
+		mounted = true;
+	});
 
 	function isYou(playerAddr: string): boolean {
 		return $publicKey?.toBase58() === playerAddr;
@@ -24,11 +36,13 @@
 	</div>
 
 	<div class="feed-list">
-		{#each $recentFeed as entry, i (entry.txSignature)}
+		{#each $recentFeed as entry (entry.txSignature)}
 			<div
 				class="feed-item"
 				class:feed-you={isYou(entry.player)}
-				class:animate-slide-in={i === 0}
+				in:fly|global={{ y: -20, duration: mounted ? 320 : 0, opacity: 0 }}
+				out:fly|global={{ y: 20, duration: 240, opacity: 0 }}
+				animate:flip={{ duration: 260 }}
 			>
 				<div class="feed-left">
 					<span class="feed-icon">{entry.entryCount === $entryCount ? '👑' : '🐱'}</span>
@@ -44,7 +58,11 @@
 		{#if $recentFeed.length === 0}
 			<div class="feed-empty">
 				<span class="feed-empty-pulse" aria-hidden="true"></span>
-				Waiting for the first cat to enter...
+				{#if $feedLoading}
+					Loading entries…
+				{:else}
+					Waiting for the first cat to enter...
+				{/if}
 			</div>
 		{/if}
 	</div>

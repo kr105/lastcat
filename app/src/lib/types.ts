@@ -49,13 +49,14 @@ export interface PastRound {
   winningEntryTxSignature: string; // last KeyPurchased tx (the winning entry)
 }
 
+// Sticky CTA states. Operator-gated actions (start_round, claim_pot, etc.)
+// are intentionally absent — those live in the bot cranker, never the
+// frontend. See feedback_settlement_bot_only memory for the rationale.
 export type CTAState =
   | "not-connected"
   | "enter"
   | "enter-critical"
   | "confirming"
-  | "expired"
-  | "start-round"
-  | "seed-round";
+  | "expired";
 
 export type TimerUrgency = "safe" | "warning" | "critical" | "expired";

@@ -2,18 +2,17 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { clockStore, secondsLeft } from '$lib/stores/clock';
 	import {
-		gameStore,
 		potAmount,
 		winnerAmount,
 		lastBuyer,
 		entryCount,
 		isActive,
+		round,
 	} from '$lib/stores/game';
-	import { publicKey, walletStore } from '$lib/stores/wallet';
-	import { SEED_FEE_BPS, BURN_FEE_BPS, DECIMALS, MIN_BUY } from '$lib/solana/constants';
+	import { publicKey } from '$lib/stores/wallet';
+	import { SEED_FEE_BPS, BURN_FEE_BPS } from '$lib/solana/constants';
 	import { PublicKey } from '@solana/web3.js';
 	import Navbar from '../components/Navbar.svelte';
-	import DevTestBar from '../components/DevTestBar.svelte';
 	import HeroTagline from '../components/HeroTagline.svelte';
 	import ContractAddress from '../components/ContractAddress.svelte';
 	import CountdownTimer from '../components/CountdownTimer.svelte';
@@ -38,6 +37,7 @@
 	// Frozen snapshot of the round outcome at the moment the timer expired,
 	// so the end-screen keeps showing the right numbers even after we reset.
 	let endSnapshot = $state({
+		round: 0,
 		winner: '',
 		winnerPayout: 0,
 		burnedAmount: 0,
@@ -48,71 +48,7 @@
 
 	onMount(() => {
 		clockStore.start();
-		applyDevtestParam();
 	});
-
-	// ── ?devtest= scenarios ────────────────────────────────────────────────
-	// Lets you bookmark / share / refresh into any scenario without poking
-	// the DevPanel. Recognised values:
-	//
-	//   live      — fresh active round, 35s on the clock (default mock)
-	//   win-live  — active round 8s, you are the last buyer (modal at 0)
-	//   lose-live — active round 8s, someone else is last buyer
-	//   ended     — round is over (no live transition), seeded for next
-	//   error     — global error banner showing
-	//
-	// Anything else / no param: leaves the default mock state untouched.
-	async function applyDevtestParam() {
-		if (!import.meta.env.DEV) return;
-		if (typeof window === 'undefined') return;
-		const value = new URLSearchParams(window.location.search).get('devtest');
-		if (!value) return;
-
-		const OTHER_PK = new PublicKey('7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV');
-		const now = Math.floor(Date.now() / 1000);
-
-		// Helper: connect a fake wallet so the "you" branches light up.
-		async function connectMock() {
-			(window as unknown as { __MOCK_WALLET__: boolean }).__MOCK_WALLET__ = true;
-			await walletStore.connect();
-		}
-
-		switch (value) {
-			case 'live':
-				gameStore.setIsActive(true);
-				gameStore.setLastBuyer(PublicKey.default);
-				gameStore.setDeadline(now + 35);
-				break;
-
-			case 'win-live': {
-				await connectMock();
-				const me = $publicKey;
-				if (me) gameStore.setLastBuyer(me);
-				gameStore.setIsActive(true);
-				gameStore.setDeadline(now + 8);
-				break;
-			}
-
-			case 'lose-live':
-				await connectMock();
-				gameStore.setIsActive(true);
-				gameStore.setLastBuyer(OTHER_PK); // override the publicKey effect
-				gameStore.setDeadline(now + 8);
-				break;
-
-			case 'ended':
-				gameStore.setIsActive(false);
-				gameStore.setLastBuyer(OTHER_PK);
-				gameStore.setDeadline(now - 30);
-				gameStore.setSeedAmount(180_000 * 10 ** DECIMALS);
-				sawTickingDown = false;
-				break;
-
-			case 'error':
-				gameStore.setError('Lost connection to the Solana RPC. Retrying...');
-				break;
-		}
-	}
 
 	// Track whether we witnessed the countdown crossing from >0 to 0 in this
 	// session. If a visitor refreshes after the round already ended, we don't
@@ -140,6 +76,7 @@
 		);
 
 		endSnapshot = {
+			round: $round,
 			winner: winnerPk && !winnerPk.equals(PublicKey.default) ? winnerPk.toBase58() : '',
 			winnerPayout: $winnerAmount,
 			burnedAmount: Math.floor((pot * BURN_FEE_BPS) / 10000),
@@ -160,7 +97,6 @@
 <div class="app">
 	<ErrorBanner />
 	<Navbar />
-	<DevTestBar />
 	<main>
 		<HeroTagline />
 		<ContractAddress />
@@ -180,6 +116,7 @@
 	<ConfettiRain active={showConfetti} />
 	<RoundEndScreen
 		visible={showRoundEnd}
+		round={endSnapshot.round}
 		winner={endSnapshot.winner}
 		winnerPayout={endSnapshot.winnerPayout}
 		burnedAmount={endSnapshot.burnedAmount}

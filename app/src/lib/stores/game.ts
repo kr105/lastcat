@@ -1,7 +1,7 @@
 import { writable, derived } from "svelte/store";
+import type { PublicKey } from "@solana/web3.js";
 import type { GameState } from "$lib/types";
-import { PublicKey } from "@solana/web3.js";
-import { MIN_BUY, DECIMALS, WINNER_FEE_BPS } from "$lib/solana/constants";
+import { WINNER_FEE_BPS } from "$lib/solana/constants";
 
 interface GameStoreState {
   gameState: GameState | null;
@@ -19,33 +19,8 @@ const initial: GameStoreState = {
   error: null,
 };
 
-function createMockGameState(): GameState {
-  return {
-    authority: PublicKey.default,
-    tokenMint: PublicKey.default,
-    tokenDecimals: DECIMALS,
-    vault: PublicKey.default,
-    seedVault: PublicKey.default,
-    lastBuyer: new PublicKey("7EcDhSYGxXyscszYEp35KHN8vvw3svAuLKTzXwCFLtV"),
-    deadline: Math.floor(Date.now() / 1000) + 35, // mock active round
-    potAmount: 2_450_000 * 10 ** DECIMALS,
-    seedAmount: 0,
-    entryCount: 47,
-    round: 3,
-    minBuy: MIN_BUY,
-    isActive: true,
-    bump: 255,
-  };
-}
-
 function createGameStore() {
-  const { subscribe, set, update } = writable<GameStoreState>({
-    ...initial,
-    gameState: createMockGameState(),
-    vaultBalance: 2_450_000 * 10 ** DECIMALS,
-    seedVaultBalance: 0,
-    loading: false,
-  });
+  const { subscribe, set, update } = writable<GameStoreState>(initial);
 
   return {
     subscribe,
@@ -110,6 +85,15 @@ export const winnerAmount = derived(potAmount, ($pot) =>
 export const isActive = derived(
   gameStore,
   ($g) => $g.gameState?.isActive ?? false
+);
+// True once we've received at least one GameState from the chain.
+// Components that render end-of-round states (RoundOverBanner,
+// RoundEndScreen) must gate on this — otherwise the initial loading
+// snapshot (isActive=false, round=0, pot=0) trips the "settled"
+// branch and shows "ROUND 0 OVER" before we ever fetched data.
+export const hasGameState = derived(
+  gameStore,
+  ($g) => $g.gameState !== null
 );
 export const round = derived(gameStore, ($g) => $g.gameState?.round ?? 0);
 export const entryCount = derived(

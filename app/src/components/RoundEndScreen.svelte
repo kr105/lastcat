@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { truncateAddress, formatTokenAmountFull, solscanAddress } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
+	import { latestSettlement } from '$lib/stores/settlement';
 
 	interface Props {
 		visible?: boolean;
+		round?: number;
 		winner?: string;
 		winnerPayout?: number;
 		burnedAmount?: number;
@@ -15,6 +18,7 @@
 
 	let {
 		visible = false,
+		round = 0,
 		winner = '',
 		winnerPayout = 0,
 		burnedAmount = 0,
@@ -39,11 +43,16 @@
 	let dialogEl: HTMLDivElement | undefined = $state();
 	let lastFocused: Element | null = null;
 
-	// Payout phase for the winner. The bot runs claim_pot off-chain so the
-	// player just sees: processing -> confirmed.
-	// Mocked for now with a 3s timer; replace with the real bot/event subscription.
-	let payoutPhase = $state<'processing' | 'confirmed'>('processing');
-	let payoutTimer: ReturnType<typeof setTimeout> | null = null;
+	// Payout phase for the winner. The cranker (backend/indexer/src/
+	// cranker.ts) runs claim_pot off-chain and emits a RoundWon event
+	// that reaches us through the onLogs subscription → settlementStore.
+	// We watch that store for a matching round number and flip to
+	// "confirmed". The "stuck" phase is the fallback when no settlement
+	// arrives within STUCK_THRESHOLD_MS — surfaced as "cranker offline?"
+	// so the user knows why the screen is hanging.
+	let payoutPhase = $state<'processing' | 'confirmed' | 'stuck'>('processing');
+	let stuckTimer: ReturnType<typeof setTimeout> | null = null;
+	const STUCK_THRESHOLD_MS = 10_000;
 
 	$effect(() => {
 		if (visible) {
@@ -53,22 +62,48 @@
 			queueMicrotask(() => dialogEl?.focus());
 
 			if (userWon) {
-				payoutPhase = 'processing';
-				if (payoutTimer) clearTimeout(payoutTimer);
-				payoutTimer = setTimeout(() => {
+				// Check if the settlement for *this* round already arrived
+				// before the modal opened (rare but possible if the cranker
+				// is very fast). Peek without creating a reactive dep so
+				// the effect only runs on `visible` transitions.
+				const existing = untrack(() => $latestSettlement);
+				if (existing && existing.round === round) {
 					payoutPhase = 'confirmed';
-					payoutTimer = null;
-				}, 3000);
+				} else {
+					payoutPhase = 'processing';
+					if (stuckTimer) clearTimeout(stuckTimer);
+					stuckTimer = setTimeout(() => {
+						// Only escalate to "stuck" if we're still processing.
+						// A RoundWon event that arrived in the meantime will
+						// have already flipped the phase below.
+						if (payoutPhase === 'processing') payoutPhase = 'stuck';
+						stuckTimer = null;
+					}, STUCK_THRESHOLD_MS);
+				}
 			}
 		} else {
 			if (lastFocused instanceof HTMLElement) {
 				lastFocused.focus();
 				lastFocused = null;
 			}
-			if (payoutTimer) {
-				clearTimeout(payoutTimer);
-				payoutTimer = null;
+			if (stuckTimer) {
+				clearTimeout(stuckTimer);
+				stuckTimer = null;
 			}
+		}
+	});
+
+	// Reactive watch for RoundWon events that arrive *while* the modal
+	// is open. The settlement store is updated by the onLogs
+	// subscription when the cranker's claim_pot tx lands.
+	$effect(() => {
+		if (!visible || !userWon) return;
+		const s = $latestSettlement;
+		if (!s || s.round !== round) return;
+		payoutPhase = 'confirmed';
+		if (stuckTimer) {
+			clearTimeout(stuckTimer);
+			stuckTimer = null;
 		}
 	});
 
@@ -162,7 +197,18 @@
 						<span class="spinner" aria-hidden="true"></span>
 						<div class="payout-text">
 							<div class="payout-title">Processing payout...</div>
-							<div class="payout-sub">The bot is sending your $CAT on-chain</div>
+							<div class="payout-sub">The cranker is sending your $CAT on-chain</div>
+						</div>
+					</div>
+				{:else if payoutPhase === 'stuck'}
+					<div class="payout-status stuck animate-fade-in" aria-live="polite">
+						<span class="warn" aria-hidden="true">⚠</span>
+						<div class="payout-text">
+							<div class="payout-title">Settlement is taking longer than usual</div>
+							<div class="payout-sub">
+								The cranker may be offline. Your pot is safe on-chain and
+								will pay out automatically once it comes back up.
+							</div>
 						</div>
 					</div>
 				{:else}
@@ -350,6 +396,24 @@
 			rgba(250, 204, 21, 0.12));
 		border: 1px solid rgba(74, 222, 128, 0.45);
 		box-shadow: 0 0 24px rgba(74, 222, 128, 0.18);
+	}
+
+	.payout-status.stuck {
+		background: rgba(250, 204, 21, 0.07);
+		border: 1px solid rgba(250, 204, 21, 0.35);
+	}
+
+	.warn {
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: rgba(250, 204, 21, 0.2);
+		color: var(--accent-gold);
+		font-size: 18px;
+		font-weight: 900;
+		display: grid;
+		place-items: center;
+		flex-shrink: 0;
 	}
 
 	.payout-text {

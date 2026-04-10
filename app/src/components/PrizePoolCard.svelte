@@ -1,12 +1,15 @@
 <script lang="ts">
-	import { potAmount, winnerAmount, seedAmount, lastBuyer, isActive } from '$lib/stores/game';
+	import { potAmount, winnerAmount, seedAmount, lastBuyer, isActive, deadline } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
 	import { publicKey } from '$lib/stores/wallet';
 	import { formatTokenAmountFull, truncateAddress } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 	import { PublicKey } from '@solana/web3.js';
 
-	let roundLive = $derived($isActive && $secondsLeft > 0);
+	// "Visible" here means the round is active — either ticking down or
+	// waiting for the first entry (`deadline === 0`). The waiting case
+	// used to be hidden, which left the page blank between rounds.
+	let roundLive = $derived($isActive && ($deadline === 0 || $secondsLeft > 0));
 
 	let isLeader = $derived(
 		$publicKey && $lastBuyer && !$lastBuyer.equals(PublicKey.default)

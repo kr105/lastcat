@@ -7,6 +7,8 @@
 		entryCount,
 		round,
 		seedAmount,
+		deadline,
+		hasGameState,
 	} from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
 	import {
@@ -19,11 +21,27 @@
 
 	let { hidden = false }: { hidden?: boolean } = $props();
 
-	// Show whenever the round is over (either expired-but-unsettled or
-	// already-settled). For the player both are the same thing: round done,
-	// wait for the next one. The bot handles claim_pot.
-	let deadlinePassed = $derived($secondsLeft <= 0);
-	let visible = $derived(!hidden && (!$isActive || deadlinePassed));
+	// Two distinct end-of-round states the spec requires us to render
+	// differently:
+	//   - Expired but not yet settled on-chain (is_active=true, deadline>0
+	//     AND now passed it): show a passive "awaiting settlement" status.
+	//     No winner crowning, no payout amount finalized — claim_pot still
+	//     has to run.
+	//   - Already settled (is_active=false): show the full crowning UI with
+	//     winner, payout breakdown, and seed for the next round.
+	//
+	// Important: `$secondsLeft` returns -1 when `deadline=0` (a freshly
+	// started round waiting for the first entry). We must NOT treat that
+	// sentinel as "expired" — otherwise the banner flashes "ROUND N
+	// EXPIRED" the moment start_round lands.
+	let deadlinePassed = $derived($deadline > 0 && $secondsLeft <= 0);
+	let awaitingSettle = $derived($isActive && deadlinePassed);
+	// Gate the "settled" variant on having a real GameState AND a
+	// round that actually finished (round > 0). Without these guards
+	// the initial null state (isActive=false, round=0) shows "ROUND 0
+	// OVER" on first paint.
+	let settled = $derived($hasGameState && !$isActive && $round > 0);
+	let visible = $derived(!hidden && (awaitingSettle || settled));
 
 	let winnerB58 = $derived(
 		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
@@ -40,21 +58,21 @@
 
 {#if visible}
 	<section class="round-over animate-fade-in" aria-live="polite">
-		<div class="header">
-			<div class="label">ROUND {$round} OVER</div>
-			<div class="title">The cat has been crowned 👑</div>
-		</div>
+		{#if awaitingSettle}
+			<div class="header">
+				<div class="label">ROUND {$round} EXPIRED</div>
+				<div class="title">Awaiting on-chain settlement…</div>
+			</div>
 
-		<div class="winner-row">
-			<div class="winner-block">
-				<div class="hint">Winner</div>
+			<div class="awaiting-row">
+				<div class="hint">Provisional Last Cat</div>
 				{#if winnerB58}
 					<a
 						class="winner-addr mono"
 						href={solscanAddress(winnerB58)}
 						target="_blank"
 						rel="noopener noreferrer"
-						title="View winner on Solscan"
+						title="View on Solscan"
 					>
 						{winnerAddr} ↗
 					</a>
@@ -62,39 +80,68 @@
 					<div class="winner-addr mono">{winnerAddr}</div>
 				{/if}
 			</div>
-			<div class="winner-block right">
-				<div class="hint">Payout</div>
-				<div class="winner-amount mono text-gold">
-					{formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT
+
+			<div class="stay-tuned">
+				<span class="pulse-dot" aria-hidden="true"></span>
+				The pot is locked while <span class="mono">claim_pot</span> runs on-chain. Final payout will appear once the transaction confirms.
+			</div>
+		{:else}
+			<div class="header">
+				<div class="label">ROUND {$round} OVER</div>
+				<div class="title">The cat has been crowned 👑</div>
+			</div>
+
+			<div class="winner-row">
+				<div class="winner-block">
+					<div class="hint">Winner</div>
+					{#if winnerB58}
+						<a
+							class="winner-addr mono"
+							href={solscanAddress(winnerB58)}
+							target="_blank"
+							rel="noopener noreferrer"
+							title="View winner on Solscan"
+						>
+							{winnerAddr} ↗
+						</a>
+					{:else}
+						<div class="winner-addr mono">{winnerAddr}</div>
+					{/if}
+				</div>
+				<div class="winner-block right">
+					<div class="hint">Payout</div>
+					<div class="winner-amount mono text-gold">
+						{formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT
+					</div>
 				</div>
 			</div>
-		</div>
 
-		<div class="breakdown">
-			<div class="breakdown-row">
-				<span>🔥 Burned (5%)</span>
-				<span class="mono">{formatTokenAmountFull(burned, DECIMALS)} $CAT</span>
+			<div class="breakdown">
+				<div class="breakdown-row">
+					<span>🔥 Burned (5%)</span>
+					<span class="mono">{formatTokenAmountFull(burned, DECIMALS)} $CAT</span>
+				</div>
+				<div class="breakdown-row">
+					<span>🌱 Next round seed (5%)</span>
+					<span class="mono">{formatTokenAmountFull(seed, DECIMALS)} $CAT</span>
+				</div>
+				<div class="breakdown-row muted">
+					<span>Total entries</span>
+					<span class="mono">{$entryCount}</span>
+				</div>
 			</div>
-			<div class="breakdown-row">
-				<span>🌱 Next round seed (5%)</span>
-				<span class="mono">{formatTokenAmountFull(seed, DECIMALS)} $CAT</span>
-			</div>
-			<div class="breakdown-row muted">
-				<span>Total entries</span>
-				<span class="mono">{$entryCount}</span>
-			</div>
-		</div>
 
-		<div class="stay-tuned">
-			<span class="pulse-dot" aria-hidden="true"></span>
-			{#if $seedAmount > 0}
-				Next round seeded with
-				<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CAT</span>
-				- starting soon
-			{:else}
-				Stay tuned - a new round will begin soon
-			{/if}
-		</div>
+			<div class="stay-tuned">
+				<span class="pulse-dot" aria-hidden="true"></span>
+				{#if $seedAmount > 0}
+					Next round seeded with
+					<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CAT</span>
+					- starting soon
+				{:else}
+					Stay tuned - a new round will begin soon
+				{/if}
+			</div>
+		{/if}
 	</section>
 {/if}
 
@@ -147,6 +194,17 @@
 	}
 
 	.winner-block.right { text-align: right; }
+
+	/* Awaiting-settlement variant: same border treatment as winner-row but
+	   centered, since we only show the provisional Last Cat — no payout
+	   number yet. */
+	.awaiting-row {
+		text-align: center;
+		padding: 14px 0;
+		border-top: 1px solid rgba(255, 255, 255, 0.06);
+		border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+		margin-bottom: 14px;
+	}
 
 	.hint {
 		font-size: 10px;

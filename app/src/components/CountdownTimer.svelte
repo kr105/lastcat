@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
 	import { isActive, deadline, round, entryCount } from '$lib/stores/game';
+	import { uniquePlayerCount } from '$lib/stores/feed';
 	import { formatTimer } from '$lib/utils/format';
 	import { playTick } from '$lib/utils/tick';
 	import {
@@ -12,9 +13,12 @@
 
 	let displayTime = $derived(formatTimer($secondsLeft));
 	let waiting = $derived($isActive && $deadline === 0);
-	// Hide the entire timer block when the round is over — RoundOverBanner
-	// takes over from there.
-	let visible = $derived($isActive && $secondsLeft > 0);
+	// Show the timer block whenever the round is active — either ticking
+	// down (`secondsLeft > 0`) or waiting for the first entry
+	// (`deadline === 0`, which makes `secondsLeft === -1`). Previously
+	// the waiting state was hidden entirely, which left the page blank
+	// between rounds.
+	let visible = $derived($isActive && (waiting || $secondsLeft > 0));
 
 	let subtitle: string = $derived.by(() => {
 		if (waiting) return 'Waiting for first entry...';
@@ -78,7 +82,8 @@
 		<span class="round-pill">ROUND <span class="text-gold">#{$round}</span></span>
 		<span class="meta-sep" aria-hidden="true">·</span>
 		<span class="players-pill">
-			<span class="text-cyan">{$entryCount}</span> {$entryCount === 1 ? 'player' : 'players'}
+			<span class="text-cyan">{$uniquePlayerCount}</span> {$uniquePlayerCount === 1 ? 'player' : 'players'}
+			<span class="entries-suffix mono">· {$entryCount} {$entryCount === 1 ? 'entry' : 'entries'}</span>
 		</span>
 	</div>
 	<div
@@ -131,6 +136,14 @@
 
 	.meta-sep {
 		opacity: 0.5;
+	}
+
+	.entries-suffix {
+		margin-left: 6px;
+		color: var(--text-muted);
+		font-weight: 500;
+		text-transform: none;
+		letter-spacing: 0.2px;
 	}
 
 	.timer-glow {
