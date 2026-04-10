@@ -77,3 +77,37 @@ export function playTick(opts: TickOpts = {}) {
 	osc.start(now);
 	osc.stop(now + dur + 0.02);
 }
+
+// Loud multi-beep alarm used when someone steals the Last Cat spot
+// from the connected wallet. Deliberately longer and more aggressive
+// than playTick so it cuts through whatever the user is doing. Two
+// sweeps of three descending square tones, ~1s total.
+export function playDethroneAlarm() {
+	const c = getCtx();
+	if (!c) return;
+	if (c.state === 'suspended') c.resume().catch(() => {});
+
+	const now = c.currentTime;
+	const beats: Array<{ f: number; t: number }> = [
+		{ f: 1800, t: 0.00 },
+		{ f: 1400, t: 0.14 },
+		{ f: 1000, t: 0.28 },
+		{ f: 1800, t: 0.50 },
+		{ f: 1400, t: 0.64 },
+		{ f: 1000, t: 0.78 },
+	];
+
+	for (const b of beats) {
+		const osc = c.createOscillator();
+		const gain = c.createGain();
+		osc.type = 'square';
+		osc.frequency.setValueAtTime(b.f, now + b.t);
+		gain.gain.setValueAtTime(0, now + b.t);
+		gain.gain.linearRampToValueAtTime(0.35, now + b.t + 0.005);
+		gain.gain.exponentialRampToValueAtTime(0.0001, now + b.t + 0.11);
+		osc.connect(gain);
+		gain.connect(c.destination);
+		osc.start(now + b.t);
+		osc.stop(now + b.t + 0.13);
+	}
+}

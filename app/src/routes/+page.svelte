@@ -30,6 +30,7 @@
 	import RoundOverBanner from '../components/RoundOverBanner.svelte';
 	import ErrorBanner from '../components/ErrorBanner.svelte';
 	import AudioUnlockPrompt from '../components/AudioUnlockPrompt.svelte';
+	import DethroneAlert from '../components/DethroneAlert.svelte';
 
 	let showRoundEnd = $state(false);
 	let showConfetti = $state(false);
@@ -112,6 +113,7 @@
 	</main>
 	<StickyCTA />
 	<AudioUnlockPrompt />
+	<DethroneAlert />
 	<Toast />
 	<ConfettiRain active={showConfetti} />
 	<RoundEndScreen
