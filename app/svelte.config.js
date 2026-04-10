@@ -22,11 +22,16 @@ const config = {
 		// devnet), public Solana RPCs, and WebSocket variants of each.
 		// Wallet adapters (Phantom, Backpack, Solflare) communicate through
 		// window.postMessage and do not require any CSP allowance.
+		//
+		// Cloudflare Web Analytics: Pages auto-injects a beacon script from
+		// static.cloudflareinsights.com that reports back to
+		// cloudflareinsights.com. Both hosts need CSP allowance or the
+		// script is blocked by script-src.
 		csp: {
 			mode: 'auto',
 			directives: {
 				'default-src': ["'self'"],
-				'script-src': ["'self'", "'wasm-unsafe-eval'"],
+				'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://static.cloudflareinsights.com'],
 				'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
 				'font-src': ["'self'", 'https://fonts.gstatic.com'],
 				'img-src': ["'self'", 'data:', 'blob:'],
@@ -38,7 +43,8 @@ const config = {
 					'https://api.mainnet-beta.solana.com',
 					'wss://api.mainnet-beta.solana.com',
 					'https://api.devnet.solana.com',
-					'wss://api.devnet.solana.com'
+					'wss://api.devnet.solana.com',
+					'https://cloudflareinsights.com'
 				],
 				'frame-ancestors': ["'none'"],
 				'base-uri': ["'self'"],
