@@ -31,6 +31,7 @@ const initial: HistoryState = {
 
 // Cache for fetchOne so /round/[id] reads the same deterministic mock list.
 let mockHistoryCache: PastRound[] | null = null;
+let loadPromise: Promise<void> | null = null;
 
 function getMockHistory(): PastRound[] {
 	if (mockHistoryCache === null) mockHistoryCache = createMockHistory();
@@ -73,6 +74,30 @@ function createMockHistory(): PastRound[] {
 	});
 }
 
+type Setter = (v: HistoryState) => void;
+type Updater = (fn: (s: HistoryState) => HistoryState) => void;
+
+async function doLoad(set: Setter, update: Updater): Promise<void> {
+	update((s) => ({ ...s, loading: true, error: null }));
+
+	if (MOCK_MODE) {
+		// Simulate network latency so loading state is observable.
+		await new Promise((r) => setTimeout(r, 300));
+		set({ rounds: getMockHistory(), loading: false, error: null });
+		return;
+	}
+
+	try {
+		const res = await fetch(HISTORY_ENDPOINT);
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		const rounds: PastRound[] = await res.json();
+		set({ rounds, loading: false, error: null });
+	} catch (err) {
+		const msg = err instanceof Error ? err.message : 'Failed to load history';
+		update((s) => ({ ...s, loading: false, error: msg }));
+	}
+}
+
 function createHistoryStore() {
 	const { subscribe, update, set } = writable<HistoryState>(initial);
 
@@ -80,43 +105,31 @@ function createHistoryStore() {
 		subscribe,
 
 		async load() {
-			update((s) => ({ ...s, loading: true, error: null }));
-
-			if (MOCK_MODE) {
-				// Simulate network latency so loading state is observable.
-				await new Promise((r) => setTimeout(r, 300));
-				set({ rounds: getMockHistory(), loading: false, error: null });
-				return;
-			}
-
-			try {
-				const res = await fetch(HISTORY_ENDPOINT);
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				const rounds: PastRound[] = await res.json();
-				set({ rounds, loading: false, error: null });
-			} catch (err) {
-				const msg = err instanceof Error ? err.message : 'Failed to load history';
-				update((s) => ({ ...s, loading: false, error: msg }));
-			}
+			if (loadPromise) return loadPromise;
+			loadPromise = doLoad(set, update).finally(() => {
+				loadPromise = null;
+			});
+			return loadPromise;
 		},
 
 		/**
 		 * Fetch a single round by number for the /round/[id] detail page.
 		 * In MOCK_MODE we lazy-load the list and pick from it; with a real
 		 * backend this would hit GET /api/rounds/:id directly.
+		 *
+		 * Returns null only for 404 (round doesn't exist). Network and
+		 * non-404 HTTP errors throw so the caller can distinguish "not found"
+		 * from "backend unreachable" — SvelteKit's load() maps a throw to
+		 * the error page automatically.
 		 */
 		async fetchOne(roundNumber: number): Promise<PastRound | null> {
 			if (MOCK_MODE) {
 				return getMockHistory().find((r) => r.round === roundNumber) ?? null;
 			}
-			try {
-				const res = await fetch(`${API_BASE}/api/rounds/${roundNumber}`);
-				if (res.status === 404) return null;
-				if (!res.ok) throw new Error(`HTTP ${res.status}`);
-				return await res.json();
-			} catch {
-				return null;
-			}
+			const res = await fetch(`${API_BASE}/api/rounds/${roundNumber}`);
+			if (res.status === 404) return null;
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			return (await res.json()) as PastRound;
 		},
 	};
 }

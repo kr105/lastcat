@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { historyStore } from '$lib/stores/history';
 	import { publicKey } from '$lib/stores/wallet';
 	import {
@@ -8,10 +7,6 @@
 		formatTimeAgo,
 	} from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
-
-	onMount(() => {
-		historyStore.load();
-	});
 
 	let rounds = $derived($historyStore.rounds);
 	let loading = $derived($historyStore.loading);

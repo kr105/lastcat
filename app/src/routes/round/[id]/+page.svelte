@@ -1,8 +1,4 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
-	import { historyStore } from '$lib/stores/history';
-	import type { PastRound } from '$lib/types';
 	import {
 		truncateAddress,
 		formatTokenAmountFull,
@@ -16,26 +12,11 @@
 	import Navbar from '../../../components/Navbar.svelte';
 	import Footer from '../../../components/Footer.svelte';
 
-	let round = $state<PastRound | null>(null);
-	let loading = $state(true);
-	let notFound = $state(false);
+	let { data } = $props();
 
-	let roundId = $derived(parseInt($page.params.id ?? '', 10));
-
-	onMount(async () => {
-		if (Number.isNaN(roundId) || roundId <= 0) {
-			notFound = true;
-			loading = false;
-			return;
-		}
-		const r = await historyStore.fetchOne(roundId);
-		if (!r) {
-			notFound = true;
-		} else {
-			round = r;
-		}
-		loading = false;
-	});
+	let roundId = $derived(data.roundId);
+	let round = $derived(data.round);
+	let notFound = $derived(data.notFound);
 </script>
 
 <svelte:head>
@@ -52,9 +33,7 @@
 			<a href="/">← Back to home</a>
 		</div>
 
-		{#if loading}
-			<div class="state">Loading round...</div>
-		{:else if notFound}
+		{#if notFound}
 			<div class="state error">
 				<div class="big">Round #{roundId} not found</div>
 				<div class="sub">It may not have happened yet, or the indexer is still catching up.</div>
