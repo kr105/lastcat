@@ -1,0 +1,424 @@
+# Mainnet deploy runbook
+
+Written after the first mainnet bring-up on 2026-04-10. Purpose: let
+future-you (or a new operator) redo any part of this without re-deriving
+everything from scratch, and reason about what each step costs and why.
+
+## Inventory of what lives where
+
+| Piece | Host | Source of truth |
+|-|-|-|
+| Anchor program | Solana mainnet-beta, id `9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286` | `programs/last-cat-standing/` |
+| $CAT mint | `HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav` (existing token, we do not own mint authority) | On-chain |
+| Neon Postgres | `lastcat` DB on `ep-xxx.eastus2.azure.neon.tech` | `backend/db/migrations/0001_init.sql` |
+| API worker | `api.lastcat.gg` (Cloudflare Worker `lastcat-api-mainnet`) | `backend/api/` |
+| Indexer + settlement bot | Railway project `lastcat-mainnet`, service `lastcat-indexer-mainnet` | `backend/indexer/` |
+| Frontend | `lastcat.gg` (Cloudflare Pages project `lastcat`) | `app/` |
+| Operator keypairs | `ops/keys/*.json` (gitignored) + Desktop backup folder | Local + encrypted backup |
+
+## Keys and their roles
+
+| Keypair | Pubkey | Used for | Heat |
+|-|-|-|-|
+| `ops/keys/operator-primary.json` | `AjZgcsNNgq1kH6HL7otNQiVhXFtHUievHUmrdv6aVtif` | Deploy payer, upgrade authority, signs `initialize_game` and `start_round` | Hot, store offline outside daily use |
+| `ops/keys/operator-backup.json` | `6LGma71VXG5Fu9LjhccKiNGFYtxXEKDUShxVxx3vFR44` | Fallback operator (not upgrade authority) | Cold |
+| `ops/keys/operator-tertiary.json` | `BKf7yFUUSmtWRKDquiSehw7nDEWgJXPE4ZzdyWFZyLgC` | Settlement bot / cranker hot key on Railway | Warm (always online) |
+| `target/deploy/last_cat_standing-keypair.json` | `9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286` | Defines the program ID only | Cold, archival |
+
+All four were copied to the Desktop backup folder the day of the first
+deploy, with a README explaining each. See
+`$KEYS_BACKUP_DIR`.
+
+The tertiary key also has a base58 copy (`tertiary-base58.txt`) so it
+can be pasted into Railway's `OPERATOR_HOT_KEY_B58` env var without
+re-encoding.
+
+## .env at repo root
+
+Not committed. Contains the only secrets that drive every other step:
+
+```
+helius mainnet rpc = https://mainnet.helius-rpc.com/?api-key=REPLACE_ME
+neon pooled        = postgresql://...@ep-xxx-pooler.../lastcat?sslmode=require&channel_binding=require
+neon non pooled    = postgresql://...@ep-xxx.../lastcat?sslmode=require&channel_binding=require
+```
+
+The pooled URL goes into the Cloudflare Worker (short-lived queries).
+The non-pooled URL goes into the Railway indexer (long-lived pg
+subscriptions + DDL-ish workloads).
+
+## One-time deploy, in order
+
+### 1. Build the program for mainnet
+
+```
+anchor build
+```
+
+No `--features testing` flag. The `#[cfg(not(feature = "testing"))]`
+branches bake in the mainnet mint and operator keys. Verify the binary
+is clean:
+
+```
+node -e "
+const bs58=require('bs58'),fs=require('fs');
+const so=fs.readFileSync('target/deploy/last_cat_standing.so');
+const dec=b=>Buffer.from(bs58.default?bs58.default.decode(b):bs58.decode(b));
+const mk=dec('HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav');
+const dk=dec('9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c');
+const check=p=>{let f=0;for(let i=0;i<32;i+=4)if(so.indexOf(p.subarray(i,i+4))!==-1)f++;return f+'/8'};
+console.log('mainnet mint chunks:',check(mk));
+console.log('devnet  mint chunks:',check(dk));
+"
+```
+
+Expect `8/8` for mainnet and `0/8` for devnet. eBPF splits 32-byte
+constants into eight 4-byte mov immediates, so a contiguous search
+would falsely report absent.
+
+### 2. Deploy the program
+
+Ensure `operator-primary` has at least **2.8 SOL** (current rent for
+the ProgramData account is ~2.68 SOL and you want headroom for the
+`initialize_game` tx + one upgrade worth of redeploy without
+refunding).
+
+```
+solana program deploy \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME \
+  --keypair ops/keys/operator-primary.json \
+  --program-id target/deploy/last_cat_standing-keypair.json \
+  target/deploy/last_cat_standing.so
+```
+
+Do **not** pass `--final`. Upgrade authority stays with primary so
+future upgrades are possible. If the deploy aborts with
+`insufficient funds for spend`, the CLI prints a 12-word phrase to
+recover a buffer; usually the buffer was never created so the phrase is
+a no-op and a simple top-up and retry is enough.
+
+Verify:
+
+```
+solana program show 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 --url <mainnet>
+```
+
+Expect `Authority: AjZgcsNNgq1kH6HL7otNQiVhXFtHUievHUmrdv6aVtif` and
+`Data Length: ~384728` bytes.
+
+### 3. Initialize the game
+
+```
+npx tsx ops/scripts/mainnet-init.ts
+```
+
+This script reads the Helius URL from `.env`, signs with
+`operator-primary`, and calls `initialize_game`. Creates three PDAs:
+
+- `game_state` = `7gL8gQjTg2S4NBoL5qbL4WCLeHZK2pXHqnqzdkTi7wcK`
+- `vault`      = `HXdvJJv2fqJY7GhsnDDy9fNWjscLxffSBuG4FLbNgjCw`
+- `seed_vault` = `ENsrZErLfnsqLtWjgDSJH9DeNJaxa35wuyHgQVxNRXvf`
+
+Idempotent: re-running after the game is initialized just prints state.
+
+### 4. Apply Neon migrations
+
+```
+NON_POOLED=$(grep '^neon non pooled' .env | sed 's/^neon non pooled *= *//')
+psql "$NON_POOLED" -f backend/db/migrations/0001_init.sql
+```
+
+Schema is cluster-scoped via a CHECK constraint, so the same DB can
+hold both devnet and mainnet rows in principle. For this project we
+use one Neon branch per cluster anyway.
+
+### 5. Deploy the API worker
+
+```
+cd backend/api
+POOLED=$(grep '^neon pooled' ../../.env | sed 's/^neon pooled *= *//')
+printf '%s' "$POOLED" | npx wrangler secret put DATABASE_URL --env mainnet
+npx wrangler deploy --env mainnet
+```
+
+The first time creates the Worker `lastcat-api-mainnet`. The second
+time reuses it. `wrangler.toml` already has:
+
+- `workers_dev = false` (so `lastcat-api-mainnet.<account>.workers.dev`
+  returns 404; only the custom domain serves traffic)
+- `routes = [{ pattern = "api.lastcat.gg", custom_domain = true }]`
+  (Wrangler sets up the DNS and cert automatically because the zone is
+  in the same Cloudflare account)
+
+Smoke test:
+
+```
+curl https://api.lastcat.gg/api/health
+curl https://api.lastcat.gg/api/rounds
+```
+
+Health should return `{"ok":true,"dbOk":true,...}` once the indexer has
+written at least one cursor row.
+
+### 6. Set up the Railway indexer
+
+Railway's `add --repo` path via CLI is currently broken for us (returns
+`Unauthorized` even with the GitHub App correctly installed on
+`kr105/lastcat`). The working flow is hybrid CLI + one dashboard click:
+
+```
+railway init --name lastcat-mainnet
+railway add --service lastcat-indexer-mainnet   # empty service, no repo yet
+NON_POOLED=$(grep '^neon non pooled' .env | sed 's/^neon non pooled *= *//')
+railway variables --service lastcat-indexer-mainnet \
+  --set "CLUSTER=mainnet" \
+  --set "HELIUS_RPC_URL=https://mainnet.helius-rpc.com/?api-key=REPLACE_ME" \
+  --set "HELIUS_RPC_WS_URL=wss://mainnet.helius-rpc.com/?api-key=REPLACE_ME" \
+  --set "PROGRAM_ID=9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286" \
+  --set "TOKEN_MINT=HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav" \
+  --set "ENABLE_SETTLEMENT_BOT=false" \
+  --set "SETTLEMENT_GRACE_SEC=10" \
+  --set "RECONCILE_INTERVAL_MS=30000" \
+  --set "STATS_REFRESH_INTERVAL_MS=30000" \
+  --set "DATABASE_URL=$NON_POOLED"
+```
+
+Then in the Railway dashboard for this service:
+
+1. **Settings** → **Source** → **Connect Repo** → `kr105/lastcat`, branch `master`
+2. **Root Directory** = `backend/indexer` (critical: if left empty, Railpack auto-detects Rust from the Anchor program at repo root and fails the build; also the Dockerfile's `COPY src ./src` assumes the build context is `backend/indexer/`)
+
+Railway auto-deploys on every push to `master` thereafter.
+
+Verify via CLI:
+
+```
+railway logs --service lastcat-indexer-mainnet --deployment
+```
+
+Healthy startup sequence:
+
+```
+starting indexer for cluster=mainnet
+postgres: connected
+cursor at startup: ... (or "empty — first run")
+backfill: N signatures to scan
+backfill done: scanned=N, events=N, cursor=...
+live: subscribed to onLogs(9MNaoNo2…) id=0
+cranker: disabled (set ENABLE_SETTLEMENT_BOT=true to enable)
+indexer online — ctrl-c to stop
+```
+
+### 7. Deploy the frontend
+
+```
+cd app
+rm -rf build
+npm run build                    # reads .env.production (committed)
+npx wrangler pages deploy build \
+  --project-name=lastcat \
+  --branch=master \
+  --commit-dirty=true
+```
+
+The Pages project `lastcat` is pre-created with production branch
+`master`. The first deploy creates `lastcat.pages.dev`. Custom domains
+`lastcat.gg` and `www.lastcat.gg` have to be added via the Pages
+dashboard (Custom domains tab) because wrangler does not expose a CLI
+command for Pages custom domains.
+
+Redirect `www.lastcat.gg` → `lastcat.gg`: Cloudflare **Rules → Redirect
+Rules** at the zone level, not a `_redirects` file in the Pages build
+(that format is path-based within a single host and cannot do
+cross-host 301s). Rule:
+
+```
+When:   (http.host eq "www.lastcat.gg")
+Then:   Static redirect → https://lastcat.gg${http.request.uri.path}
+        Status 301, preserve query string on
+```
+
+### 8. Seed and start the first round
+
+`start_round` requires `seed_vault.amount >= min_buy` (1000 $CAT). On
+devnet the bring-up script used the default wallet which already held
+the entire mint supply. On mainnet we need someone to `deposit` real
+$CAT tokens.
+
+Pattern used the first time: single-use throwaway deposit wallet.
+
+```
+solana-keygen new --no-bip39-passphrase --outfile ops/keys/seed-deposit.json --force
+solana address -k ops/keys/seed-deposit.json
+```
+
+Send the chosen seed amount (we used 25,000 $CAT for visual effect on
+the UI, any amount >= 1000 works) plus ~0.001 SOL for tx fees to the
+printed address. Then:
+
+```
+npx tsx ops/scripts/mainnet-seed.ts
+```
+
+This deposits the full $CAT balance of the throwaway wallet into
+`seed_vault` and verifies the balance on-chain.
+
+Once `seed_vault >= min_buy`, the cranker will call `start_round` on
+its next poll tick **automatically** (this is by design, not a manual
+step). To stop surprising yourself:
+
+- Either enable the cranker **first** and let it fire `start_round`
+  whenever it next polls, OR
+- Keep `ENABLE_SETTLEMENT_BOT=false` until the exact moment you want
+  the round to go live, then set `ENABLE_SETTLEMENT_BOT=true` + the
+  hot key and Railway redeploys. The cranker starts the round at the
+  end of its first poll cycle.
+
+The round's timer only begins on the first `enter_round`, not on
+`start_round`. So there is no "dead time" between start_round and the
+first player.
+
+### 9. Enable the settlement bot
+
+```
+B58=$(cat $KEYS_BACKUP_DIR/tertiary-base58.txt)
+railway variables --service lastcat-indexer-mainnet \
+  --set "ENABLE_SETTLEMENT_BOT=true" \
+  --set "OPERATOR_HOT_KEY_B58=$B58"
+```
+
+Railway auto-redeploys on variable change. Verify in logs:
+
+```
+cranker: operator BKf7yFUUSmtWRKDquiSehw7nDEWgJXPE4ZzdyWFZyLgC
+cranker: online (poll=5000ms grace=10s)
+```
+
+If the cranker is enabled after a seeded-but-inactive game exists, it
+will fire `start_round` on its first tick. Log line:
+
+```
+cranker: start_round (previous=N, seed=...)
+cranker: start_round ok <tx>
+live: <tx> → 1 event(s)
+```
+
+End-to-end verification that the data path works:
+
+```
+NON_POOLED=$(grep '^neon non pooled' .env | sed 's/^neon non pooled *= *//')
+psql "$NON_POOLED" -c "SELECT round,status,started_tx_signature FROM rounds;"
+psql "$NON_POOLED" -c "SELECT * FROM indexer_cursor;"
+curl https://api.lastcat.gg/api/health
+```
+
+Expect:
+- one row in `rounds` with `status='active'` and the cranker's
+  start_round signature
+- `indexer_cursor.last_signature` matches the same signature
+- API health returns `ok:true` with `indexerLagSec` under ~60s
+
+## Gotchas that cost time
+
+**The 1.8 SOL deploy estimate is stale.** Current mainnet rent for the
+ProgramData account is ~2.68 SOL. Fund operator-primary to at least
+2.8 SOL before `solana program deploy` or it aborts client-side (no
+lamports spent, just annoying).
+
+**`RAILWAY_DOCKERFILE_PATH` alone is not enough.** Setting it to
+`backend/indexer/Dockerfile` makes Railway use the right builder but
+the **build context** is still the repo root, so `COPY src ./src`
+inside the Dockerfile looks for `/src` (nonexistent). The fix is
+Root Directory in the service's Source settings, not an env var.
+`RAILWAY_ROOT_DIRECTORY` as an env var does nothing.
+
+**`railway add --repo` fails with `Unauthorized` even when GitHub is
+connected.** Workaround: create the service empty via CLI, then link
+the repo in the dashboard (Settings → Source → Connect Repo).
+
+**TypeScript tests in the indexer build.** `src/events.test.ts`
+imports `bn.js` which has no type declarations. Local builds succeed
+because of ambient types from transitive deps; Docker builds fail.
+`tsconfig.json` now excludes `src/**/*.test.ts` from the prod build.
+Tests are still runnable via `npx tsx src/events.test.ts`.
+
+**Cloudflare Web Analytics beacon trips CSP.** Pages auto-injects
+`static.cloudflareinsights.com/beacon.min.js` on every site in the
+zone. The CSP in `svelte.config.js` has to allow both
+`https://static.cloudflareinsights.com` in `script-src` and
+`https://cloudflareinsights.com` in `connect-src`, or the script is
+silently blocked and you lose the only free observability.
+
+**`_redirects` in Pages cannot do cross-host redirects.** The format
+only does path-based rules within a single host. For `www → apex` use
+a Cloudflare **Redirect Rule** at the zone level (Rules section).
+
+**Browser caches 403s aggressively.** During the custom domain
+provisioning window, the API can briefly return 403 before the Worker
+route is live. Chrome will hold on to that 403 past the point where
+every curl/node test comes back 200. Symptom: a working API from the
+terminal plus a `No 'Access-Control-Allow-Origin' header ... 403
+Forbidden` in DevTools console. Fix: DevTools → Application → Clear
+site data, or in extreme cases the browser's full cache clear dialog.
+Incognito is a reliable diagnostic: if it works there, suspect cache
+before CORS.
+
+**Cranker is autonomous.** It does not wait for manual approval to
+fire `start_round`. Enable it AFTER deciding when to start the first
+round, or accept that enabling the bot is the same as starting the
+round.
+
+## Future upgrades
+
+The program is upgradeable. To push a new version:
+
+```
+anchor build
+solana program deploy \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME \
+  --keypair ops/keys/operator-primary.json \
+  --program-id target/deploy/last_cat_standing-keypair.json \
+  target/deploy/last_cat_standing.so
+```
+
+Cost is proportional to the size delta. Same-size or smaller redeploys
+are effectively free (just the tx fee). Growing the binary pays the
+rent difference.
+
+If the IDL changed (new events, new accounts), also run:
+
+```
+cd backend/indexer && npm run sync-idl
+git commit backend/indexer/src/idl.json -m "indexer: sync IDL"
+git push
+```
+
+Railway redeploys the indexer on push.
+
+To make the program immutable (forfeit the ability to upgrade forever):
+
+```
+solana program set-upgrade-authority \
+  9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 \
+  --new-upgrade-authority none \
+  -k ops/keys/operator-primary.json \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME
+```
+
+Only do this after the program has been battle-tested for a long time.
+
+## Cost summary of the first deploy
+
+| Item | Cost |
+|-|-|
+| Program deploy (rent for ProgramData account) | ~2.679 SOL |
+| `initialize_game` (3 PDAs rent + tx fees) | ~0.007 SOL |
+| `deposit` tx from throwaway wallet | ~0.000005 SOL |
+| Cranker `start_round` tx from tertiary | ~0.000005 SOL |
+| Operator primary balance after bring-up | ~0.127 SOL |
+| Tertiary balance after bring-up | ~0.1 SOL (unchanged) |
+
+Running cost per round, once live: one `start_round` + one
+`settle_round` + one `rotate_round` tx, all signed by tertiary. At
+current fees that is roughly 0.000015 SOL per round. Tertiary's 0.1
+SOL is good for tens of thousands of rounds.
