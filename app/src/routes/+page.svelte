@@ -51,21 +51,48 @@
 		clockStore.start();
 	});
 
-	// Track whether we witnessed the countdown crossing from >0 to 0 in this
-	// session. If a visitor refreshes after the round already ended, we don't
-	// want to spam them with the celebration modal — the inline StickyCTA
-	// "settle the round" state is the right UX for that case.
-	let sawTickingDown = $state(false);
+	// Per-round bookkeeping for the end-of-round modal. Two separate
+	// counters so we can tell apart "watched the countdown for round N"
+	// from "already showed + dismissed the end screen for round N".
+	//
+	// sawTickingDownForRound: the round number where we actually saw
+	// $secondsLeft > 0 at least once in this session. Prevents showing
+	// the celebration to someone who refreshes into an already-expired
+	// round, and prevents a stale value from leaking across rounds.
+	//
+	// lastShownRound: the round number whose end screen we already
+	// opened in this session. Without this, closing the modal would
+	// immediately reopen it because $isActive stays true until the
+	// cranker settles on-chain, and the effect reruns on every close.
+	let sawTickingDownForRound = $state(0);
+	let lastShownRound = $state(0);
 
 	// Trigger round-end screen + confetti when the countdown hits zero.
 	$effect(() => {
 		if (!$isActive) return;
+		const currentRound = $round;
+		if (currentRound === 0) return;
+
+		// Still ticking down. Mark this round as "watched" and bail.
 		if ($secondsLeft > 0) {
-			sawTickingDown = true;
+			sawTickingDownForRound = currentRound;
 			return;
 		}
-		if (!sawTickingDown) return; // round was already over when we loaded
-		if (showRoundEnd) return; // already showing
+
+		// $secondsLeft === -1 is the "deadline=0, waiting for first entry"
+		// sentinel for a fresh round. NOT an expired timer: bail.
+		if ($secondsLeft !== 0) return;
+
+		// Only celebrate a timer we actually watched tick down in this
+		// same round. Prevents refresh-into-expired and cross-round leaks.
+		if (sawTickingDownForRound !== currentRound) return;
+
+		// Already shown (and presumably dismissed) for this exact round.
+		// Guards against the effect reopening the modal on close, since
+		// $isActive stays true until settle_round lands on-chain.
+		if (lastShownRound === currentRound) return;
+
+		if (showRoundEnd) return;
 
 		const pot = $potAmount;
 		const winnerPk = $lastBuyer;
@@ -77,7 +104,7 @@
 		);
 
 		endSnapshot = {
-			round: $round,
+			round: currentRound,
 			winner: winnerPk && !winnerPk.equals(PublicKey.default) ? winnerPk.toBase58() : '',
 			winnerPayout: $winnerAmount,
 			burnedAmount: Math.floor((pot * BURN_FEE_BPS) / 10000),
@@ -87,6 +114,7 @@
 		};
 
 		showRoundEnd = true;
+		lastShownRound = currentRound;
 		if (userWon) showConfetti = true;
 	});
 
