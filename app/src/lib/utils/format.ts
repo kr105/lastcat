@@ -13,13 +13,6 @@ export function truncateAddress(address: string, chars = 4): string {
 	return `${address.slice(0, chars)}...${address.slice(-chars)}`;
 }
 
-export function formatTokenAmount(lamports: number, decimals = DECIMALS): string {
-	const amount = lamports / 10 ** decimals;
-	if (amount >= 1_000_000) return `${(amount / 1_000_000).toFixed(2)}M`;
-	if (amount >= 1_000) return `${(amount / 1_000).toFixed(amount >= 10_000 ? 0 : 1)}K`;
-	return amount.toLocaleString('en-US', { maximumFractionDigits: 0 });
-}
-
 export function formatTokenAmountFull(lamports: number, decimals = DECIMALS): string {
 	const amount = lamports / 10 ** decimals;
 	return amount.toLocaleString('en-US', { maximumFractionDigits: 0 });

@@ -45,12 +45,11 @@ import type { FeedEntry, GameState } from '$lib/types';
 
 /**
  * Map the wire-level decoded struct into the frontend's `GameState`
- * type. The frontend type carries a couple of legacy fields
- * (`authority`, `tokenDecimals`) that don't exist on the chain; we
- * fill them with safe defaults so consumer components don't need to
- * change.
+ * type. The frontend type only keeps the fields any component actually
+ * reads — the full decoded struct has more (tokenMint, vault, minBuy,
+ * operators, bumps) that nothing renders today.
  */
-function adapt(decoded: DecodedGameState, bump: number): GameState {
+function adapt(decoded: DecodedGameState): GameState {
 	// deadline/potAmount/etc are bigint on the wire but `number` on the
 	// frontend type. Values fit in Number precision for every realistic
 	// scenario (pot_amount is at most u64, but pot is in lamports of a
@@ -62,20 +61,13 @@ function adapt(decoded: DecodedGameState, bump: number): GameState {
 	};
 
 	return {
-		authority: PublicKey.default,
-		tokenMint: decoded.tokenMint,
-		tokenDecimals: 6, // $CAT has 6 decimals; also a compile-time constant in the program
-		vault: decoded.vault,
-		seedVault: decoded.seedVault,
 		lastBuyer: decoded.lastBuyer,
 		deadline: clamp(decoded.deadline),
 		potAmount: clamp(decoded.potAmount),
 		seedAmount: clamp(decoded.seedAmount),
 		entryCount: clamp(decoded.entryCount),
 		round: clamp(decoded.round),
-		minBuy: clamp(decoded.minBuy),
-		isActive: decoded.isActive,
-		bump
+		isActive: decoded.isActive
 	};
 }
 
@@ -105,7 +97,7 @@ export interface LiveHandle {
 
 export async function bootstrapLive(): Promise<LiveHandle> {
 	const conn = getConnection();
-	const [gameStatePDA, gameStateBump] = findGameStatePDA();
+	const [gameStatePDA] = findGameStatePDA();
 	const [vaultPDA] = findVaultPDA(gameStatePDA);
 	const [seedVaultPDA] = findSeedVaultPDA(gameStatePDA);
 
@@ -124,7 +116,7 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 		const gameStateInfo = infos[0];
 		if (gameStateInfo?.data) {
 			const decoded = decodeGameState(Buffer.from(gameStateInfo.data));
-			const adapted = adapt(decoded, gameStateBump);
+			const adapted = adapt(decoded);
 			gameStore.setGameState(adapted);
 			bootstrapRound = adapted.round;
 		} else {
@@ -209,7 +201,7 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 		(acc) => {
 			try {
 				const decoded = decodeGameState(Buffer.from(acc.data));
-				gameStore.setGameState(adapt(decoded, gameStateBump));
+				gameStore.setGameState(adapt(decoded));
 			} catch (err) {
 				console.error('GameState decode failed:', err);
 			}
@@ -239,7 +231,7 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 	// 5. Program logs → live events → feed + history refresh hooks.
 	const logsSub = conn.onLogs(
 		PROGRAM_ID,
-		(logs, ctx) => {
+		(logs) => {
 			if (logs.err) return;
 			const events = decodeEventsFromLogs(logs.logs ?? []);
 			if (events.length === 0) return;
@@ -269,9 +261,6 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 					setTimeout(() => historyStore.load().catch(() => {}), 5_000);
 				}
 			}
-			// Silence unused-var linter for ctx; left here for future work
-			// (we may switch to fetching the tx for an accurate block time).
-			void ctx;
 		},
 		'confirmed'
 	);

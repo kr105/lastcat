@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
 	import { walletStore, isConnected, isBooting, publicKey } from '$lib/stores/wallet';
 	import { round, entryCount } from '$lib/stores/game';
 	import { toastStore } from '$lib/stores/toast';
@@ -54,20 +53,17 @@
 		}
 	}
 
+	// Attach document listeners only while the menu is open; the $effect
+	// cleanup fires both when menuOpen flips back to false AND when the
+	// component unmounts, so no separate onDestroy hook is needed.
 	$effect(() => {
-		if (menuOpen) {
-			document.addEventListener('click', onDocumentClick);
-			document.addEventListener('keydown', onKeyDown);
-			return () => {
-				document.removeEventListener('click', onDocumentClick);
-				document.removeEventListener('keydown', onKeyDown);
-			};
-		}
-	});
-
-	onDestroy(() => {
-		document.removeEventListener('click', onDocumentClick);
-		document.removeEventListener('keydown', onKeyDown);
+		if (!menuOpen) return;
+		document.addEventListener('click', onDocumentClick);
+		document.addEventListener('keydown', onKeyDown);
+		return () => {
+			document.removeEventListener('click', onDocumentClick);
+			document.removeEventListener('keydown', onKeyDown);
+		};
 	});
 
 	function shareOnX() {

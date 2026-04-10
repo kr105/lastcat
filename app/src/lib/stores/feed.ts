@@ -43,10 +43,6 @@ function createFeedStore() {
 		finishLoading: () => {
 			update((s) => ({ ...s, loading: false }));
 		},
-
-		clear: () => {
-			update(() => ({ entries: [], loading: false }));
-		},
 	};
 }
 

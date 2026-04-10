@@ -3,16 +3,14 @@ import { deadline, isActive } from './game';
 import type { TimerUrgency } from '$lib/types';
 
 interface ClockState {
-	now: number;          // calibrated current time (unix seconds)
-	offset: number;       // chain time - local time (ms)
-	degraded: boolean;    // true if clock calibration failed
+	now: number;    // calibrated current time (unix seconds)
+	offset: number; // chain time - local time (ms)
 }
 
 function createClockStore() {
-	const { subscribe, set, update } = writable<ClockState>({
+	const { subscribe, update } = writable<ClockState>({
 		now: Date.now() / 1000,
 		offset: 0,
-		degraded: false,
 	});
 
 	// Use setInterval rather than requestAnimationFrame so the clock keeps
@@ -44,18 +42,6 @@ function createClockStore() {
 				clearInterval(intervalId);
 				intervalId = null;
 			}
-		},
-
-		calibrate: (chainTimestampMs: number) => {
-			update((s) => ({
-				...s,
-				offset: chainTimestampMs - Date.now(),
-				degraded: false,
-			}));
-		},
-
-		markDegraded: () => {
-			update((s) => ({ ...s, degraded: true }));
 		},
 	};
 }

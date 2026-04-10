@@ -1,5 +1,4 @@
 import { writable, derived } from "svelte/store";
-import type { PublicKey } from "@solana/web3.js";
 import type { GameState } from "$lib/types";
 import { WINNER_FEE_BPS } from "$lib/solana/constants";
 
@@ -20,7 +19,7 @@ const initial: GameStoreState = {
 };
 
 function createGameStore() {
-  const { subscribe, set, update } = writable<GameStoreState>(initial);
+  const { subscribe, update } = writable<GameStoreState>(initial);
 
   return {
     subscribe,
@@ -34,36 +33,9 @@ function createGameStore() {
     setSeedVaultBalance: (balance: number) =>
       update((s) => ({ ...s, seedVaultBalance: balance })),
 
-    setLastBuyer: (pk: PublicKey) =>
-      update((s) => ({
-        ...s,
-        gameState: s.gameState ? { ...s.gameState, lastBuyer: pk } : s.gameState,
-      })),
-
-    setDeadline: (unixSeconds: number) =>
-      update((s) => ({
-        ...s,
-        gameState: s.gameState ? { ...s.gameState, deadline: unixSeconds } : s.gameState,
-      })),
-
-    setIsActive: (active: boolean) =>
-      update((s) => ({
-        ...s,
-        gameState: s.gameState ? { ...s.gameState, isActive: active } : s.gameState,
-      })),
-
-    setSeedAmount: (amount: number) =>
-      update((s) => ({
-        ...s,
-        seedVaultBalance: amount,
-        gameState: s.gameState ? { ...s.gameState, seedAmount: amount } : s.gameState,
-      })),
-
     setLoading: (loading: boolean) => update((s) => ({ ...s, loading })),
 
     setError: (error: string | null) => update((s) => ({ ...s, error })),
-
-    reset: () => set(initial),
   };
 }
 

@@ -77,19 +77,9 @@ select:focus-visible {
 	font-family: var(--font-mono);
 }
 
-.truncate {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .text-gold { color: var(--accent-gold); }
 .text-cyan { color: var(--accent-cyan); }
 .text-red { color: var(--critical-red); }
-.text-orange { color: var(--warning-orange); }
-.text-green { color: var(--success-green); }
-.text-muted { color: var(--text-muted); }
-.text-secondary { color: var(--text-secondary); }
 
 /* ── Animations ────────────────────────────────────────────────────────── */
 
@@ -140,12 +130,10 @@ select:focus-visible {
 	100% { transform: scale(1); }
 }
 
-.animate-pulse { animation: pulse 2s ease-in-out infinite; }
 .animate-shake { animation: shake 0.5s ease-in-out infinite; }
 .animate-slide-in { animation: slideInRight 0.3s ease-out; }
 .animate-scale-in { animation: scaleIn 0.3s ease-out; }
 .animate-fade-in { animation: fadeIn 0.3s ease-out; }
-.animate-pop { animation: pop 0.3s ease-out; }
 
 /* ── Scrollbar ─────────────────────────────────────────────────────────── */
 

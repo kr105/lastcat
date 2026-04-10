@@ -100,12 +100,6 @@ function createHistoryStore() {
 			}
 		},
 
-		// Push a freshly-finalized round to the top (called when the bot
-		// confirms a claim_pot, or when our own optimistic update fires).
-		prepend(round: PastRound) {
-			update((s) => ({ ...s, rounds: [round, ...s.rounds].slice(0, 50) }));
-		},
-
 		/**
 		 * Fetch a single round by number for the /round/[id] detail page.
 		 * In MOCK_MODE we lazy-load the list and pick from it; with a real
@@ -124,8 +118,6 @@ function createHistoryStore() {
 				return null;
 			}
 		},
-
-		reset: () => set(initial),
 	};
 }
 

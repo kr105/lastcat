@@ -1,20 +1,13 @@
 import type { PublicKey } from "@solana/web3.js";
 
 export interface GameState {
-  authority: PublicKey;
-  tokenMint: PublicKey;
-  tokenDecimals: number;
-  vault: PublicKey;
-  seedVault: PublicKey;
   lastBuyer: PublicKey;
   deadline: number; // unix timestamp (0 = waiting for first entry)
   potAmount: number; // lamports (cached, vault balance is source of truth)
   seedAmount: number; // lamports (cached)
   entryCount: number;
   round: number;
-  minBuy: number; // 1000 * 10^decimals
   isActive: boolean;
-  bump: number;
 }
 
 export interface FeedEntry {

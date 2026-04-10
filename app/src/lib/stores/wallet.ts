@@ -353,11 +353,6 @@ function createWalletStore() {
 			if (typeof result === 'string') return result;
 			return result.signature;
 		},
-
-		reset: () => {
-			activeAdapter = null;
-			set(disconnected);
-		},
 	};
 }
 

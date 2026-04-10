@@ -1,4 +1,4 @@
-import { writable, derived } from 'svelte/store';
+import { writable } from 'svelte/store';
 
 /**
  * Tracks the most recent `RoundWon` event the frontend has seen.
@@ -23,6 +23,8 @@ export interface SettlementRecord {
 
 const { subscribe, set } = writable<SettlementRecord | null>(null);
 
+export const latestSettlement = { subscribe };
+
 export const settlementStore = {
 	subscribe,
 
@@ -36,10 +38,4 @@ export const settlementStore = {
 	record(record: SettlementRecord): void {
 		set(record);
 	},
-
-	reset(): void {
-		set(null);
-	},
 };
-
-export const latestSettlement = derived(settlementStore, ($s) => $s);

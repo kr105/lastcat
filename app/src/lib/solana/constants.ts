@@ -24,7 +24,6 @@ export const TOKEN_MINT = new PublicKey(
 );
 
 export const DECIMALS = 6;
-export const MIN_BUY = 1000 * 10 ** DECIMALS;
 export const ENTRY_FEE_DISPLAY = '1,000';
 
 export const BASE_TIME_EXTENSION = 600;
@@ -43,10 +42,8 @@ export const WS_URL = env.VITE_RPC_WS_URL ?? 'wss://api.mainnet-beta.solana.com'
 // Empty string means "skip API calls" (history store falls back to mock).
 export const API_BASE = env.VITE_API_BASE ?? '';
 
-// Block explorer — defaults to solscan, switches to ?cluster=devnet when
-// the app is configured for devnet so "view tx" links work end-to-end.
+// Block explorer — defaults to solscan.
 export const SOLSCAN_BASE = 'https://solscan.io';
-export const EXPLORER_CLUSTER_SUFFIX = CLUSTER === 'devnet' ? '?cluster=devnet' : '';
 
 // Countdown urgency thresholds (in whole seconds remaining)
 // Used by CountdownTimer to drive the tick/tock pacing.
