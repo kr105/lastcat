@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { secondsLeft, timerUrgency } from '$lib/stores/clock';
+	import { secondsLeft, timerUrgency, inGracePeriod } from '$lib/stores/clock';
 	import { isActive, deadline, round, entryCount } from '$lib/stores/game';
 	import { uniquePlayerCount } from '$lib/stores/feed';
 	import { formatTimer } from '$lib/utils/format';
@@ -14,13 +14,18 @@
 	let displayTime = $derived(formatTimer($secondsLeft));
 	let waiting = $derived($isActive && $deadline === 0);
 	// Show the timer block whenever the round is active — either ticking
-	// down (`secondsLeft > 0`) or waiting for the first entry
-	// (`deadline === 0`, which makes `secondsLeft === -1`). Previously
+	// down (`secondsLeft > 0`), waiting for the first entry
+	// (`deadline === 0`, which makes `secondsLeft === -1`), or in the
+	// post-zero grace window where we're holding off the round-end
+	// reveal to see if a late entry extended the deadline. Previously
 	// the waiting state was hidden entirely, which left the page blank
 	// between rounds.
-	let visible = $derived($isActive && (waiting || $secondsLeft > 0));
+	let visible = $derived(
+		$isActive && (waiting || $secondsLeft > 0 || $inGracePeriod)
+	);
 
 	let subtitle: string = $derived.by(() => {
+		if ($inGracePeriod) return 'Waiting for network confirmation...';
 		if (waiting) return 'Waiting for first entry...';
 		if ($timerUrgency === 'expired') return "Time's up!";
 		if ($timerUrgency === 'critical') return 'FINAL SECONDS!';
@@ -29,6 +34,10 @@
 	});
 
 	let colorClass: string = $derived.by(() => {
+		// During grace the clock is paused at 00:00 waiting on chain
+		// state. Render it in cyan to signal "neutral / hold" instead of
+		// the red "critical" tone the countdown just left.
+		if ($inGracePeriod) return 'timer-cyan';
 		if ($timerUrgency === 'warning') return 'timer-orange';
 		if ($timerUrgency === 'critical' || $timerUrgency === 'expired') return 'timer-red';
 		return 'timer-cyan';
@@ -96,6 +105,7 @@
 	<div
 		class="timer-display mono {colorClass}"
 		class:animate-shake={$timerUrgency === 'critical' && $secondsLeft > 0}
+		class:grace={$inGracePeriod}
 	>
 		{#if $timerUrgency === 'critical' && $secondsLeft > 0}
 			<div class="pulse-ring"></div>
@@ -107,6 +117,12 @@
 			{displayTime}
 		{/if}
 	</div>
+
+	{#if $inGracePeriod}
+		<div class="grace-spinner-row" aria-hidden="true">
+			<span class="grace-spinner"></span>
+		</div>
+	{/if}
 
 	<div class="timer-subtitle {colorClass}">
 		{subtitle}
@@ -192,6 +208,32 @@
 
 	.timer-waiting {
 		opacity: 0.4;
+	}
+
+	/* During the post-zero grace window we freeze the timer at 00:00
+	   and dim it slightly so the user perceives a pause, not a crash. */
+	.timer-display.grace {
+		opacity: 0.55;
+	}
+
+	.grace-spinner-row {
+		display: flex;
+		justify-content: center;
+		margin-top: 10px;
+	}
+
+	.grace-spinner {
+		display: inline-block;
+		width: 14px;
+		height: 14px;
+		border: 2px solid var(--accent-cyan);
+		border-top-color: transparent;
+		border-radius: 50%;
+		animation: grace-spin 0.85s linear infinite;
+	}
+
+	@keyframes grace-spin {
+		to { transform: rotate(360deg); }
 	}
 
 	.timer-cyan { color: var(--accent-cyan); }

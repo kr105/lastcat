@@ -64,3 +64,21 @@ export const timerUrgency = derived(secondsLeft, ($s): TimerUrgency => {
 	if ($s < 60) return 'warning';
 	return 'safe';
 });
+
+// True while our local countdown has hit zero but the round is still
+// active on-chain. Covers both clock-skew between local time and the
+// Solana slot clock, and the latency window between a last-second
+// enter_round landing and the new deadline reaching us over the WS.
+//
+// Critically, this is a *derived* — not a writable with a setTimeout.
+// Any writable/timeout scheme is vulnerable to different clients
+// racing differently (one fires at +5s with stale WS state, another
+// at +5.1s with fresh state, and they disagree on who won). By
+// deriving from on-chain state, every client enters and exits the
+// grace at exactly the same transition and the authoritative reveal
+// waits for the canonical `RoundWon` event via the log subscription.
+export const inGracePeriod = derived(
+	[isActive, deadline, secondsLeft],
+	([$isActive, $deadline, $secondsLeft]) =>
+		$isActive && $deadline > 0 && $secondsLeft === 0,
+);

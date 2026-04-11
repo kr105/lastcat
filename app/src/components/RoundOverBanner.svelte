@@ -1,103 +1,156 @@
 <script lang="ts">
 	import {
 		isActive,
-		potAmount,
-		winnerAmount,
-		lastBuyer,
-		entryCount,
 		round,
 		seedAmount,
-		deadline,
 		hasGameState,
+		potAmount,
 	} from '$lib/stores/game';
-	import { secondsLeft } from '$lib/stores/clock';
+	import { latestSettlement } from '$lib/stores/settlement';
+	import { historyStore } from '$lib/stores/history';
 	import {
 		truncateAddress,
 		formatTokenAmountFull,
 		solscanAddress,
 	} from '$lib/utils/format';
-	import { DECIMALS, BURN_FEE_BPS, SEED_FEE_BPS } from '$lib/solana/constants';
-	import { PublicKey } from '@solana/web3.js';
+	import { DECIMALS } from '$lib/solana/constants';
 
 	let { hidden = false }: { hidden?: boolean } = $props();
 
-	// Two distinct end-of-round states the spec requires us to render
-	// differently:
-	//   - Expired but not yet settled on-chain (is_active=true, deadline>0
-	//     AND now passed it): show a passive "awaiting settlement" status.
-	//     No winner crowning, no payout amount finalized — claim_pot still
-	//     has to run.
-	//   - Already settled (is_active=false): show the full crowning UI with
-	//     winner, payout breakdown, and seed for the next round.
+	// CRITICAL: `game.round` in chain state is the NEXT round to be
+	// played. claim_pot emits `RoundWon{round: N}` and THEN bumps to
+	// N+1 on the same instruction, so after settlement the on-chain
+	// `round` field is one ahead of the round that just ended. The
+	// banner's "ROUND X OVER" title and the lookup key both have to
+	// use (chain round - 1), otherwise we'd mislabel the round and
+	// the settled-row match would always fail ("Loading from indexer"
+	// forever).
+	let justEndedRound = $derived($round > 0 ? $round - 1 : 0);
+
+	// Settled-round data sources, in priority order:
+	//   1. `latestSettlement` — decoded directly from the `RoundWon`
+	//      event log via the WS subscription. Arrives within ~1-2s of
+	//      claim_pot confirming, and is identical on every client.
+	//   2. `historyStore` row — the indexer's Postgres write, exposed
+	//      via /api/rounds. Slightly slower (indexer has to flush) but
+	//      survives a page refresh where the in-memory WS store
+	//      doesn't.
 	//
-	// Important: `$secondsLeft` returns -1 when `deadline=0` (a freshly
-	// started round waiting for the first entry). We must NOT treat that
-	// sentinel as "expired" — otherwise the banner flashes "ROUND N
-	// EXPIRED" the moment start_round lands.
-	let deadlinePassed = $derived($deadline > 0 && $secondsLeft <= 0);
-	let awaitingSettle = $derived($isActive && deadlinePassed);
-	// Gate the "settled" variant on having a real GameState AND a
-	// round that actually finished (round > 0). Without these guards
-	// the initial null state (isActive=false, round=0) shows "ROUND 0
-	// OVER" on first paint.
+	// We deliberately never read the *live* GameState for settled-round
+	// numbers: post-claim_pot the vault is drained and last_buyer /
+	// entry_count are reset to zero, which would render all zeros and
+	// a "…" winner for a second or two before historyStore catches up.
+	interface SettledView {
+		round: number;
+		winner: string;
+		winnerPayout: number;
+		burnedAmount: number;
+		seedAmount: number;
+		totalEntries: number;
+	}
+
+	let settledView = $derived<SettledView | undefined>(
+		(() => {
+			const ls = $latestSettlement;
+			if (ls && ls.round === justEndedRound) {
+				return {
+					round: ls.round,
+					winner: ls.winner,
+					winnerPayout: ls.winnerPayout,
+					burnedAmount: ls.burned,
+					seedAmount: ls.seedAmount,
+					totalEntries: ls.totalEntries,
+				};
+			}
+			const h = $historyStore.rounds.find((r) => r.round === justEndedRound);
+			if (h) {
+				return {
+					round: h.round,
+					winner: h.winner,
+					winnerPayout: h.winnerPayout,
+					burnedAmount: h.burnedAmount,
+					seedAmount: h.seedAmount,
+					totalEntries: h.totalEntries,
+				};
+			}
+			return undefined;
+		})()
+	);
+
+	// Any tokens that have been sent directly to the vault PDA while
+	// the game is between rounds. The vault is an SPL token account so
+	// anyone can transfer into it; start_round absorbs whatever is
+	// there into the new pot. Show it here so manual "pot boost"
+	// deposits are visible to players instead of looking like they
+	// vanished.
+	//
+	// $potAmount is already `max(live vault balance, gameState.pot_amount)`
+	// and gameState.pot_amount is 0 between rounds, so this is just the
+	// live vault balance.
+	let pendingBoost = $derived($potAmount);
+
+	// Gate the settled variant on having a real GameState AND a round
+	// that actually finished (round > 0). Without these guards the
+	// initial null state (isActive=false, round=0) shows "ROUND 0 OVER"
+	// on first paint.
+	//
+	// Note: we no longer render an "awaiting settlement" variant here.
+	// While the round is active-but-past-deadline the CountdownTimer
+	// owns the "Waiting for network confirmation…" state; once the
+	// chain flips is_active=false the banner takes over with the real
+	// numbers from latestSettlement / historyStore.
 	let settled = $derived($hasGameState && !$isActive && $round > 0);
-	let visible = $derived(!hidden && (awaitingSettle || settled));
+	let visible = $derived(!hidden && settled);
 
-	let winnerB58 = $derived(
-		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
-			? $lastBuyer.toBase58()
-			: ''
-	);
 	let winnerAddr = $derived(
-		winnerB58 ? truncateAddress(winnerB58, 6) : '…'
+		settledView?.winner ? truncateAddress(settledView.winner, 6) : '…'
 	);
 
-	let burned = $derived(Math.floor(($potAmount * BURN_FEE_BPS) / 10000));
-	let seed = $derived(Math.floor(($potAmount * SEED_FEE_BPS) / 10000));
+	// Retry the history load while we're in the settled state but
+	// neither latestSettlement nor historyStore has a row yet. This is
+	// the rare case where the user refreshed mid-grace (losing the
+	// in-memory settlement record) AND the indexer is lagging. The
+	// subscription.ts fires a single load() after claim_pot; this
+	// backs it up with a 3s retry loop.
+	let retryTimer: ReturnType<typeof setTimeout> | null = null;
+	$effect(() => {
+		if (!settled || settledView) {
+			if (retryTimer) {
+				clearTimeout(retryTimer);
+				retryTimer = null;
+			}
+			return;
+		}
+		if (retryTimer !== null) return;
+		const poll = () => {
+			historyStore.load().catch(() => {});
+			retryTimer = setTimeout(poll, 3000);
+		};
+		retryTimer = setTimeout(poll, 3000);
+		return () => {
+			if (retryTimer) {
+				clearTimeout(retryTimer);
+				retryTimer = null;
+			}
+		};
+	});
 </script>
 
 {#if visible}
 	<section class="round-over animate-fade-in" aria-live="polite">
-		{#if awaitingSettle}
-			<div class="header">
-				<div class="label">ROUND {$round} EXPIRED</div>
-				<div class="title">Awaiting on-chain settlement…</div>
-			</div>
+		<div class="header">
+			<div class="label">ROUND {justEndedRound} OVER</div>
+			<div class="title">The cat has been crowned 👑</div>
+		</div>
 
-			<div class="awaiting-row">
-				<div class="hint">Provisional Last Cat</div>
-				{#if winnerB58}
-					<a
-						class="winner-addr mono"
-						href={solscanAddress(winnerB58)}
-						target="_blank"
-						rel="noopener noreferrer"
-						title="View on Solscan"
-					>
-						{winnerAddr} ↗
-					</a>
-				{:else}
-					<div class="winner-addr mono">{winnerAddr}</div>
-				{/if}
-			</div>
-
-			<div class="stay-tuned">
-				<span class="pulse-dot" aria-hidden="true"></span>
-				The pot is locked while <span class="mono">claim_pot</span> runs on-chain. Final payout will appear once the transaction confirms.
-			</div>
-		{:else}
-			<div class="header">
-				<div class="label">ROUND {$round} OVER</div>
-				<div class="title">The cat has been crowned 👑</div>
-			</div>
-
+		{#if settledView}
 			<div class="winner-row">
 				<div class="winner-block">
 					<div class="hint">Winner</div>
-					{#if winnerB58}
+					{#if settledView.winner}
 						<a
 							class="winner-addr mono"
-							href={solscanAddress(winnerB58)}
+							href={solscanAddress(settledView.winner)}
 							target="_blank"
 							rel="noopener noreferrer"
 							title="View winner on Solscan"
@@ -111,7 +164,7 @@
 				<div class="winner-block right">
 					<div class="hint">Payout</div>
 					<div class="winner-amount mono text-gold">
-						{formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT
+						{formatTokenAmountFull(settledView.winnerPayout, DECIMALS)} $CAT
 					</div>
 				</div>
 			</div>
@@ -119,27 +172,56 @@
 			<div class="breakdown">
 				<div class="breakdown-row">
 					<span>🔥 Burned (5%)</span>
-					<span class="mono">{formatTokenAmountFull(burned, DECIMALS)} $CAT</span>
+					<span class="mono">{formatTokenAmountFull(settledView.burnedAmount, DECIMALS)} $CAT</span>
 				</div>
 				<div class="breakdown-row">
 					<span>🌱 Next round seed (5%)</span>
-					<span class="mono">{formatTokenAmountFull(seed, DECIMALS)} $CAT</span>
+					<span class="mono">{formatTokenAmountFull(settledView.seedAmount, DECIMALS)} $CAT</span>
 				</div>
 				<div class="breakdown-row muted">
 					<span>Total entries</span>
-					<span class="mono">{$entryCount}</span>
+					<span class="mono">{settledView.totalEntries}</span>
 				</div>
 			</div>
+		{:else}
+			<!--
+				Neither the in-memory RoundWon event nor the indexer
+				Postgres row is available yet. Rare — usually means a
+				page refresh mid-settle combined with indexer lag. Show
+				a compact placeholder instead of stale zeros from the
+				reset GameState.
+			-->
+			<div class="awaiting-row">
+				<div class="hint">Finalizing results…</div>
+				<div class="winner-addr mono">Loading from indexer</div>
+			</div>
+		{/if}
 
-			<div class="stay-tuned">
-				<span class="pulse-dot" aria-hidden="true"></span>
-				{#if $seedAmount > 0}
-					Next round seeded with
-					<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CAT</span>
-					- starting soon
-				{:else}
-					Stay tuned - a new round will begin soon
-				{/if}
+		<div class="stay-tuned">
+			<span class="pulse-dot" aria-hidden="true"></span>
+			{#if $seedAmount > 0}
+				Next round seeded with
+				<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CAT</span>
+				- starting soon
+			{:else}
+				Stay tuned - a new round will begin soon
+			{/if}
+		</div>
+
+		{#if pendingBoost > 0}
+			<!--
+				Direct transfers to the vault PDA (anyone can "pot boost"
+				the next round by sending $CAT to it). start_round will
+				absorb this into the new pot. Show it so the deposit
+				doesn't look like it disappeared into the void.
+			-->
+			<div class="boost-row">
+				<span class="boost-icon" aria-hidden="true">⚡</span>
+				<span class="boost-text">
+					Pot boost waiting in vault:
+					<span class="mono text-gold">{formatTokenAmountFull(pendingBoost, DECIMALS)} $CAT</span>
+				</span>
+				<span class="boost-sub">rolls into next round</span>
 			</div>
 		{/if}
 	</section>
@@ -195,9 +277,9 @@
 
 	.winner-block.right { text-align: right; }
 
-	/* Awaiting-settlement variant: same border treatment as winner-row but
-	   centered, since we only show the provisional Last Cat — no payout
-	   number yet. */
+	/* Awaiting-settlement variant (and post-settle "finalizing"
+	   placeholder): same border treatment as winner-row but centered,
+	   since we only show a single line. */
 	.awaiting-row {
 		text-align: center;
 		padding: 14px 0;
@@ -251,6 +333,36 @@
 		color: var(--text-muted);
 		padding-top: 6px;
 		border-top: 1px dashed rgba(255, 255, 255, 0.06);
+	}
+
+	.boost-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		margin-top: 10px;
+		padding: 10px 14px;
+		background: rgba(250, 204, 21, 0.08);
+		border: 1px dashed rgba(250, 204, 21, 0.4);
+		border-radius: 8px;
+		font-size: 13px;
+		color: var(--text-secondary);
+		text-align: center;
+	}
+
+	.boost-icon {
+		font-size: 16px;
+	}
+
+	.boost-text {
+		font-weight: 600;
+		color: var(--text-primary);
+	}
+
+	.boost-sub {
+		font-size: 11px;
+		color: var(--text-muted);
+		font-style: italic;
 	}
 
 	.stay-tuned {

@@ -1,17 +1,10 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { clockStore, secondsLeft } from '$lib/stores/clock';
-	import {
-		potAmount,
-		winnerAmount,
-		lastBuyer,
-		entryCount,
-		isActive,
-		round,
-	} from '$lib/stores/game';
+	import { isActive, round } from '$lib/stores/game';
+	import { latestSettlement } from '$lib/stores/settlement';
 	import { publicKey } from '$lib/stores/wallet';
-	import { SEED_FEE_BPS, BURN_FEE_BPS } from '$lib/solana/constants';
-	import { PublicKey } from '@solana/web3.js';
+	import { track } from '$lib/analytics/events';
 	import Navbar from '../components/Navbar.svelte';
 	import HeroTagline from '../components/HeroTagline.svelte';
 	import ContractAddress from '../components/ContractAddress.svelte';
@@ -64,58 +57,64 @@
 	// opened in this session. Without this, closing the modal would
 	// immediately reopen it because $isActive stays true until the
 	// cranker settles on-chain, and the effect reruns on every close.
+	// Session bookkeeping for the end-of-round modal.
+	//
+	// sawTickingDownForRound: the round number where we saw the clock
+	// ticking down at least once in this session. Guards against
+	// showing the celebration modal to someone who refreshed the page
+	// into an already-settled round — they didn't play, the
+	// RoundOverBanner above the fold is enough.
+	//
+	// lastShownRound: the round number whose end screen we already
+	// opened + dismissed. Without this, the effect would re-open the
+	// modal the instant the user closes it.
 	let sawTickingDownForRound = $state(0);
 	let lastShownRound = $state(0);
 
-	// Trigger round-end screen + confetti when the countdown hits zero.
+	// Track "the user watched this round tick down".
 	$effect(() => {
-		if (!$isActive) return;
-		const currentRound = $round;
-		if (currentRound === 0) return;
-
-		// Still ticking down. Mark this round as "watched" and bail.
-		if ($secondsLeft > 0) {
-			sawTickingDownForRound = currentRound;
-			return;
+		if ($isActive && $secondsLeft > 0 && $round > 0) {
+			sawTickingDownForRound = $round;
 		}
+	});
 
-		// $secondsLeft === -1 is the "deadline=0, waiting for first entry"
-		// sentinel for a fresh round. NOT an expired timer: bail.
-		if ($secondsLeft !== 0) return;
-
-		// Only celebrate a timer we actually watched tick down in this
-		// same round. Prevents refresh-into-expired and cross-round leaks.
-		if (sawTickingDownForRound !== currentRound) return;
-
-		// Already shown (and presumably dismissed) for this exact round.
-		// Guards against the effect reopening the modal on close, since
-		// $isActive stays true until settle_round lands on-chain.
-		if (lastShownRound === currentRound) return;
-
+	// Reveal the end screen when the canonical `RoundWon` event lands
+	// over the WS log subscription for the round we've been watching.
+	//
+	// Using `latestSettlement` (decoded from the chain event log) as
+	// the trigger — not a local 5s timer — guarantees every client
+	// shows the exact same winner and payout. The previous design read
+	// a snapshot of live stores at `t=local_zero + 5s`, which created
+	// a race: different clients saw different WS orderings and thus
+	// different "winners". `latestSettlement` is frozen data from the
+	// chain log, identical for everyone.
+	$effect(() => {
+		const settlement = $latestSettlement;
+		if (!settlement) return;
+		if (settlement.round !== sawTickingDownForRound) return;
+		if (lastShownRound === settlement.round) return;
 		if (showRoundEnd) return;
 
-		const pot = $potAmount;
-		const winnerPk = $lastBuyer;
-		const userWon = !!(
-			$publicKey &&
-			winnerPk &&
-			!winnerPk.equals(PublicKey.default) &&
-			$publicKey.equals(winnerPk)
-		);
+		const pk = $publicKey;
+		const userWon = !!(pk && pk.toBase58() === settlement.winner);
 
 		endSnapshot = {
-			round: currentRound,
-			winner: winnerPk && !winnerPk.equals(PublicKey.default) ? winnerPk.toBase58() : '',
-			winnerPayout: $winnerAmount,
-			burnedAmount: Math.floor((pot * BURN_FEE_BPS) / 10000),
-			seedCut: Math.floor((pot * SEED_FEE_BPS) / 10000),
-			totalEntries: $entryCount,
+			round: settlement.round,
+			winner: settlement.winner,
+			winnerPayout: settlement.winnerPayout,
+			burnedAmount: settlement.burned,
+			seedCut: settlement.seedAmount,
+			totalEntries: settlement.totalEntries,
 			userWon,
 		};
 
 		showRoundEnd = true;
-		lastShownRound = currentRound;
+		lastShownRound = settlement.round;
 		if (userWon) showConfetti = true;
+		track('round_end_screen_shown', {
+			round: settlement.round,
+			user_won: userWon,
+		});
 	});
 
 	onDestroy(() => {
@@ -153,7 +152,11 @@
 		seedCut={endSnapshot.seedCut}
 		totalEntries={endSnapshot.totalEntries}
 		userWon={endSnapshot.userWon}
-		onNext={() => { showRoundEnd = false; showConfetti = false; }}
+		onNext={() => {
+			track('round_end_screen_dismissed', { round: endSnapshot.round });
+			showRoundEnd = false;
+			showConfetti = false;
+		}}
 	/>
 </div>
 

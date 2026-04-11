@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
-	import { isActive, deadline, lastBuyer, entryCount, winnerAmount } from '$lib/stores/game';
+	import { isActive, entryCount, winnerAmount, round } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
+	import { track } from '$lib/analytics/events';
 	import { toastStore } from '$lib/stores/toast';
 	import { calcTimeExtension } from '$lib/utils/timer';
 	import { formatTokenAmountFull, formatTimerReset } from '$lib/utils/format';
@@ -12,27 +13,28 @@
 
 	let confirming = $state(false);
 
-	// Show the CTA whenever the round is active. "Active" includes both
-	// the ticking-down state (`secondsLeft > 0`) and the
-	// waiting-for-first-entry state (`deadline === 0`, which makes
-	// `secondsLeft === -1`). The player CAN enter during the waiting
-	// state — that's the entry that starts the countdown.
+	// Show the CTA whenever the chain says the round is active. We
+	// explicitly do NOT gate on `secondsLeft > 0`: the Solana slot
+	// clock and our local clock can drift by a second or two, and
+	// even past the on-chain deadline the program keeps accepting
+	// entries until `claim_pot` actually runs (cranker grace window
+	// + RPC latency). Hiding the button at local 00:00 locks users
+	// out of entries the chain would happily accept — that was a
+	// real incident where players "lost" rounds they thought they
+	// were in time for.
 	//
-	// Every other lifecycle state (expired, between rounds, settling)
-	// is bot-owned and the frontend has nothing to offer the user — the
-	// RoundOverBanner shows the appropriate passive status above the fold.
-	let roundLive = $derived($isActive && ($deadline === 0 || $secondsLeft > 0));
+	// Once the chain flips `is_active=false` (post-claim_pot), the
+	// round is truly done and the CTA disappears.
+	let roundLive = $derived($isActive);
 
 	let ctaState: CTAState = $derived.by(() => {
 		if (!$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
-
-		// Round ended: settlement is handled exclusively by the off-chain
-		// bot. The frontend shows a passive "settling…" status — never a
-		// clickable settle button, winner or not.
-		if ($deadline > 0 && $secondsLeft <= 0) return 'expired';
-
-		if ($secondsLeft < 15) return 'enter-critical';
+		// Treat the 15-seconds-left band AND the post-zero waiting
+		// phase as "critical" visually. `secondsLeft === -1` is the
+		// "waiting for first entry" sentinel (fresh round, deadline=0)
+		// — that's not urgent, so keep it out of the critical branch.
+		if ($secondsLeft >= 0 && $secondsLeft < 15) return 'enter-critical';
 		return 'enter';
 	});
 
@@ -43,30 +45,35 @@
 			const reset = calcTimeExtension($entryCount + 1);
 			return `Pay ${ENTRY_FEE_DISPLAY} · Reset ${formatTimerReset(reset)} · Win ${formatTokenAmountFull($winnerAmount, DECIMALS)}`;
 		}
-		if (ctaState === 'expired') {
-			const youWon = !!($publicKey && $lastBuyer && $publicKey.equals($lastBuyer));
-			return youWon
-				? `You won ${formatTokenAmountFull($winnerAmount, DECIMALS)} $CAT. Payout incoming…`
-				: 'Round ended. Settling on-chain…';
-		}
 		return '';
 	});
 
 	async function handleClick() {
 		if (ctaState === 'not-connected') {
+			track('wallet_connect_click', { from: 'sticky_cta' });
 			walletStore.connect();
 			return;
 		}
 		if (ctaState !== 'enter' && ctaState !== 'enter-critical') {
-			// Confirming / expired are non-actionable from the UI by design.
+			// 'confirming' is the only other state and it's non-actionable.
 			return;
 		}
 		const pk = $publicKey;
 		if (!pk) return;
 
+		track('enter_round_click', {
+			round: $round,
+			entries_before: $entryCount,
+			seconds_left: Math.max(0, Math.floor($secondsLeft)),
+		});
+
 		confirming = true;
 		try {
 			const sig = await sendEnterRound(pk);
+			track('enter_round_submitted', {
+				round: $round,
+				signature: sig,
+			});
 			toastStore.show({
 				type: 'success',
 				text: '👑 Entry submitted!',
@@ -83,6 +90,11 @@
 			// Log the raw error unconditionally — even user cancellations
 			// can be useful when debugging a flaky wallet popup.
 			console.error('enter_round failed:', err);
+			track('enter_round_failed', {
+				round: $round,
+				reason: translated.message,
+				user_cancelled: translated.userCancelled,
+			});
 			if (!translated.userCancelled) {
 				toastStore.show({
 					type: 'error',
@@ -107,8 +119,8 @@
 		class:cta-gold={ctaState === 'enter'}
 		class:cta-red={ctaState === 'enter-critical'}
 		class:cta-pulse={ctaState === 'enter' || ctaState === 'enter-critical'}
-		class:cta-confirming={ctaState === 'confirming' || ctaState === 'expired'}
-		disabled={ctaState === 'confirming' || ctaState === 'expired'}
+		class:cta-confirming={ctaState === 'confirming'}
+		disabled={ctaState === 'confirming'}
 		onclick={handleClick}
 	>
 		{#if ctaState === 'not-connected'}
@@ -119,8 +131,6 @@
 			⚡ Enter · {ENTRY_FEE_DISPLAY} $CAT
 		{:else if ctaState === 'enter-critical'}
 			⚡ Enter NOW · {ENTRY_FEE_DISPLAY} $CAT
-		{:else if ctaState === 'expired'}
-			<span class="spinner"></span> Settling round…
 		{/if}
 	</button>
 </div>

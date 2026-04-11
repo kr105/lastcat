@@ -49,7 +49,6 @@ export type CTAState =
   | "not-connected"
   | "enter"
   | "enter-critical"
-  | "confirming"
-  | "expired";
+  | "confirming";
 
 export type TimerUrgency = "safe" | "warning" | "critical" | "expired";
