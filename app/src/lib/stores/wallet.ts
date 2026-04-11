@@ -174,6 +174,13 @@ function createWalletStore() {
 			booting: false,
 		});
 
+		// Analytics — fire a single connected event per session transition.
+		// Dynamic import so this store stays SSR-safe and doesn't pull
+		// posthog-js into the hot path. Failures swallowed inside track().
+		void import('$lib/analytics/events').then(({ track }) => {
+			track('wallet_connected', { wallet: walletName });
+		});
+
 		// Install listeners so Phantom's own disconnect / account-switch
 		// UI flows propagate into our store instead of leaving the page
 		// stuck on a stale pubkey. We only wire these once per adapter

@@ -27,11 +27,22 @@ const config = {
 		// static.cloudflareinsights.com that reports back to
 		// cloudflareinsights.com. Both hosts need CSP allowance or the
 		// script is blocked by script-src.
+		//
+		// PostHog: product analytics + autocapture + error tracking.
+		// Serves its JS from us-assets.i.posthog.com and ingests events
+		// at us.i.posthog.com. Loaded via dynamic import at runtime, so
+		// needs both script-src and connect-src.
 		csp: {
 			mode: 'auto',
 			directives: {
 				'default-src': ["'self'"],
-				'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://static.cloudflareinsights.com'],
+				'script-src': [
+					"'self'",
+					"'wasm-unsafe-eval'",
+					'https://static.cloudflareinsights.com',
+					'https://us-assets.i.posthog.com',
+					'https://us.i.posthog.com'
+				],
 				'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
 				'font-src': ["'self'", 'https://fonts.gstatic.com'],
 				'img-src': ["'self'", 'data:', 'blob:'],
@@ -44,8 +55,11 @@ const config = {
 					'wss://api.mainnet-beta.solana.com',
 					'https://api.devnet.solana.com',
 					'wss://api.devnet.solana.com',
-					'https://cloudflareinsights.com'
+					'https://cloudflareinsights.com',
+					'https://us.i.posthog.com',
+					'https://us-assets.i.posthog.com'
 				],
+				'worker-src': ["'self'", 'blob:'],
 				'frame-ancestors': ["'none'"],
 				'base-uri': ["'self'"],
 				'form-action': ["'self'"],

@@ -4,6 +4,7 @@
 	import { isActive, lastBuyer } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { playDethroneAlarm } from '$lib/utils/tick';
+	import { track } from '$lib/analytics/events';
 	import { truncateAddress, solscanAddress } from '$lib/utils/format';
 
 	// Local bookkeeping. wasLastCat is non-reactive on purpose: only the
@@ -62,6 +63,7 @@
 			stolenBy = truncateAddress(thiefB58, 4);
 			visible = true;
 			playDethroneAlarm();
+			track('dethrone_alert_shown');
 
 			// Auto-dismiss so the banner doesn't linger forever if the
 			// user is AFK. 20s is long enough to notice and react, short

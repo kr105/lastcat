@@ -45,6 +45,16 @@
 			.catch((err) => {
 				console.error('bootstrapLive failed:', err);
 			});
+
+		// Analytics (PostHog). Loaded async via dynamic import so the
+		// main bundle doesn't pay the cost when the key isn't set, and
+		// failures (ad-blockers, ingest endpoints blocked) are silently
+		// swallowed inside the module.
+		import('$lib/analytics/init').then(({ initAnalytics }) => {
+			initAnalytics().catch((err) => {
+				console.warn('initAnalytics failed:', err);
+			});
+		});
 	});
 
 	onDestroy(() => {
