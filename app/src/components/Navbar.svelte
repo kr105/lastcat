@@ -2,16 +2,19 @@
 	import { walletStore, isConnected, isBooting, publicKey } from '$lib/stores/wallet';
 	import { round, entryCount } from '$lib/stores/game';
 	import { toastStore } from '$lib/stores/toast';
+	import { track } from '$lib/analytics/events';
 
 	let menuOpen = $state(false);
 	let copied = $state(false);
 	let menuEl: HTMLDivElement | undefined = $state();
 
 	function handleConnect() {
+		track('wallet_connect_click');
 		walletStore.connect();
 	}
 
 	function handleDisconnect() {
+		track('wallet_disconnect');
 		menuOpen = false;
 		walletStore.disconnect();
 	}
@@ -21,6 +24,7 @@
 		if (!pk) return;
 		try {
 			await navigator.clipboard.writeText(pk.toBase58());
+			track('wallet_address_copied');
 			copied = true;
 			setTimeout(() => {
 				copied = false;
@@ -67,6 +71,7 @@
 	});
 
 	function shareOnX() {
+		track('share_clicked', { round: $round, entries: $entryCount });
 		const text = encodeURIComponent(
 			`The Last Cat Standing game is live! Round #${$round} with ${$entryCount} entries. Can you be the last one standing? 🐱👑`
 		);
@@ -78,13 +83,20 @@
 	<div class="navbar-left">
 		<a class="logo-container" href="/">
 			<img
-				src="/catlogo.jpg"
+				src="/icon-192.png"
 				alt=""
 				class="logo"
 				onerror={(e) => ((e.currentTarget as HTMLImageElement).style.display = 'none')}
 			/>
 			<span class="logo-text">Last Cat Standing</span>
 		</a>
+	</div>
+
+	<div class="navbar-center" role="status" aria-label="Beta disclaimer">
+		<span class="beta-badge">BETA</span>
+		<span class="beta-note">
+			UI may have quirks. All game logic runs on-chain via smart contract.
+		</span>
 	</div>
 
 	<div class="navbar-right">
@@ -182,13 +194,54 @@
 		width: 36px;
 		height: 36px;
 		border-radius: 50%;
-		background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
+		object-fit: cover;
 	}
 
 	.logo-text {
 		font-weight: 700;
 		font-size: 18px;
 		color: var(--text-primary);
+	}
+
+	/* Centered disclaimer pill. Absolutely positioned so the left and
+	   right clusters keep their natural flex widths — otherwise a long
+	   wallet pill would shove it off-center. */
+	.navbar-center {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 12px;
+		border-radius: 999px;
+		background: rgba(250, 204, 21, 0.07);
+		border: 1px solid rgba(250, 204, 21, 0.28);
+		max-width: min(520px, 52vw);
+		pointer-events: none;
+	}
+
+	.beta-badge {
+		display: inline-block;
+		padding: 2px 8px;
+		border-radius: 6px;
+		background: linear-gradient(135deg, var(--accent-gold, #facc15), #f59e0b);
+		color: #000;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		font-weight: 800;
+		letter-spacing: 1px;
+		flex-shrink: 0;
+	}
+
+	.beta-note {
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--text-secondary);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 
 	.navbar-right {
@@ -329,12 +382,31 @@
 		to { transform: rotate(360deg); }
 	}
 
+	/* Tight navbars: collapse the disclaimer to just the BETA pill so it
+	   still reads at a glance but stops competing with the wallet CTA. */
+	@media (max-width: 1024px) {
+		.navbar-center {
+			max-width: none;
+			padding: 4px 8px;
+		}
+		.beta-note {
+			display: none;
+		}
+	}
+
 	@media (max-width: 640px) {
 		.navbar {
 			padding: 12px 16px;
 		}
 		.logo-text {
 			font-size: 15px;
+		}
+		/* On phones the wallet button hugs the right and the logo hugs
+		   the left, leaving almost nothing for a centered element.
+		   Hide the BETA cluster entirely — the hero tagline below the
+		   navbar is a better place for it on mobile anyway. */
+		.navbar-center {
+			display: none;
 		}
 	}
 </style>

@@ -6,6 +6,18 @@
 	differentiates the connected vs not-connected experience.
 -->
 <section class="hero">
+	<!--
+		Mobile-only BETA disclaimer. The desktop navbar shows the same
+		information in a centered pill; on phones there is no room for
+		it up there, so we surface it here just above the hero lines.
+	-->
+	<div class="hero-beta" role="status" aria-label="Beta disclaimer">
+		<span class="hero-beta-badge">BETA</span>
+		<span class="hero-beta-note">
+			UI may have quirks. All game logic runs on-chain.
+		</span>
+	</div>
+
 	<h1 class="hero-line1">Be the last one standing.</h1>
 	<h1 class="hero-line2">Win the entire pot.</h1>
 	<p class="hero-sub">
@@ -20,6 +32,39 @@
 		padding: 48px 24px 32px;
 		max-width: 600px;
 		margin: 0 auto;
+	}
+
+	/* Shown only on narrow screens — the desktop navbar carries the
+	   same disclaimer in its center pill. */
+	.hero-beta {
+		display: none;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		padding: 6px 12px;
+		margin: 0 auto 20px;
+		max-width: fit-content;
+		border-radius: 999px;
+		background: rgba(250, 204, 21, 0.07);
+		border: 1px solid rgba(250, 204, 21, 0.28);
+	}
+
+	.hero-beta-badge {
+		display: inline-block;
+		padding: 2px 8px;
+		border-radius: 6px;
+		background: linear-gradient(135deg, var(--accent-gold, #facc15), #f59e0b);
+		color: #000;
+		font-family: var(--font-mono);
+		font-size: 10px;
+		font-weight: 800;
+		letter-spacing: 1px;
+	}
+
+	.hero-beta-note {
+		font-size: 12px;
+		font-weight: 500;
+		color: var(--text-secondary);
 	}
 
 	.hero-line1 {
@@ -55,6 +100,9 @@
 		}
 		.hero-sub {
 			font-size: 14px;
+		}
+		.hero-beta {
+			display: inline-flex;
 		}
 	}
 </style>
