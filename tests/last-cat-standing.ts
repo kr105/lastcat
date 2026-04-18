@@ -46,9 +46,9 @@ const EXPECTED_AUTHORITY = "D2rG3SRhWjYRebELGqe5qYSqREGQi5T9qG2s5u4yX6KY";
 
 const DECIMALS = 6;
 const MIN_BUY = 1000 * 10 ** DECIMALS;
-const BASE_TIME_EXTENSION = 600;
+const BASE_TIME_EXTENSION = 300;
 const MIN_TIME_EXTENSION = 30;
-const DECAY_RATE_BPS = 200;
+const DECAY_RATE_BPS = 500;
 const WINNER_FEE_BPS = 9000; // 90%
 const SEED_FEE_BPS = 500; // 5%
 const BURN_FEE_BPS = 500; // 5% burned permanently
@@ -523,7 +523,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
   // ── enter_round ───────────────────────────────────────────────────────
 
   describe("enter_round", () => {
-    it("first entry sets deadline to now + 600", async () => {
+    it("first entry sets deadline to now + 300", async () => {
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -1175,20 +1175,20 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
   // ── Timer decay (pure math) ───────────────────────────────────────────
 
   describe("timer decay formula", () => {
-    it("0 entries → 600s", () => {
-      expect(calcTimeExtension(0)).to.equal(600);
+    it("0 entries → 300s", () => {
+      expect(calcTimeExtension(0)).to.equal(300);
     });
-    it("1 entry → 588s", () => {
-      expect(calcTimeExtension(1)).to.equal(588);
+    it("1 entry → 285s", () => {
+      expect(calcTimeExtension(1)).to.equal(285);
     });
-    it("20 entries → 392s", () => {
-      expect(calcTimeExtension(20)).to.equal(392);
+    it("20 entries → 102s", () => {
+      expect(calcTimeExtension(20)).to.equal(102);
     });
-    it("50 entries → 202s", () => {
-      expect(calcTimeExtension(50)).to.equal(202);
+    it("50 entries → 30s (floor)", () => {
+      expect(calcTimeExtension(50)).to.equal(30);
     });
-    it("100 entries → 58s", () => {
-      expect(calcTimeExtension(100)).to.equal(58);
+    it("100 entries → 30s (floor)", () => {
+      expect(calcTimeExtension(100)).to.equal(30);
     });
     it("150 entries → 30s (floor)", () => {
       expect(calcTimeExtension(150)).to.equal(30);

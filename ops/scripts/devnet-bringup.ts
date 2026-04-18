@@ -12,7 +12,7 @@
  * After step 4 the game has:
  *   - An active round with entry_count = 1
  *   - A KeyPurchased event in the tx logs
- *   - deadline = now + BASE_TIME_EXTENSION (10 minutes)
+ *   - deadline = now + BASE_TIME_EXTENSION (5 minutes)
  *
  * Which is exactly what the indexer needs to see in order to populate
  * `rounds` + `entries` rows for end-to-end verification.

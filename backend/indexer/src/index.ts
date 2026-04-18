@@ -5,14 +5,17 @@
  *   1. Load .env (local dev only — Railway injects env vars directly)
  *   2. Load config (fail fast on missing env)
  *   3. Connect to Postgres (direct connection — not pooled)
- *   4. Run backfill up to the current tip
- *   5. Start live subscription
- *   6. Start reconcile sweep + stats refresh timers
- *   7. Start the settlement cranker (if ENABLE_SETTLEMENT_BOT=true)
- *   8. Handle SIGINT/SIGTERM gracefully
+ *   4. Build Telegram notifier (no-op if disabled)
+ *   5. Run backfill up to the current tip
+ *   6. Start live subscription (wired to the Telegram notifier)
+ *   7. Start reconcile sweep + stats refresh timers
+ *   8. Start the settlement cranker (if ENABLE_SETTLEMENT_BOT=true)
+ *   9. Start the round scheduler (if ENABLE_SCHEDULER=true)
+ *  10. Handle SIGINT/SIGTERM gracefully
  *
  * The settlement cranker runs as a background loop inside this same
- * process — see cranker.ts for the rationale.
+ * process — see cranker.ts for the rationale. The scheduler runs
+ * likewise: same operator hot key, same connection.
  */
 
 import "dotenv/config";
@@ -25,6 +28,8 @@ import { runReconcileOnce } from "./reconcile.js";
 import { refreshPlayerStats } from "./writer.js";
 import { makeResilientFetch } from "./rpc.js";
 import { startCranker, type CrankerHandle } from "./cranker.js";
+import { createTelegramNotifier } from "./telegram.js";
+import { startScheduler, type SchedulerHandle } from "./scheduler.js";
 
 function log(msg: string): void {
   const ts = new Date().toISOString();
@@ -49,11 +54,30 @@ async function main(): Promise<void> {
   const client = await connect(cfg.databaseUrl);
   log("postgres: connected");
 
+  // Telegram notifier. No-op if disabled or credentials missing.
+  const telegram = createTelegramNotifier(
+    {
+      enabled: cfg.enableTelegram,
+      botToken: cfg.telegramBotToken,
+      chatId: cfg.telegramChatId,
+      siteUrl: cfg.siteUrl,
+      solscanBase: cfg.solscanBase,
+    },
+    log,
+  );
+
   // 1. Backfill
   await runBackfill(conn, client, cfg.cluster, cfg.programId, log);
 
-  // 2. Live subscription
-  const live = await startLive(conn, client, cfg.cluster, cfg.programId, log);
+  // 2. Live subscription (wired to Telegram for event-driven announcements)
+  const live = await startLive(
+    conn,
+    client,
+    cfg.cluster,
+    cfg.programId,
+    telegram,
+    log,
+  );
 
   // 3. Reconcile sweep
   const reconcileTimer = setInterval(() => {
@@ -99,12 +123,47 @@ async function main(): Promise<void> {
     log("cranker: disabled (set ENABLE_SETTLEMENT_BOT=true to enable)");
   }
 
-  // 6. Shutdown
+  // 6. Round scheduler (optional). Fires start_round at fixed UTC
+  // times, with T-30 and T-5 pre-announcements through Telegram.
+  let scheduler: SchedulerHandle | null = null;
+  if (cfg.enableScheduler) {
+    if (!cfg.operatorHotKeyPath && !cfg.operatorHotKeyB58) {
+      log(
+        "scheduler: FAILED to start: no operator hot key (set OPERATOR_HOT_KEY_PATH or OPERATOR_HOT_KEY_B58)",
+      );
+    } else if (cfg.scheduledStartsUtc.length === 0) {
+      log("scheduler: enabled but SCHEDULED_STARTS_UTC is empty, not starting");
+    } else {
+      try {
+        scheduler = await startScheduler({
+          conn,
+          programId: cfg.programId,
+          tokenMint: cfg.tokenMint,
+          operatorHotKeyPath: cfg.operatorHotKeyPath,
+          operatorHotKeyB58: cfg.operatorHotKeyB58,
+          slotsUtc: cfg.scheduledStartsUtc,
+          telegram,
+          log,
+        });
+      } catch (err) {
+        log(
+          `scheduler: FAILED to start: ${
+            err instanceof Error ? err.message : String(err)
+          }`,
+        );
+      }
+    }
+  } else {
+    log("scheduler: disabled (set ENABLE_SCHEDULER=true to enable)");
+  }
+
+  // 7. Shutdown
   const shutdown = async (signal: string) => {
     log(`${signal} received — shutting down`);
     clearInterval(reconcileTimer);
     clearInterval(statsTimer);
     cranker?.stop();
+    scheduler?.stop();
     await live.unsubscribe();
     await client.end().catch(() => {});
     process.exit(0);

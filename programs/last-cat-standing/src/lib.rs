@@ -38,9 +38,9 @@ const SEED_FEE_BPS: u16 = 500; // 5%
 const BURN_FEE_BPS: u16 = 500; // 5% — permanently removed from supply
 
 // Timer constants
-const BASE_TIME_EXTENSION: i64 = 600; // 10 minutes
+const BASE_TIME_EXTENSION: i64 = 300; // 5 minutes (first-entry deadline)
 const MIN_TIME_EXTENSION: i64 = 30; // 30 seconds
-const DECAY_RATE_BPS: u16 = 200; // 2% decay per entry
+const DECAY_RATE_BPS: u16 = 500; // 5% decay per entry
 const MAX_MINT_DECIMALS: u8 = 9;
 
 // Compile-time assertions on invariants

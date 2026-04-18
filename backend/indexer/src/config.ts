@@ -33,6 +33,21 @@ export interface IndexerConfig {
   settlementPollMs: number;
   reconcileIntervalMs: number;
   statsRefreshIntervalMs: number;
+
+  // Telegram announcements. When enabled the indexer posts round
+  // lifecycle events (started / first entry / won) to the configured
+  // chat. When disabled (default) all Telegram calls are no-ops.
+  enableTelegram: boolean;
+  telegramBotToken: string | null;
+  telegramChatId: string | null;
+  siteUrl: string;
+  solscanBase: string;
+
+  // Scheduler fires start_round at fixed UTC times. Comma-separated
+  // HH:MM slots. Empty list = scheduler off. Each slot also emits
+  // T-30 and T-5 pre-announcements through Telegram.
+  enableScheduler: boolean;
+  scheduledStartsUtc: string[];
 }
 
 function required(key: string): string {
@@ -109,5 +124,17 @@ export function loadConfig(): IndexerConfig {
       "STATS_REFRESH_INTERVAL_MS",
       optional("STATS_REFRESH_INTERVAL_MS", "30000"),
     ),
+
+    enableTelegram: parseBool(optional("ENABLE_TELEGRAM_BOT", "false")),
+    telegramBotToken: optional("TELEGRAM_BOT_TOKEN", "") || null,
+    telegramChatId: optional("TELEGRAM_CHAT_ID", "") || null,
+    siteUrl: optional("SITE_URL", "https://lastcat.gg"),
+    solscanBase: optional("SOLSCAN_BASE", "https://solscan.io"),
+
+    enableScheduler: parseBool(optional("ENABLE_SCHEDULER", "false")),
+    scheduledStartsUtc: optional("SCHEDULED_STARTS_UTC", "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0),
   };
 }

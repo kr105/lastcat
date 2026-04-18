@@ -26,9 +26,9 @@ export const TOKEN_MINT = new PublicKey(
 export const DECIMALS = 6;
 export const ENTRY_FEE_DISPLAY = '1,000';
 
-export const BASE_TIME_EXTENSION = 600;
+export const BASE_TIME_EXTENSION = 300;
 export const MIN_TIME_EXTENSION = 30;
-export const DECAY_RATE_BPS = 200;
+export const DECAY_RATE_BPS = 500;
 export const WINNER_FEE_BPS = 9000; // 90%
 export const SEED_FEE_BPS = 500; // 5%
 export const BURN_FEE_BPS = 500; // 5% burned permanently
