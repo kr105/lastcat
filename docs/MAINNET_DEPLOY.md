@@ -348,37 +348,55 @@ The same message shape fires for any other scheduler skip reason
 line's slot (`21:00 UTC` in the example above) tells you which
 scheduled slot was skipped.
 
-### Fix: top up the seed vault (two manual steps)
+### Fix: top up the seed vault
 
-**1. Transfer $CAT to the single-use deposit wallet.**
+`start_round` reads the **live** SPL balance of the `seed_vault`
+token account (`lib.rs` fn `start_round`, after `.reload()`), not the
+stored `game.seed_amount` field. The same is true of the scheduler's
+pre-check. That makes any top-up method work as long as the $CAT
+ends up in the `seed_vault` PDA token account. Two ways to do that:
 
-The deposit wallet lives at `ops/keys/seed-deposit.json`. Get its
-address:
+**Option A (preferred): direct SPL transfer to `seed_vault`.**
+
+Send $CAT directly to the `seed_vault` PDA from any wallet that
+holds $CAT:
 
 ```
-solana address -k ops/keys/seed-deposit.json
+seed_vault = ENsrZErLfnsqLtWjgDSJH9DeNJaxa35wuyHgQVxNRXvf
 ```
 
-Send at least `min_buy` worth of $CAT (1000 $CAT) plus about 0.001
-SOL for the tx fee. In practice, send more than the minimum so the
-next round's initial pot is visibly meaningful. The first mainnet
+Phantom, Solflare, Backpack, `spl-token transfer`, a custody
+service, anything that can move SPL tokens. One tx, no scripts, no
+indexer involvement.
+
+Send at least enough to cover the shortfall (`min_buy` minus current
+`seed_vault` balance). In practice send more than the minimum so the
+next round's initial pot is visibly meaningful; the first mainnet
 seed used 25,000 $CAT.
 
-This is a regular SPL token transfer. Phantom, Solflare, or
-`spl-token transfer` all work.
+Caveat: the `game.seed_amount` field in the program state stays stale
+until the next instruction that does `.reload()` + reassignment (the
+next `start_round` itself does this, line 226). Nothing functional
+depends on the stored field for the top-up path.
 
-**2. Run the deposit script from the repo root.**
+**Option B: `deposit` instruction via the seed-deposit wallet.**
 
-```
-npx tsx ops/scripts/mainnet-seed.ts
-```
+Use this if you want the deposit to flow through the program so the
+state field stays in sync, or if you already have the seed-deposit
+wallet funded. Two-step:
 
-The script signs with `seed-deposit.json`, reads the wallet's full
-$CAT balance, and calls the program's `deposit` instruction. Because
-`is_active` is false during the skip, the program routes the transfer
-to `seed_vault` (not `vault`) automatically. See
-`programs/last-cat-standing/src/lib.rs` fn `deposit` for the routing
-rule.
+1. Transfer $CAT to the throwaway wallet at
+   `A373ZKnoMSkv6cMcrEper1jLaUGiQYUV4rz7kAtetFUT`
+   (private key at `ops/keys/seed-deposit.json`), plus ~0.001 SOL for
+   the tx fee.
+2. From the repo root:
+   ```
+   npx tsx ops/scripts/mainnet-seed.ts
+   ```
+   The script reads the throwaway wallet's full $CAT balance and
+   calls the program's `deposit` instruction. With `is_active=false`
+   the program routes the transfer to `seed_vault` automatically (see
+   `lib.rs` fn `deposit` routing rule).
 
 ### Start the next round
 
