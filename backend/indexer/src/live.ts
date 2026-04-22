@@ -17,11 +17,11 @@
  *     connection pinned.
  *
  * Telegram hook:
- *   - After a successful DB commit, the live loop fires the notifier for
- *     the three lifecycle events (RoundStarted, RoundWon, first KeyPurchased
- *     per round). "First entry" is detected by entryCount === 1. The
- *     reconcile sweep does NOT fire notifications: we only want to announce
- *     events as they happen live, not re-announce on restart.
+ *   - After a successful DB commit, the live loop hands the events off to
+ *     the shared Announcer (see announcer.ts) with source="live". The
+ *     Announcer keeps the dedupe Set and the reconcile path goes through
+ *     the same object, so at most one Telegram message is posted per
+ *     transaction regardless of which path observed it first.
  */
 
 import type { Connection, PublicKey } from "@solana/web3.js";
@@ -31,7 +31,7 @@ import type { Cluster } from "./config.js";
 import { save as saveCursor } from "./cursor.js";
 import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
-import type { TelegramNotifier } from "./telegram.js";
+import type { Announcer } from "./announcer.js";
 
 export interface LiveHandle {
   unsubscribe: () => Promise<void>;
@@ -42,28 +42,9 @@ export async function startLive(
   client: PgClient,
   cluster: Cluster,
   programId: PublicKey,
-  telegram: TelegramNotifier,
+  announcer: Announcer,
   log: (msg: string) => void,
 ): Promise<LiveHandle> {
-  // Short-window dedupe so the Telegram notifier does not fire twice for
-  // the same tx if onLogs delivers the same signature more than once
-  // (rare but seen on provider reconnects). Bounded eviction keeps the
-  // set from growing forever.
-  const announced = new Set<string>();
-  const markAnnounced = (sig: string): boolean => {
-    if (announced.has(sig)) return false;
-    announced.add(sig);
-    if (announced.size > 1024) {
-      // Drop the oldest half. Set preserves insertion order.
-      let i = 0;
-      for (const s of announced) {
-        announced.delete(s);
-        if (++i >= 512) break;
-      }
-    }
-    return true;
-  };
-
   const subId = conn.onLogs(
     programId,
     async (logs, ctx) => {
@@ -95,29 +76,14 @@ export async function startLive(
         }
 
         // Fire Telegram notifications AFTER the DB commit so we never
-        // announce something we failed to persist. Failures here are
-        // logged but never re-thrown — notifications are best-effort.
-        // Dedupe by tx signature so a duplicate onLogs delivery never
-        // double-announces.
-        if (markAnnounced(fetched.meta.signature)) {
-          for (const event of fetched.events) {
-            try {
-              if (event.kind === "RoundStarted") {
-                await telegram.onRoundStarted(event);
-              } else if (event.kind === "RoundWon") {
-                await telegram.onRoundWon(event, fetched.meta.signature);
-              } else if (event.kind === "KeyPurchased" && event.entryCount === 1n) {
-                await telegram.onFirstEntry(event);
-              }
-            } catch (err) {
-              log(
-                `live: telegram hook error on ${event.kind}: ${
-                  err instanceof Error ? err.message : String(err)
-                }`,
-              );
-            }
-          }
-        }
+        // announce something we failed to persist. The Announcer dedupes
+        // against reconcile so at most one message per tx is posted.
+        await announcer.announce(
+          fetched.events,
+          fetched.meta.signature,
+          fetched.meta.blockTime,
+          "live",
+        );
       } catch (err) {
         // Never let a single bad tx kill the subscription.
         log(

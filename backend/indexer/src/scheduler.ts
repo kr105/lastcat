@@ -8,8 +8,10 @@
  *
  * Config model:
  *   - `slots`: list of "HH:MM" UTC times. Each repeats daily.
- *   - At (slot - 30 min): post a Telegram pre-announcement.
- *   - At (slot - 5 min): post a Telegram near-announcement.
+ *   - At (slot - 30 min): if no round is active, post a Telegram
+ *     pre-announcement. If a round is still running we skip silently so
+ *     the feed doesn't tease a round that can't start yet.
+ *   - At (slot - 5 min): same guard as T-30.
  *   - At (slot): read game state. If inactive AND seed_vault >= min_buy,
  *     fire start_round signed by the same operator hot key the cranker
  *     uses. Otherwise post a skipped-notification to Telegram so the
@@ -36,7 +38,7 @@ import {
   PublicKey,
 } from "@solana/web3.js";
 import bs58 from "bs58";
-import type { TelegramNotifier } from "./telegram.js";
+import { formatCat, type TelegramNotifier } from "./telegram.js";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const BN: new (n: number | string) => { toNumber(): number; toString(): string } = (anchor as any).BN;
@@ -189,6 +191,11 @@ export async function startScheduler(
     return Buffer.from(info.data).readBigUInt64LE(64);
   }
 
+  async function isRoundActive(): Promise<boolean> {
+    const gameRaw = await program.account.gameState.fetch(gameStatePDA);
+    return (gameRaw as unknown as { isActive: boolean }).isActive;
+  }
+
   async function fireStart(slot: string): Promise<void> {
     const gameRaw = await program.account.gameState.fetch(gameStatePDA);
     const game = gameRaw as unknown as {
@@ -213,13 +220,15 @@ export async function startScheduler(
     }
     const minBuy = BigInt(game.minBuy.toString());
     if (seed < minBuy) {
-      const reason = `seed ${seed} < min_buy ${minBuy}. Top up seed vault and reschedule.`;
+      const reason =
+        `seed balance ${formatCat(seed)} $CAT is below min_buy ` +
+        `${formatCat(minBuy)} $CAT. Top up the seed vault and reschedule.`;
       log(`scheduler[${slot}]: ${reason}`);
       await telegram.onSchedulerSkipped(slot, reason);
       return;
     }
 
-    log(`scheduler[${slot}]: firing start_round (round=${game.round.toString()}, seed=${seed})`);
+    log(`scheduler[${slot}]: firing start_round (round=${game.round.toString()}, seed=${formatCat(seed)} $CAT)`);
     try {
       const tx = await program.methods
         .startRound()
@@ -263,12 +272,24 @@ export async function startScheduler(
 
       if (diff === 30 && !firedPre30.has(fp)) {
         firedPre30.add(fp);
-        log(`scheduler: T-30 pre-announce for ${slotLabel}`);
-        await telegram.onSchedulePre30(slotLabel);
+        if (await isRoundActive()) {
+          log(
+            `scheduler: T-30 for ${slotLabel} skipped, previous round still active`,
+          );
+        } else {
+          log(`scheduler: T-30 pre-announce for ${slotLabel}`);
+          await telegram.onSchedulePre30(slotLabel);
+        }
       } else if (diff === 5 && !firedPre5.has(fp)) {
         firedPre5.add(fp);
-        log(`scheduler: T-5 pre-announce for ${slotLabel}`);
-        await telegram.onSchedulePre5(slotLabel);
+        if (await isRoundActive()) {
+          log(
+            `scheduler: T-5 for ${slotLabel} skipped, previous round still active`,
+          );
+        } else {
+          log(`scheduler: T-5 pre-announce for ${slotLabel}`);
+          await telegram.onSchedulePre5(slotLabel);
+        }
       } else if (diff === 0 && !firedStart.has(fp)) {
         firedStart.add(fp);
         await fireStart(slotLabel);

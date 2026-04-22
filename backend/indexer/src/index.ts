@@ -29,6 +29,7 @@ import { refreshPlayerStats } from "./writer.js";
 import { makeResilientFetch } from "./rpc.js";
 import { startCranker, type CrankerHandle } from "./cranker.js";
 import { createTelegramNotifier } from "./telegram.js";
+import { createAnnouncer } from "./announcer.js";
 import { startScheduler, type SchedulerHandle } from "./scheduler.js";
 
 function log(msg: string): void {
@@ -66,22 +67,27 @@ async function main(): Promise<void> {
     log,
   );
 
+  // Shared announcer dedupes across the live and reconcile paths so a
+  // tx is announced at most once even when both observe it.
+  const announcer = createAnnouncer(telegram, log);
+
   // 1. Backfill
   await runBackfill(conn, client, cfg.cluster, cfg.programId, log);
 
-  // 2. Live subscription (wired to Telegram for event-driven announcements)
+  // 2. Live subscription (wired to the Announcer for event-driven announcements)
   const live = await startLive(
     conn,
     client,
     cfg.cluster,
     cfg.programId,
-    telegram,
+    announcer,
     log,
   );
 
-  // 3. Reconcile sweep
+  // 3. Reconcile sweep (announces any events the live path missed, e.g.
+  // while the WebSocket was rate-limited or dropped).
   const reconcileTimer = setInterval(() => {
-    runReconcileOnce(conn, client, cfg.programId, log).catch((err) => {
+    runReconcileOnce(conn, client, cfg.programId, announcer, log).catch((err) => {
       log(`reconcile error: ${err instanceof Error ? err.message : String(err)}`);
     });
   }, cfg.reconcileIntervalMs);

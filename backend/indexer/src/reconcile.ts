@@ -12,6 +12,14 @@
  * The writer is idempotent, so re-processing is cheap: rows already
  * present hit ON CONFLICT DO NOTHING and exit early.
  *
+ * Telegram path:
+ *   Reconcile also feeds the Announcer (source="reconcile") so the
+ *   channel still gets RoundStarted/RoundWon/first-entry announcements
+ *   when live's WebSocket was down during the tx. The Announcer dedupes
+ *   against the live path and only announces reconcile events that are
+ *   recent enough to matter (bounded age window) so restarts do not
+ *   flood the channel with historical activity.
+ *
  * We intentionally do NOT advance the cursor from here — that would risk
  * rolling the cursor forward past a gap we haven't actually filled. The
  * cursor is only moved by backfill or live.
@@ -22,6 +30,7 @@ import type { PgClient } from "./db.js";
 import { inTx } from "./db.js";
 import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
+import type { Announcer } from "./announcer.js";
 
 const SWEEP_LIMIT = 100; // last 100 signatures — covers ~minutes of activity
 
@@ -29,6 +38,7 @@ export async function runReconcileOnce(
   conn: Connection,
   client: PgClient,
   programId: PublicKey,
+  announcer: Announcer,
   log: (msg: string) => void,
 ): Promise<{ scanned: number; applied: number }> {
   const sigs = await conn.getSignaturesForAddress(programId, {
@@ -53,6 +63,15 @@ export async function runReconcileOnce(
         applied++;
       }
     });
+
+    // Announcer dedupes against live and enforces the recency bound;
+    // safe to call for every decoded batch unconditionally.
+    await announcer.announce(
+      fetched.events,
+      fetched.meta.signature,
+      fetched.meta.blockTime,
+      "reconcile",
+    );
   }
 
   if (applied > 0) {

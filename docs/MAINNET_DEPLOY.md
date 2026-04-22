@@ -318,6 +318,99 @@ Expect:
 - `indexer_cursor.last_signature` matches the same signature
 - API health returns `ok:true` with `indexerLagSec` under ~60s
 
+## Operations: seed_vault below min_buy
+
+### What happens on-chain
+
+Every round, `claim_pot` splits the pot 90 / 5 / 5 and routes 5% to
+`seed_vault` so the next round has an initial pot. If the settled pot
+was small enough that 5% of it is below `min_buy` (1000 $CAT), the
+seed balance drops under the threshold. `start_round` then fails with
+`InsufficientSeedToStart` on every attempt until `seed_vault` is
+topped up.
+
+The scheduler respects this. At each configured slot (T+0 of
+`SCHEDULED_STARTS_UTC`, UTC) it checks `seed_vault.amount` and, if
+below `min_buy`, posts a skip notification to Telegram and moves on.
+It will keep doing that every slot until the operator intervenes.
+
+### What you see in Telegram
+
+```
+⚠️ Scheduled round (21:00 UTC) skipped.
+
+seed balance 122.15 $CAT is below min_buy 1,000 $CAT. Top up the
+seed vault and reschedule.
+```
+
+The same message shape fires for any other scheduler skip reason
+(`start_round failed: ...`, `seed_vault not found`, etc.). The first
+line's slot (`21:00 UTC` in the example above) tells you which
+scheduled slot was skipped.
+
+### Fix: top up the seed vault (two manual steps)
+
+**1. Transfer $CAT to the single-use deposit wallet.**
+
+The deposit wallet lives at `ops/keys/seed-deposit.json`. Get its
+address:
+
+```
+solana address -k ops/keys/seed-deposit.json
+```
+
+Send at least `min_buy` worth of $CAT (1000 $CAT) plus about 0.001
+SOL for the tx fee. In practice, send more than the minimum so the
+next round's initial pot is visibly meaningful. The first mainnet
+seed used 25,000 $CAT.
+
+This is a regular SPL token transfer. Phantom, Solflare, or
+`spl-token transfer` all work.
+
+**2. Run the deposit script from the repo root.**
+
+```
+npx tsx ops/scripts/mainnet-seed.ts
+```
+
+The script signs with `seed-deposit.json`, reads the wallet's full
+$CAT balance, and calls the program's `deposit` instruction. Because
+`is_active` is false during the skip, the program routes the transfer
+to `seed_vault` (not `vault`) automatically. See
+`programs/last-cat-standing/src/lib.rs` fn `deposit` for the routing
+rule.
+
+### Start the next round
+
+Once `seed_vault >= min_buy`, either:
+
+- **Wait for the next scheduled slot.** The scheduler will read the
+  state at T+0 and fire `start_round` automatically. The Telegram
+  channel gets a pre-announce at T-30, T-5, and a `🚦 Scheduled round
+  firing` on fire.
+- **Start immediately**, if you don't want to wait:
+  ```
+  npx tsx ops/scripts/mainnet-start-round.ts
+  ```
+  This signs with `operator-primary.json` and emits `RoundStarted`.
+  The live subscription picks it up and posts a `🎬 Round N is live`
+  message to Telegram through the normal lifecycle path.
+
+### Verify the recovery
+
+```
+npx tsx ops/scripts/mainnet-start-round.ts   # prints state before + after
+```
+
+Or straight from `psql`:
+
+```
+NON_POOLED=$(grep '^neon non pooled' .env | sed 's/^neon non pooled *= *//')
+psql "$NON_POOLED" -c "SELECT round, status, started_at FROM rounds ORDER BY round DESC LIMIT 3;"
+```
+
+The newest row should be `status='active'` with a fresh `started_at`.
+
 ## Gotchas that cost time
 
 **The 1.8 SOL deploy estimate is stale.** Current mainnet rent for the

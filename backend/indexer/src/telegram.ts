@@ -191,15 +191,30 @@ export function createTelegramNotifier(
     },
 
     async onSchedulerSkipped(slot, reason) {
+      // `reason` comes from raw error messages / balance prints and can
+      // contain `<`, `>`, `&`. Escape before embedding in HTML so
+      // Telegram does not reject the entire message with a 400.
       await sendRaw(
         [
           `⚠️ <b>Scheduled round (${slot} UTC) skipped.</b>`,
           ``,
-          `${reason}`,
+          escapeHtml(reason),
         ].join("\n"),
       );
     },
   };
+}
+
+/**
+ * Escape the three HTML-special characters Telegram's parse_mode=HTML
+ * cares about. Applied to any dynamic text that could plausibly contain
+ * a `<`, `>`, or `&` before it is embedded in a message body.
+ */
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
 function noopNotifier(): TelegramNotifier {
@@ -220,8 +235,12 @@ function noopNotifier(): TelegramNotifier {
  * Format a raw token amount (u64 in base units) as a human-readable
  * $CAT string. $CAT has 6 decimals per the mint config; thousands get
  * comma separators.
+ *
+ * Exported so callers that build their own Telegram reason strings
+ * (e.g. the scheduler's skip notifications) share the same formatting
+ * and never leak raw u64 values into the channel.
  */
-function formatCat(raw: bigint): string {
+export function formatCat(raw: bigint): string {
   const decimals = 6n;
   const scale = 10n ** decimals;
   const whole = raw / scale;
