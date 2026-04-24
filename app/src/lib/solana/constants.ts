@@ -20,7 +20,14 @@ export const PROGRAM_ID = new PublicKey(
 );
 
 export const TOKEN_MINT = new PublicKey(
-	env.VITE_TOKEN_MINT ?? 'HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav'
+	env.VITE_TOKEN_MINT ?? '5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin'
+);
+
+// $CAT is a Token-2022 mint. All @solana/spl-token helpers that take a
+// programId arg must be called with TOKEN_PROGRAM_ID from here, not the
+// classic constant, or ATAs derive wrong and transfers fail.
+export const TOKEN_PROGRAM_ID = new PublicKey(
+	'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 );
 
 export const DECIMALS = 6;

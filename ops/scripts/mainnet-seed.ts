@@ -11,7 +11,7 @@ import * as anchor from "@coral-xyz/anchor";
 import { BN, Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import {
-  TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
   getAccount,
 } from "@solana/spl-token";
@@ -37,7 +37,7 @@ function loadKeypair(relPath: string): Keypair {
 }
 
 const MINT_ADDRESS = new PublicKey(
-  "HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav",
+  "5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin",
 );
 const PROGRAM_ID = new PublicKey(
   "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286",
@@ -80,17 +80,32 @@ async function main() {
     PROGRAM_ID,
   );
 
+  // Token-2022 ATAs derive from a different program than classic SPL;
+  // pass the program ID explicitly so the derivation lands on the
+  // correct address.
   const playerAta = getAssociatedTokenAddressSync(
     MINT_ADDRESS,
     player.publicKey,
+    false,
+    TOKEN_2022_PROGRAM_ID,
   );
   console.log(`player ATA:  ${playerAta.toBase58()}`);
 
-  const ata = await getAccount(connection, playerAta);
+  const ata = await getAccount(
+    connection,
+    playerAta,
+    "confirmed",
+    TOKEN_2022_PROGRAM_ID,
+  );
   console.log(`player balance: ${ata.amount.toString()} (raw, 6 decimals)`);
   if (ata.amount === 0n) throw new Error("player has no $CAT to deposit");
 
-  const seedBefore = await getAccount(connection, seedVaultPDA);
+  const seedBefore = await getAccount(
+    connection,
+    seedVaultPDA,
+    "confirmed",
+    TOKEN_2022_PROGRAM_ID,
+  );
   console.log(`seed_vault before: ${seedBefore.amount.toString()}`);
 
   const amount = new BN(ata.amount.toString());
@@ -104,12 +119,17 @@ async function main() {
       playerTokenAccount: playerAta,
       vault: vaultPDA,
       seedVault: seedVaultPDA,
-      tokenProgram: TOKEN_PROGRAM_ID,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
     })
     .rpc();
   console.log(`  ok ${sig}`);
 
-  const seedAfter = await getAccount(connection, seedVaultPDA);
+  const seedAfter = await getAccount(
+    connection,
+    seedVaultPDA,
+    "confirmed",
+    TOKEN_2022_PROGRAM_ID,
+  );
   console.log(`\nseed_vault after:  ${seedAfter.amount.toString()}`);
 
   const gs = await program.account.gameState.fetch(gameStatePDA);

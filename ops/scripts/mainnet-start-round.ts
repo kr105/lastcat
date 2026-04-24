@@ -25,7 +25,7 @@
 import * as anchor from "@coral-xyz/anchor";
 import { Program } from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
-import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
+import { TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
@@ -34,7 +34,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 
 const MINT_ADDRESS = new PublicKey(
-  "HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav",
+  "5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin",
 );
 const PROGRAM_ID = new PublicKey(
   "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286",
@@ -122,9 +122,10 @@ async function main(): Promise<void> {
     .accounts({
       caller: operatorPrimary.publicKey,
       gameState: gameStatePDA,
+      tokenMint: MINT_ADDRESS,
       vault: vaultPDA,
       seedVault: seedVaultPDA,
-      tokenProgram: TOKEN_PROGRAM_ID,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
     })
     .rpc();
   console.log(`  ok ${sig}`);

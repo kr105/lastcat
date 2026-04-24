@@ -41,10 +41,13 @@ import bs58 from "bs58";
 const BN: new (n: number | string) => { toNumber(): number; toString(): string; add(other: unknown): unknown } = (anchor as any).BN;
 type BN = { toNumber(): number; toString(): string; add(other: unknown): unknown };
 
-// SPL token + ATA program IDs. Hardcoded so we don't need to pull in
-// @solana/spl-token just for two constants.
+// Token-2022 + ATA program IDs. Hardcoded so we don't need to pull in
+// @solana/spl-token just for two constants. The game's $CAT mint is a
+// Token-2022 mint; the contract accepts both classic and 2022 via
+// anchor_spl::token_interface, but the ATA program derives differently
+// for each and the cranker's claim_pot tx has to point to the 2022 ATA.
 const TOKEN_PROGRAM_ID = new PublicKey(
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
 );
 const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
   "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
@@ -270,6 +273,7 @@ export async function startCranker(
         .accounts({
           caller: operator.publicKey,
           gameState: gameStatePDA,
+          tokenMint: tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,

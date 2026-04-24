@@ -449,6 +449,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           caller: authorityKeypair.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -469,6 +470,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             caller: authorityKeypair.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -488,6 +490,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             caller: player1.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -507,6 +510,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             caller: authorityKeypair.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             vault: authorityATA,
             seedVault: seedVaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -529,6 +533,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player1.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -553,6 +558,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player2.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player2ATA,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -570,6 +576,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player3.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player3ATA,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -596,6 +603,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player1.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -718,6 +726,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             player: p.kp.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             playerTokenAccount: p.ata,
             vault: vaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -738,6 +747,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player1.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -855,6 +865,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           caller: authorityKeypair.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -881,6 +892,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             player: p.kp.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             playerTokenAccount: p.ata,
             vault: vaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -964,6 +976,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             caller: authorityKeypair.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -978,6 +991,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             player: player1.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             playerTokenAccount: player2ATA,
             vault: vaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -1018,6 +1032,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
           .accountsStrict({
             caller: authorityKeypair.publicKey,
             gameState: gameStatePDA,
+            tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
             tokenProgram: TOKEN_PROGRAM_ID,
@@ -1031,6 +1046,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player4.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player4TokenAccount,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -1122,6 +1138,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           caller: authorityKeypair.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,
@@ -1134,6 +1151,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
         .accountsStrict({
           player: player1.publicKey,
           gameState: gameStatePDA,
+          tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,

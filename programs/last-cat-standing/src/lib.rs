@@ -1,9 +1,11 @@
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::program_option::COption;
 use anchor_spl::{
     associated_token::AssociatedToken,
-    token::{self, Burn, Mint, Token, TokenAccount, Transfer},
+    token_interface::{
+        self, Burn, Mint, TokenAccount, TokenInterface, TransferChecked,
+    },
 };
-use anchor_spl::token::spl_token::solana_program::program_option::COption;
 
 declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 
@@ -11,8 +13,13 @@ declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 // Deploy checklist: build production artifacts without the `testing` feature.
 
 /// Official $CAT mint for this deployment.
+///
+/// NOTE: this is a Token-2022 mint. The program uses `anchor_spl::token_interface`
+/// so it accepts both Token Classic and Token-2022 mints via the same code path,
+/// but the hardcoded `OFFICIAL_MINT` here pins us to the Token-2022 mint whose
+/// owner is `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`.
 #[cfg(not(feature = "testing"))]
-const OFFICIAL_MINT: Pubkey = pubkey!("HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav");
+const OFFICIAL_MINT: Pubkey = pubkey!("5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin");
 #[cfg(feature = "testing")]
 const OFFICIAL_MINT: Pubkey = pubkey!("9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c");
 
@@ -143,33 +150,39 @@ pub mod last_cat_standing {
         let round_accepts_pot_deposits =
             game.is_active && game.deadline > 0 && game.deadline >= now;
 
+        let decimals = ctx.accounts.token_mint.decimals;
+
         if round_accepts_pot_deposits {
             // Live round: deposit goes to the active vault (pot boost).
-            token::transfer(
+            token_interface::transfer_checked(
                 CpiContext::new(
                     ctx.accounts.token_program.to_account_info(),
-                    Transfer {
+                    TransferChecked {
                         from: ctx.accounts.player_token_account.to_account_info(),
+                        mint: ctx.accounts.token_mint.to_account_info(),
                         to: ctx.accounts.vault.to_account_info(),
                         authority: ctx.accounts.player.to_account_info(),
                     },
                 ),
                 amount,
+                decimals,
             )?;
             ctx.accounts.vault.reload()?;
             game.pot_amount = ctx.accounts.vault.amount;
         } else {
             // Between rounds or after expiry-before-claim: queue for the next round.
-            token::transfer(
+            token_interface::transfer_checked(
                 CpiContext::new(
                     ctx.accounts.token_program.to_account_info(),
-                    Transfer {
+                    TransferChecked {
                         from: ctx.accounts.player_token_account.to_account_info(),
+                        mint: ctx.accounts.token_mint.to_account_info(),
                         to: ctx.accounts.seed_vault.to_account_info(),
                         authority: ctx.accounts.player.to_account_info(),
                     },
                 ),
                 amount,
+                decimals,
             )?;
             ctx.accounts.seed_vault.reload()?;
             game.seed_amount = ctx.accounts.seed_vault.amount;
@@ -202,17 +215,19 @@ pub mod last_cat_standing {
         ];
         let signer_seeds = &[&seeds[..]];
 
-        token::transfer(
+        token_interface::transfer_checked(
             CpiContext::new_with_signer(
                 ctx.accounts.token_program.to_account_info(),
-                Transfer {
+                TransferChecked {
                     from: ctx.accounts.seed_vault.to_account_info(),
+                    mint: ctx.accounts.token_mint.to_account_info(),
                     to: ctx.accounts.vault.to_account_info(),
                     authority: ctx.accounts.seed_vault.to_account_info(),
                 },
                 signer_seeds,
             ),
             ctx.accounts.seed_vault.amount,
+            ctx.accounts.token_mint.decimals,
         )?;
 
         ctx.accounts.vault.reload()?;
@@ -246,16 +261,18 @@ pub mod last_cat_standing {
             GameError::RoundExpired
         );
 
-        token::transfer(
+        token_interface::transfer_checked(
             CpiContext::new(
                 ctx.accounts.token_program.to_account_info(),
-                Transfer {
+                TransferChecked {
                     from: ctx.accounts.player_token_account.to_account_info(),
+                    mint: ctx.accounts.token_mint.to_account_info(),
                     to: ctx.accounts.vault.to_account_info(),
                     authority: ctx.accounts.player.to_account_info(),
                 },
             ),
             game.min_buy,
+            ctx.accounts.token_mint.decimals,
         )?;
 
         game.last_buyer = ctx.accounts.player.key();
@@ -334,26 +351,30 @@ pub mod last_cat_standing {
         ];
         let signer_seeds = &[&vault_seeds[..]];
 
+        let decimals = ctx.accounts.token_mint.decimals;
+
         // Transfer winner_cut → winner ATA
         if winner_cut > 0 {
-            token::transfer(
+            token_interface::transfer_checked(
                 CpiContext::new_with_signer(
                     ctx.accounts.token_program.to_account_info(),
-                    Transfer {
+                    TransferChecked {
                         from: ctx.accounts.vault.to_account_info(),
+                        mint: ctx.accounts.token_mint.to_account_info(),
                         to: ctx.accounts.winner_token_account.to_account_info(),
                         authority: ctx.accounts.vault.to_account_info(),
                     },
                     signer_seeds,
                 ),
                 winner_cut,
+                decimals,
             )?;
             ctx.accounts.winner_token_account.reload()?;
         }
 
         // Burn 5% permanently — reduces total $CAT supply
         if burn_cut > 0 {
-            token::burn(
+            token_interface::burn(
                 CpiContext::new_with_signer(
                     ctx.accounts.token_program.to_account_info(),
                     Burn {
@@ -369,17 +390,19 @@ pub mod last_cat_standing {
 
         // Transfer seed_cut → seed_vault
         if seed_cut > 0 {
-            token::transfer(
+            token_interface::transfer_checked(
                 CpiContext::new_with_signer(
                     ctx.accounts.token_program.to_account_info(),
-                    Transfer {
+                    TransferChecked {
                         from: ctx.accounts.vault.to_account_info(),
+                        mint: ctx.accounts.token_mint.to_account_info(),
                         to: ctx.accounts.seed_vault.to_account_info(),
                         authority: ctx.accounts.vault.to_account_info(),
                     },
                     signer_seeds,
                 ),
                 seed_cut,
+                decimals,
             )?;
         }
 
@@ -456,7 +479,7 @@ pub struct InitializeGame<'info> {
     #[account(
         constraint = token_mint.key() == OFFICIAL_MINT @ GameError::InvalidMint
     )]
-    pub token_mint: Account<'info, Mint>,
+    pub token_mint: InterfaceAccount<'info, Mint>,
 
     #[account(
         init,
@@ -472,23 +495,25 @@ pub struct InitializeGame<'info> {
         payer = authority,
         token::mint = token_mint,
         token::authority = vault,
+        token::token_program = token_program,
         seeds = [b"vault", game_state.key().as_ref()],
         bump,
     )]
-    pub vault: Account<'info, TokenAccount>,
+    pub vault: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         init,
         payer = authority,
         token::mint = token_mint,
         token::authority = seed_vault,
+        token::token_program = token_program,
         seeds = [b"seed_vault", game_state.key().as_ref()],
         bump,
     )]
-    pub seed_vault: Account<'info, TokenAccount>,
+    pub seed_vault: InterfaceAccount<'info, TokenAccount>,
 
     pub system_program: Program<'info, System>,
-    pub token_program: Program<'info, Token>,
+    pub token_program: Interface<'info, TokenInterface>,
     pub rent: Sysvar<'info, Rent>,
 }
 
@@ -507,14 +532,14 @@ pub struct Deposit<'info> {
     #[account(
         constraint = token_mint.key() == game_state.token_mint @ GameError::InvalidMint
     )]
-    pub token_mint: Account<'info, Mint>,
+    pub token_mint: InterfaceAccount<'info, Mint>,
 
     #[account(
         mut,
         constraint = player_token_account.owner == player.key() @ GameError::InvalidTokenAccountOwner,
         constraint = player_token_account.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub player_token_account: Account<'info, TokenAccount>,
+    pub player_token_account: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         mut,
@@ -523,7 +548,7 @@ pub struct Deposit<'info> {
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub vault: Account<'info, TokenAccount>,
+    pub vault: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         mut,
@@ -532,9 +557,9 @@ pub struct Deposit<'info> {
         constraint = seed_vault.key() == game_state.seed_vault @ GameError::InvalidSeedVault,
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub seed_vault: Account<'info, TokenAccount>,
+    pub seed_vault: InterfaceAccount<'info, TokenAccount>,
 
-    pub token_program: Program<'info, Token>,
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 #[derive(Accounts)]
@@ -553,13 +578,18 @@ pub struct StartRound<'info> {
     pub game_state: Account<'info, GameState>,
 
     #[account(
+        constraint = token_mint.key() == game_state.token_mint @ GameError::InvalidMint
+    )]
+    pub token_mint: InterfaceAccount<'info, Mint>,
+
+    #[account(
         mut,
         seeds = [b"vault", game_state.key().as_ref()],
         bump = game_state.vault_bump,
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub vault: Account<'info, TokenAccount>,
+    pub vault: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         mut,
@@ -568,9 +598,9 @@ pub struct StartRound<'info> {
         constraint = seed_vault.key() == game_state.seed_vault @ GameError::InvalidSeedVault,
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub seed_vault: Account<'info, TokenAccount>,
+    pub seed_vault: InterfaceAccount<'info, TokenAccount>,
 
-    pub token_program: Program<'info, Token>,
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 #[derive(Accounts)]
@@ -586,11 +616,16 @@ pub struct EnterRound<'info> {
     pub game_state: Account<'info, GameState>,
 
     #[account(
+        constraint = token_mint.key() == game_state.token_mint @ GameError::InvalidMint
+    )]
+    pub token_mint: InterfaceAccount<'info, Mint>,
+
+    #[account(
         mut,
         constraint = player_token_account.owner == player.key() @ GameError::InvalidTokenAccountOwner,
         constraint = player_token_account.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub player_token_account: Account<'info, TokenAccount>,
+    pub player_token_account: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         mut,
@@ -599,9 +634,9 @@ pub struct EnterRound<'info> {
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub vault: Account<'info, TokenAccount>,
+    pub vault: InterfaceAccount<'info, TokenAccount>,
 
-    pub token_program: Program<'info, Token>,
+    pub token_program: Interface<'info, TokenInterface>,
 }
 
 #[derive(Accounts)]
@@ -620,7 +655,7 @@ pub struct ClaimPot<'info> {
         mut,
         constraint = token_mint.key() == game_state.token_mint @ GameError::InvalidMint
     )]
-    pub token_mint: Account<'info, Mint>,
+    pub token_mint: InterfaceAccount<'info, Mint>,
 
     /// CHECK: The winner's wallet. Validated via last_buyer constraint.
     #[account(
@@ -631,13 +666,19 @@ pub struct ClaimPot<'info> {
     // init_if_needed: the crank is permissionless, so if the winner closed
     // their ATA between entering and the deadline we still want claim_pot to
     // succeed. Cranker pays rent for the recreated ATA.
+    //
+    // associated_token::token_program is required because Token-2022 ATAs
+    // derive from a different program than Token Classic. Without it, Anchor
+    // would derive the classic ATA and the winner would receive funds at an
+    // address they can't spend from.
     #[account(
         init_if_needed,
         payer = caller,
         associated_token::mint = token_mint,
         associated_token::authority = winner,
+        associated_token::token_program = token_program,
     )]
-    pub winner_token_account: Account<'info, TokenAccount>,
+    pub winner_token_account: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         mut,
@@ -646,7 +687,7 @@ pub struct ClaimPot<'info> {
         constraint = vault.key() == game_state.vault @ GameError::InvalidVault,
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub vault: Account<'info, TokenAccount>,
+    pub vault: InterfaceAccount<'info, TokenAccount>,
 
     #[account(
         mut,
@@ -655,9 +696,9 @@ pub struct ClaimPot<'info> {
         constraint = seed_vault.key() == game_state.seed_vault @ GameError::InvalidSeedVault,
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
-    pub seed_vault: Account<'info, TokenAccount>,
+    pub seed_vault: InterfaceAccount<'info, TokenAccount>,
 
-    pub token_program: Program<'info, Token>,
+    pub token_program: Interface<'info, TokenInterface>,
     pub associated_token_program: Program<'info, AssociatedToken>,
     pub system_program: Program<'info, System>,
 }

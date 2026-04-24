@@ -44,8 +44,11 @@ import { formatCat, type TelegramNotifier } from "./telegram.js";
 const BN: new (n: number | string) => { toNumber(): number; toString(): string } = (anchor as any).BN;
 type BN = { toNumber(): number; toString(): string };
 
+// Token-2022 program. The $CAT mint is Token-2022 and the contract
+// uses anchor_spl::token_interface, so start_round's tokenProgram
+// account must point at Token-2022 (not the classic SPL program).
 const TOKEN_PROGRAM_ID = new PublicKey(
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
 );
 
 export interface SchedulerOptions {
@@ -235,6 +238,7 @@ export async function startScheduler(
         .accounts({
           caller: operator.publicKey,
           gameState: gameStatePDA,
+          tokenMint: tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
           tokenProgram: TOKEN_PROGRAM_ID,

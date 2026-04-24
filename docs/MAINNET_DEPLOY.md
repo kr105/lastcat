@@ -9,7 +9,7 @@ everything from scratch, and reason about what each step costs and why.
 | Piece | Host | Source of truth |
 |-|-|-|
 | Anchor program | Solana mainnet-beta, id `9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286` | `programs/last-cat-standing/` |
-| $CAT mint | `HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav` (existing token, we do not own mint authority) | On-chain |
+| $CAT mint | `5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin` (existing token, we do not own mint authority) | On-chain |
 | Neon Postgres | `lastcat` DB on `ep-xxx.eastus2.azure.neon.tech` | `backend/db/migrations/0001_init.sql` |
 | API worker | `api.lastcat.gg` (Cloudflare Worker `lastcat-api-mainnet`) | `backend/api/` |
 | Indexer + settlement bot | Railway project `lastcat-mainnet`, service `lastcat-indexer-mainnet` | `backend/indexer/` |
@@ -64,7 +64,7 @@ node -e "
 const bs58=require('bs58'),fs=require('fs');
 const so=fs.readFileSync('target/deploy/last_cat_standing.so');
 const dec=b=>Buffer.from(bs58.default?bs58.default.decode(b):bs58.decode(b));
-const mk=dec('HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav');
+const mk=dec('5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin');
 const dk=dec('9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c');
 const check=p=>{let f=0;for(let i=0;i<32;i+=4)if(so.indexOf(p.subarray(i,i+4))!==-1)f++;return f+'/8'};
 console.log('mainnet mint chunks:',check(mk));
@@ -115,9 +115,18 @@ npx tsx ops/scripts/mainnet-init.ts
 This script reads the Helius URL from `.env`, signs with
 `operator-primary`, and calls `initialize_game`. Creates three PDAs:
 
-- `game_state` = `7gL8gQjTg2S4NBoL5qbL4WCLeHZK2pXHqnqzdkTi7wcK`
-- `vault`      = `HXdvJJv2fqJY7GhsnDDy9fNWjscLxffSBuG4FLbNgjCw`
-- `seed_vault` = `ENsrZErLfnsqLtWjgDSJH9DeNJaxa35wuyHgQVxNRXvf`
+- `game_state` = `4qfvS1ChjBvcwyQLUzqcRDKZsYDBx5pVv7NM8qRzm9c4`
+- `vault`      = `78kUVQ5MwzAyv9vYSQMAVyCA4Sw48jJgdGLuiLZ2MnWB`
+- `seed_vault` = `Bb36nTh15xr5ekoWeNZT5WNLHucUKu6ozpQ5BbKZhrhD`
+
+These three PDAs are derived from `[b"game", mint]` etc. Because the
+$CAT mint changed from `HzrKQ...` (Token Classic) to
+`5gTPsp...Catcoin` (Token-2022), the new PDAs are different from
+the first-deploy ones. The legacy PDAs (`7gL8gQjT...`,
+`HXdvJJv2...`, `ENsrZErL...`) still exist on-chain and hold the
+abandoned game's old-mint balance. They are not reachable from this
+program anymore because every instruction validates the mint stored
+in GameState.
 
 Idempotent: re-running after the game is initialized just prints state.
 
@@ -175,7 +184,7 @@ railway variables --service lastcat-indexer-mainnet \
   --set "HELIUS_RPC_URL=https://mainnet.helius-rpc.com/?api-key=REPLACE_ME" \
   --set "HELIUS_RPC_WS_URL=wss://mainnet.helius-rpc.com/?api-key=REPLACE_ME" \
   --set "PROGRAM_ID=9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286" \
-  --set "TOKEN_MINT=HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav" \
+  --set "TOKEN_MINT=5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin" \
   --set "ENABLE_SETTLEMENT_BOT=false" \
   --set "SETTLEMENT_GRACE_SEC=10" \
   --set "RECONCILE_INTERVAL_MS=30000" \
@@ -362,7 +371,7 @@ Send $CAT directly to the `seed_vault` PDA from any wallet that
 holds $CAT:
 
 ```
-seed_vault = ENsrZErLfnsqLtWjgDSJH9DeNJaxa35wuyHgQVxNRXvf
+seed_vault = Bb36nTh15xr5ekoWeNZT5WNLHucUKu6ozpQ5BbKZhrhD
 ```
 
 Phantom, Solflare, Backpack, `spl-token transfer`, a custody
