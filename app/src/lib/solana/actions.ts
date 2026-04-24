@@ -32,7 +32,6 @@ import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import {
 	PROGRAM_ID,
 	TOKEN_MINT,
-	TOKEN_PROGRAM_ID,
 	findGameStatePDA,
 	findVaultPDA
 } from './constants';
@@ -44,6 +43,38 @@ import { walletStore } from '$lib/stores/wallet';
 const ENTER_ROUND_DISCRIMINATOR = Buffer.from([
 	166, 162, 71, 230, 92, 51, 37, 43
 ]);
+
+// ── Token program detection ────────────────────────────────────────────────
+
+const TOKEN_PROGRAM_ID_CLASSIC = new PublicKey(
+	'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+);
+const TOKEN_PROGRAM_ID_2022 = new PublicKey(
+	'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+);
+
+// Cache across the session. The mint never switches at runtime; a
+// single lookup is enough for the whole tab lifetime.
+let cachedTokenProgramId: PublicKey | null = null;
+
+async function resolveTokenProgramId(): Promise<PublicKey> {
+	if (cachedTokenProgramId) return cachedTokenProgramId;
+	const conn = getConnection();
+	const info = await conn.getAccountInfo(TOKEN_MINT);
+	if (!info) {
+		throw new Error(`Token mint ${TOKEN_MINT.toBase58()} not found on chain`);
+	}
+	if (info.owner.equals(TOKEN_PROGRAM_ID_CLASSIC)) {
+		cachedTokenProgramId = TOKEN_PROGRAM_ID_CLASSIC;
+	} else if (info.owner.equals(TOKEN_PROGRAM_ID_2022)) {
+		cachedTokenProgramId = TOKEN_PROGRAM_ID_2022;
+	} else {
+		throw new Error(
+			`Token mint owned by unexpected program ${info.owner.toBase58()}`
+		);
+	}
+	return cachedTokenProgramId;
+}
 
 // ── enter_round ────────────────────────────────────────────────────────────
 
@@ -58,7 +89,7 @@ const ENTER_ROUND_DISCRIMINATOR = Buffer.from([
  *   3. token_mint           (required by transfer_checked)
  *   4. player_token_account (mut, ATA of player)
  *   5. vault                (mut, PDA token account)
- *   6. token_program        (Token-2022)
+ *   6. token_program        (classic or Token-2022, whichever owns the mint)
  *
  * The instruction takes no data args, so the payload is just the
  * 8-byte discriminator.
@@ -67,14 +98,16 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	const conn = getConnection();
 	const [gameStatePDA] = findGameStatePDA();
 	const [vaultPDA] = findVaultPDA(gameStatePDA);
-	// Token-2022 ATAs derive from the 2022 program, not the classic one.
-	// Pass the programId explicitly so the address matches what the mint
-	// actually accepts.
+	// ATA derivation includes the token program id in its seeds, so
+	// token-classic and Token-2022 ATAs live at different addresses for
+	// the same (mint, owner). We pick whichever program actually owns
+	// the mint so the derived address matches reality.
+	const tokenProgramId = await resolveTokenProgramId();
 	const playerAta = getAssociatedTokenAddressSync(
 		TOKEN_MINT,
 		player,
 		false,
-		TOKEN_PROGRAM_ID
+		tokenProgramId
 	);
 
 	const ix = new TransactionInstruction({
@@ -85,7 +118,7 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 			{ pubkey: TOKEN_MINT, isSigner: false, isWritable: false },
 			{ pubkey: playerAta, isSigner: false, isWritable: true },
 			{ pubkey: vaultPDA, isSigner: false, isWritable: true },
-			{ pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false }
+			{ pubkey: tokenProgramId, isSigner: false, isWritable: false }
 		],
 		data: ENTER_ROUND_DISCRIMINATOR
 	});

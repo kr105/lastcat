@@ -41,25 +41,50 @@ import bs58 from "bs58";
 const BN: new (n: number | string) => { toNumber(): number; toString(): string; add(other: unknown): unknown } = (anchor as any).BN;
 type BN = { toNumber(): number; toString(): string; add(other: unknown): unknown };
 
-// Token-2022 + ATA program IDs. Hardcoded so we don't need to pull in
-// @solana/spl-token just for two constants. The game's $CAT mint is a
-// Token-2022 mint; the contract accepts both classic and 2022 via
-// anchor_spl::token_interface, but the ATA program derives differently
-// for each and the cranker's claim_pot tx has to point to the 2022 ATA.
-const TOKEN_PROGRAM_ID = new PublicKey(
-  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-);
+// Associated token program is shared by classic SPL Token and
+// Token-2022. ATA derivation on the other hand depends on which token
+// program owns the mint, so we read the mint's owner at cranker
+// startup (see startCranker below) and pass it into every ATA derive
+// + instruction build.
 const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
   "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
 );
+const TOKEN_PROGRAM_ID_CLASSIC = new PublicKey(
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+);
+const TOKEN_PROGRAM_ID_2022 = new PublicKey(
+  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+);
 
-/** Derive the associated token account address for (mint, owner). */
+/**
+ * Resolve the SPL token program that owns `mint`. The only two
+ * acceptable owners on mainnet-beta are classic SPL Token
+ * (TokenkegQ...) and Token-2022 (TokenzQd...); anything else means the
+ * configured mint is not a real token and we refuse to start.
+ */
+async function resolveTokenProgram(
+  conn: Connection,
+  mint: PublicKey,
+): Promise<PublicKey> {
+  const info = await conn.getAccountInfo(mint, "confirmed");
+  if (!info) {
+    throw new Error(`Token mint ${mint.toBase58()} not found on chain`);
+  }
+  if (info.owner.equals(TOKEN_PROGRAM_ID_CLASSIC)) return TOKEN_PROGRAM_ID_CLASSIC;
+  if (info.owner.equals(TOKEN_PROGRAM_ID_2022)) return TOKEN_PROGRAM_ID_2022;
+  throw new Error(
+    `Token mint ${mint.toBase58()} owned by unexpected program ${info.owner.toBase58()}`,
+  );
+}
+
+/** Derive the associated token account address for (mint, owner, tokenProgram). */
 function getAssociatedTokenAddress(
   mint: PublicKey,
   owner: PublicKey,
+  tokenProgramId: PublicKey,
 ): PublicKey {
   const [ata] = PublicKey.findProgramAddressSync(
-    [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    [owner.toBuffer(), tokenProgramId.toBuffer(), mint.toBuffer()],
     ASSOCIATED_TOKEN_PROGRAM_ID,
   );
   return ata;
@@ -139,6 +164,12 @@ export async function startCranker(
   const operator = loadOperatorKey(operatorHotKeyPath, operatorHotKeyB58);
   log(`cranker: operator ${operator.publicKey.toBase58()}`);
 
+  // Resolve the token program once at startup. The contract accepts
+  // either classic or 2022 via token_interface; whichever owns the
+  // configured mint is the one every CPI has to route through.
+  const tokenProgramId = await resolveTokenProgram(conn, tokenMint);
+  log(`cranker: token_program ${tokenProgramId.toBase58()}`);
+
   // Anchor Program client. Re-uses the indexer's Connection so it
   // benefits from the same resilient-fetch wrapper.
   const wallet = new anchor.Wallet(operator);
@@ -205,7 +236,7 @@ export async function startCranker(
     lastBuyer: PublicKey;
   }): Promise<void> {
     const winner = game.lastBuyer;
-    const winnerAta = getAssociatedTokenAddress(tokenMint, winner);
+    const winnerAta = getAssociatedTokenAddress(tokenMint, winner, tokenProgramId);
 
     log(
       `cranker: claim_pot round=${game.round.toString()} winner=${winner.toBase58()}`,
@@ -222,7 +253,7 @@ export async function startCranker(
           winnerTokenAccount: winnerAta,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_PROGRAM_ID,
+          tokenProgram: tokenProgramId,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           systemProgram: anchor.web3.SystemProgram.programId,
         })
@@ -276,7 +307,7 @@ export async function startCranker(
           tokenMint: tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_PROGRAM_ID,
+          tokenProgram: tokenProgramId,
         })
         .rpc();
       lastFiredAt = Date.now();

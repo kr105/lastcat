@@ -23,12 +23,11 @@ export const TOKEN_MINT = new PublicKey(
 	env.VITE_TOKEN_MINT ?? '5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin'
 );
 
-// $CAT is a Token-2022 mint. All @solana/spl-token helpers that take a
-// programId arg must be called with TOKEN_PROGRAM_ID from here, not the
-// classic constant, or ATAs derive wrong and transfers fail.
-export const TOKEN_PROGRAM_ID = new PublicKey(
-	'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
-);
+// The token program that owns TOKEN_MINT is resolved at runtime in
+// actions.ts by reading the mint account's owner, so the same frontend
+// build works regardless of whether the deployed $CAT is classic SPL
+// Token or Token-2022. The contract is program-agnostic for the same
+// reason (uses anchor_spl::token_interface).
 
 export const DECIMALS = 6;
 export const ENTRY_FEE_DISPLAY = '1,000';

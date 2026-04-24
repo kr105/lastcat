@@ -44,12 +44,32 @@ import { formatCat, type TelegramNotifier } from "./telegram.js";
 const BN: new (n: number | string) => { toNumber(): number; toString(): string } = (anchor as any).BN;
 type BN = { toNumber(): number; toString(): string };
 
-// Token-2022 program. The $CAT mint is Token-2022 and the contract
-// uses anchor_spl::token_interface, so start_round's tokenProgram
-// account must point at Token-2022 (not the classic SPL program).
-const TOKEN_PROGRAM_ID = new PublicKey(
+// The contract uses anchor_spl::token_interface which accepts both
+// classic and Token-2022 mints, but the tokenProgram account passed
+// on the wire must match the mint the contract is being invoked on.
+// We resolve it once at startup from the configured mint's owner
+// (see startScheduler below).
+const TOKEN_PROGRAM_ID_CLASSIC = new PublicKey(
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+);
+const TOKEN_PROGRAM_ID_2022 = new PublicKey(
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
 );
+
+async function resolveTokenProgram(
+  conn: Connection,
+  mint: PublicKey,
+): Promise<PublicKey> {
+  const info = await conn.getAccountInfo(mint, "confirmed");
+  if (!info) {
+    throw new Error(`Token mint ${mint.toBase58()} not found on chain`);
+  }
+  if (info.owner.equals(TOKEN_PROGRAM_ID_CLASSIC)) return TOKEN_PROGRAM_ID_CLASSIC;
+  if (info.owner.equals(TOKEN_PROGRAM_ID_2022)) return TOKEN_PROGRAM_ID_2022;
+  throw new Error(
+    `Token mint ${mint.toBase58()} owned by unexpected program ${info.owner.toBase58()}`,
+  );
+}
 
 export interface SchedulerOptions {
   conn: Connection;
@@ -143,6 +163,12 @@ export async function startScheduler(
 
   const operator = loadOperatorKey(operatorHotKeyPath, operatorHotKeyB58);
   log(`scheduler: operator ${operator.publicKey.toBase58()}`);
+
+  // Resolve the token program from the configured mint. Same as the
+  // cranker: whichever program owns the mint is the one start_round
+  // has to dispatch through.
+  const tokenProgramId = await resolveTokenProgram(conn, tokenMint);
+  log(`scheduler: token_program ${tokenProgramId.toBase58()}`);
 
   const wallet = new anchor.Wallet(operator);
   const provider = new anchor.AnchorProvider(conn, wallet, {
@@ -241,7 +267,7 @@ export async function startScheduler(
           tokenMint: tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_PROGRAM_ID,
+          tokenProgram: tokenProgramId,
         })
         .rpc();
       log(`scheduler[${slot}]: start_round ok ${tx}`);
