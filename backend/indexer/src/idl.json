@@ -10,8 +10,9 @@
     {
       "name": "claim_pot",
       "docs": [
-        "Claims the pot after the timer expires. Permissionless — anyone can crank.",
-        "Pays 90% to winner, 5% to seed_vault, 5% burned permanently."
+        "Claims the pot after the timer expires. Permissionless, anyone can crank.",
+        "Pays 90% to the winner and rolls the remaining 10% into the next",
+        "round via seed_vault. Nothing is burned."
       ],
       "discriminator": [
         210,
@@ -961,10 +962,6 @@
           },
           {
             "name": "winner_payout",
-            "type": "u64"
-          },
-          {
-            "name": "burned",
             "type": "u64"
           },
           {

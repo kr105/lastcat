@@ -30,7 +30,6 @@ export interface PastRound {
   round: number;
   winner: string;                  // base58 pubkey
   winnerPayout: number;            // lamports — 90% of final pot
-  burnedAmount: number;            // lamports — 5% of final pot
   seedAmount: number;              // lamports — seed_vault balance after settle
   finalPot: number;                // lamports — total pot when claim_pot ran
   totalEntries: number;

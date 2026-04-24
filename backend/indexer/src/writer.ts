@@ -122,11 +122,10 @@ async function applyRoundWon(
 ): Promise<void> {
   await ensureRoundShell(client, event.round);
 
-  // final_pot = winner_payout + burned + seed_amount (matches on-chain
-  // split: 90/5/5). We derive it once here so /api/rounds/:id doesn't
-  // have to compute it.
-  const finalPot =
-    event.winnerPayout + event.burned + event.seedAmount;
+  // final_pot = winner_payout + seed_amount (matches on-chain split:
+  // 90% to winner, 10% rolls into next round's seed). We derive it
+  // once here so /api/rounds/:id doesn't have to compute it.
+  const finalPot = event.winnerPayout + event.seedAmount;
 
   // Derive unique_players from the entries table. Ok to do inline — a
   // single round is small (tens to hundreds of entries), index-backed.
@@ -145,18 +144,17 @@ async function applyRoundWon(
         SET status                     = 'settled',
             winner                     = $2,
             winner_payout              = $3,
-            burned_amount              = $4,
-            seed_amount                = $5,
-            final_pot                  = $6,
-            total_entries              = $7,
-            unique_players             = $8,
-            ended_at                   = $9,
+            seed_amount                = $4,
+            final_pot                  = $5,
+            total_entries              = $6,
+            unique_players             = $7,
+            ended_at                   = $8,
             duration_sec               = CASE
               WHEN rounds.started_at IS NOT NULL THEN
-                EXTRACT(EPOCH FROM ($9::timestamptz - rounds.started_at))::int
+                EXTRACT(EPOCH FROM ($8::timestamptz - rounds.started_at))::int
               ELSE NULL
             END,
-            claim_tx_signature         = $10,
+            claim_tx_signature         = $9,
             winning_entry_tx_signature = COALESCE(
               rounds.winning_entry_tx_signature,
               (SELECT e.tx_signature
@@ -170,7 +168,6 @@ async function applyRoundWon(
       event.round.toString(),
       event.winner.toBase58(),
       event.winnerPayout.toString(),
-      event.burned.toString(),
       event.seedAmount.toString(),
       finalPot.toString(),
       Number(event.totalEntries),

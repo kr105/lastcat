@@ -9,7 +9,6 @@
 		round?: number;
 		winner?: string;
 		winnerPayout?: number;
-		burnedAmount?: number;
 		seedCut?: number;
 		totalEntries?: number;
 		userWon?: boolean;
@@ -21,7 +20,6 @@
 		round = 0,
 		winner = '',
 		winnerPayout = 0,
-		burnedAmount = 0,
 		seedCut = 0,
 		totalEntries = 0,
 		userWon = false,
@@ -177,12 +175,8 @@
 					<span>Winner (90%)</span>
 					<span class="mono">{formatTokenAmountFull(winnerPayout, DECIMALS)}</span>
 				</div>
-				<div class="breakdown-row text-red">
-					<span>Burned (5%) 🔥</span>
-					<span class="mono">{formatTokenAmountFull(burnedAmount, DECIMALS)}</span>
-				</div>
 				<div class="breakdown-row">
-					<span>Next round seed (5%)</span>
+					<span>Next round seed (10%)</span>
 					<span class="mono">{formatTokenAmountFull(seedCut, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row muted">

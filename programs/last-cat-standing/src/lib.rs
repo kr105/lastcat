@@ -3,7 +3,7 @@ use anchor_lang::solana_program::program_option::COption;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_interface::{
-        self, Burn, Mint, TokenAccount, TokenInterface, TransferChecked,
+        self, Mint, TokenAccount, TokenInterface, TransferChecked,
     },
 };
 
@@ -48,11 +48,15 @@ const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("BKf7yFUUSmtWRKDquiSehw7nDEW
 #[cfg(feature = "testing")]
 const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgBP5cTETM2teDocw5rs");
 
-// Fee splits (basis points, must sum to 10000)
-// No house fee — deflationary model: 5% burned permanently each round
+// Fee splits (basis points, must sum to 10000).
+// No house fee. The full pot circulates: the winner takes 90% and 10%
+// rolls into the next round as seed. SEED_FEE_BPS is kept as
+// documentation + a compile-time sanity assertion; the runtime
+// calculation derives seed_cut as `vault - winner_cut` so rounding
+// dust never gets stuck in the game vault.
 const WINNER_FEE_BPS: u16 = 9000; // 90%
-const SEED_FEE_BPS: u16 = 500; // 5%
-const BURN_FEE_BPS: u16 = 500; // 5% — permanently removed from supply
+#[allow(dead_code)]
+const SEED_FEE_BPS: u16 = 1000; // 10%
 
 // Timer constants
 const BASE_TIME_EXTENSION: i64 = 300; // 5 minutes (first-entry deadline)
@@ -61,7 +65,7 @@ const DECAY_RATE_BPS: u16 = 500; // 5% decay per entry
 const MAX_MINT_DECIMALS: u8 = 9;
 
 // Compile-time assertions on invariants
-const _: () = assert!(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS == 10000);
+const _: () = assert!(WINNER_FEE_BPS + SEED_FEE_BPS == 10000);
 const _: () = assert!(BASE_TIME_EXTENSION > 0);
 const _: () = assert!(MIN_TIME_EXTENSION > 0);
 const _: () = assert!(BASE_TIME_EXTENSION >= MIN_TIME_EXTENSION);
@@ -313,8 +317,9 @@ pub mod last_cat_standing {
         Ok(())
     }
 
-    /// Claims the pot after the timer expires. Permissionless — anyone can crank.
-    /// Pays 90% to winner, 5% to seed_vault, 5% burned permanently.
+    /// Claims the pot after the timer expires. Permissionless, anyone can crank.
+    /// Pays 90% to the winner and rolls the remaining 10% into the next
+    /// round via seed_vault. Nothing is burned.
     pub fn claim_pot(ctx: Context<ClaimPot>) -> Result<()> {
         let game = &mut ctx.accounts.game_state;
         let clock = Clock::get()?;
@@ -329,29 +334,15 @@ pub mod last_cat_standing {
         let vault_balance = ctx.accounts.vault.amount;
         require!(vault_balance > 0, GameError::EmptyVault);
 
-        // Compute splits from live balance
+        // Compute the winner cut. Whatever is left goes to seed_vault so
+        // the full pot circulates and rounding dust never gets stuck in
+        // the game vault.
         let winner_cut = (vault_balance as u128)
             .checked_mul(WINNER_FEE_BPS as u128)
             .unwrap()
             .checked_div(10000)
             .unwrap() as u64;
-        let burn_cut = (vault_balance as u128)
-            .checked_mul(BURN_FEE_BPS as u128)
-            .unwrap()
-            .checked_div(10000)
-            .unwrap() as u64;
-        let seed_cut_base = (vault_balance as u128)
-            .checked_mul(SEED_FEE_BPS as u128)
-            .unwrap()
-            .checked_div(10000)
-            .unwrap() as u64;
-        // Seed absorbs rounding dust — no tokens stuck in vault.
-        let seed_cut = vault_balance
-            .checked_sub(winner_cut)
-            .unwrap()
-            .checked_sub(burn_cut)
-            .unwrap()
-            .max(seed_cut_base);
+        let seed_cut = vault_balance.checked_sub(winner_cut).unwrap();
 
         let game_state_key = game.key();
         let vault_seeds = &[
@@ -382,23 +373,7 @@ pub mod last_cat_standing {
             ctx.accounts.winner_token_account.reload()?;
         }
 
-        // Burn 5% permanently — reduces total $CAT supply
-        if burn_cut > 0 {
-            token_interface::burn(
-                CpiContext::new_with_signer(
-                    ctx.accounts.token_program.to_account_info(),
-                    Burn {
-                        mint: ctx.accounts.token_mint.to_account_info(),
-                        from: ctx.accounts.vault.to_account_info(),
-                        authority: ctx.accounts.vault.to_account_info(),
-                    },
-                    signer_seeds,
-                ),
-                burn_cut,
-            )?;
-        }
-
-        // Transfer seed_cut → seed_vault
+        // Transfer seed_cut → seed_vault (rolls into next round's opening pot)
         if seed_cut > 0 {
             token_interface::transfer_checked(
                 CpiContext::new_with_signer(
@@ -423,7 +398,6 @@ pub mod last_cat_standing {
             winner: game.last_buyer,
             round: game.round,
             winner_payout: winner_cut,
-            burned: burn_cut,
             seed_amount: ctx.accounts.seed_vault.amount,
             total_entries: game.entry_count,
         });
@@ -771,7 +745,6 @@ pub struct RoundWon {
     pub winner: Pubkey,
     pub round: u64,
     pub winner_payout: u64,
-    pub burned: u64,
     pub seed_amount: u64,
     pub total_entries: u64,
 }

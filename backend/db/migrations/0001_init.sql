@@ -26,7 +26,6 @@ CREATE TABLE rounds (
     status                      text         NOT NULL,
     winner                      text,
     winner_payout               numeric(40,0),
-    burned_amount               numeric(40,0),
     seed_amount                 numeric(40,0),
     final_pot                   numeric(40,0),
     total_entries               int,

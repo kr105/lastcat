@@ -80,7 +80,6 @@ export interface RoundWonEvent {
 	winner: PublicKey;
 	round: bigint;
 	winnerPayout: bigint;
-	burned: bigint;
 	seedAmount: bigint;
 	totalEntries: bigint;
 }
@@ -221,7 +220,6 @@ function decodeRoundWon(body: Buffer): RoundWonEvent {
 		winner: r.pubkey(),
 		round: r.u64(),
 		winnerPayout: r.u64(),
-		burned: r.u64(),
 		seedAmount: r.u64(),
 		totalEntries: r.u64()
 	};

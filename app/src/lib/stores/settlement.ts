@@ -14,7 +14,6 @@ export interface SettlementRecord {
 	round: number;
 	winner: string; // base58
 	winnerPayout: number; // lamports
-	burned: number;
 	seedAmount: number;
 	totalEntries: number;
 	txSignature: string;

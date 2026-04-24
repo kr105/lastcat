@@ -71,12 +71,6 @@
 					<div class="card-value mono">{formatTokenAmountFull(round.finalPot, DECIMALS)} $CAT</div>
 				</div>
 				<div class="card">
-					<div class="card-label">Burned 🔥</div>
-					<div class="card-value mono text-red">
-						{formatTokenAmountFull(round.burnedAmount, DECIMALS)} $CAT
-					</div>
-				</div>
-				<div class="card">
 					<div class="card-label">Seed for next round 🌱</div>
 					<div class="card-value mono text-cyan">
 						{formatTokenAmountFull(round.seedAmount, DECIMALS)} $CAT

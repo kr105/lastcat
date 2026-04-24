@@ -54,7 +54,7 @@ const authorityKeypair = Keypair.fromSecretKey(
 const EXPECTED_MINT = "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5";
 const EXPECTED_AUTHORITY = "HbbPBm1bAPWCStxBjzpDYUGLcdrgpWiPsxReXwhgNq4g";
 
-// ── Constants (mirror the contract — 90/5/5 burn model) ─────────────────────
+// ── Constants (mirror the contract: 90% winner, 10% next-round seed) ────────
 
 const DECIMALS = 6;
 const MIN_BUY = 1000 * 10 ** DECIMALS;
@@ -62,8 +62,7 @@ const BASE_TIME_EXTENSION = 300;
 const MIN_TIME_EXTENSION = 30;
 const DECAY_RATE_BPS = 500;
 const WINNER_FEE_BPS = 9000; // 90%
-const SEED_FEE_BPS = 500; // 5%
-const BURN_FEE_BPS = 500; // 5% burned permanently
+const SEED_FEE_BPS = 1000; // 10%
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -113,7 +112,7 @@ function sleep(ms: number) {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
-describe("last-cat-standing (90/5/5 burn model)", () => {
+describe("last-cat-standing (90/10 split, no burn)", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
   const program = anchor.workspace.lastCatStanding as Program<LastCatStanding>;
@@ -793,11 +792,10 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
     });
   });
 
-  // ── Full round 1 claim with burn verification ─────────────────────────
+  // ── Full round 1 claim verification ───────────────────────────────────
 
-  describe("full round 1 claim (burn verification)", () => {
+  describe("full round 1 claim", () => {
     let winnerBalanceBefore: bigint;
-    let supplyBeforeClaim: bigint;
     let seedBeforeClaim = 0;
 
     it("add entries to reach 30s timer", async () => {
@@ -851,7 +849,6 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       ).to.equal(151);
 
       winnerBalanceBefore = (await getAccount(connection, player1ATA, undefined, TOKEN_2022_PROGRAM_ID)).amount;
-      supplyBeforeClaim = (await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)).supply;
       seedBeforeClaim = Number(
         (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
@@ -866,14 +863,13 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       expect(bt!).to.be.greaterThan(gs.deadline.toNumber());
     }).timeout(60000);
 
-    it("claim_pot: 90% winner, 5% burned, 5% seed", async () => {
+    it("claim_pot: 90% winner, 10% seed", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       const winner = gs.lastBuyer;
       const vaultBal = Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount);
 
       const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
-      const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
-      const expectedSeed = vaultBal - expectedWinner - expectedBurn;
+      const expectedSeed = vaultBal - expectedWinner;
 
       const winnerATA = getAssociatedTokenAddressSync(tokenMint, winner,
               false,
@@ -911,35 +907,26 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       const winnerReceived = winnerAfter - Number(winnerBalanceBefore);
       expect(winnerReceived).to.equal(expectedWinner);
 
-      // Verify seed (5% + rounding dust)
+      // Verify seed (10% + rounding dust)
       const seedVaultBal = Number(
         (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
       expect(seedVaultBal).to.equal(seedBeforeClaim + expectedSeed);
       expect(newGs.seedAmount.toNumber()).to.equal(expectedSeed);
 
-      // *** CRITICAL: Verify burn reduced total supply ***
-      const supplyAfter = (await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)).supply;
-      const actualBurned = Number(supplyBeforeClaim - supplyAfter);
-      expect(actualBurned).to.equal(expectedBurn);
-
       // Verify vault is empty
       expect(Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount)).to.equal(
         0
       );
 
-      // Verify everything adds up (winner + seed + burned = vault)
+      // Verify everything adds up (winner + seed = vault, no burn)
       expect(
-        winnerReceived + (seedVaultBal - seedBeforeClaim) + actualBurned
+        winnerReceived + (seedVaultBal - seedBeforeClaim)
       ).to.equal(vaultBal);
 
       console.log(`    Vault: ${vaultBal}`);
       console.log(`    Winner (90%): ${winnerReceived}`);
-      console.log(`    Burned (5%):  ${actualBurned} 🔥`);
-      console.log(`    Seed   (5%):  ${seedVaultBal - seedBeforeClaim}`);
-      console.log(
-        `    Supply before: ${supplyBeforeClaim}, after: ${supplyAfter}`
-      );
+      console.log(`    Seed   (10%): ${seedVaultBal - seedBeforeClaim}`);
     });
   });
 
@@ -971,7 +958,7 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       expect(newGs.potAmount.toNumber()).to.equal(seedBefore);
     });
 
-    it("play round 2, claim, verify burn again", async () => {
+    it("play round 2, claim, verify totals", async () => {
       const players = [
         { kp: player1, ata: player1ATA },
         { kp: player2, ata: player2ATA },
@@ -997,6 +984,9 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       const lastBuyer = gs.lastBuyer;
       const supplyBefore = (await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)).supply;
       const vaultBal = Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount);
+      const seedBefore = Number(
+        (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
 
       console.log("    Waiting 35s for round 2 expiry...");
       await sleep(35000);
@@ -1029,14 +1019,23 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
       expect(finalGs.round.toNumber()).to.equal(3);
       expect(finalGs.isActive).to.equal(false);
 
-      // Verify burn
+      // Supply must not change: no burn anymore
       const supplyAfter = (await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)).supply;
-      const burned = Number(supplyBefore - supplyAfter);
-      const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
-      expect(burned).to.equal(expectedBurn);
+      expect(supplyAfter).to.equal(supplyBefore);
+
+      // Full pot = winner payout + seed delta (everything accounted for)
+      const winnerAfter = Number(
+        (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const seedAfter = Number(
+        (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const winnerDelta = winnerAfter - winnerBefore;
+      const seedDelta = seedAfter - seedBefore;
+      expect(winnerDelta + seedDelta).to.equal(vaultBal);
 
       console.log(
-        `    Round 2 burned: ${burned} 🔥 (supply: ${supplyBefore} → ${supplyAfter})`
+        `    Round 2 winner ${winnerDelta}, seed ${seedDelta}`
       );
     }).timeout(180000);
   });
@@ -1331,24 +1330,22 @@ describe("last-cat-standing (90/5/5 burn model)", () => {
     });
   });
 
-  // ── Fee split math (pure, deflationary model) ─────────────────────────
+  // ── Fee split math ────────────────────────────────────────────────────
 
-  describe("fee split math (90/5/5 burn)", () => {
+  describe("fee split math (90/10, no burn)", () => {
     it("BPS sum to 10000", () => {
-      expect(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS).to.equal(10000);
+      expect(WINNER_FEE_BPS + SEED_FEE_BPS).to.equal(10000);
     });
 
-    it("remainder pattern: total always matches, dust → seed", () => {
+    it("remainder pattern: winner + seed = bal exactly, dust → seed", () => {
       for (const bal of [
         1, 3, 7, 11, 100, 999, 10001, 1_000_000_000, 999_999_999_999,
       ]) {
         const winner = Math.floor((bal * WINNER_FEE_BPS) / 10000);
-        const burn = Math.floor((bal * BURN_FEE_BPS) / 10000);
-        const seed = bal - winner - burn;
+        const seed = bal - winner;
         expect(winner).to.be.at.least(0);
-        expect(burn).to.be.at.least(0);
         expect(seed).to.be.at.least(0);
-        expect(winner + burn + seed).to.equal(bal);
+        expect(winner + seed).to.equal(bal);
       }
     });
   });

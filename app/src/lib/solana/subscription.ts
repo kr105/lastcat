@@ -250,7 +250,6 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 						round: Number(ev.round),
 						winner: ev.winner.toBase58(),
 						winnerPayout: Number(ev.winnerPayout),
-						burned: Number(ev.burned),
 						seedAmount: Number(ev.seedAmount),
 						totalEntries: Number(ev.totalEntries),
 						txSignature: logs.signature,

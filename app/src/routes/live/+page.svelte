@@ -168,13 +168,8 @@
 						<span class="mech-desc">to the last cat standing</span>
 					</li>
 					<li class="mech-line">
-						<span class="mech-ico">🔥</span>
-						<span class="mech-pct mono text-gold">5%</span>
-						<span class="mech-desc">burned forever</span>
-					</li>
-					<li class="mech-line">
 						<span class="mech-ico">🌱</span>
-						<span class="mech-pct mono text-gold">5%</span>
+						<span class="mech-pct mono text-gold">10%</span>
 						<span class="mech-desc">seeds the next round</span>
 					</li>
 				</ul>

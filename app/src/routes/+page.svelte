@@ -34,7 +34,6 @@
 		round: 0,
 		winner: '',
 		winnerPayout: 0,
-		burnedAmount: 0,
 		seedCut: 0,
 		totalEntries: 0,
 		userWon: false,
@@ -102,7 +101,6 @@
 			round: settlement.round,
 			winner: settlement.winner,
 			winnerPayout: settlement.winnerPayout,
-			burnedAmount: settlement.burned,
 			seedCut: settlement.seedAmount,
 			totalEntries: settlement.totalEntries,
 			userWon,
@@ -148,7 +146,6 @@
 		round={endSnapshot.round}
 		winner={endSnapshot.winner}
 		winnerPayout={endSnapshot.winnerPayout}
-		burnedAmount={endSnapshot.burnedAmount}
 		seedCut={endSnapshot.seedCut}
 		totalEntries={endSnapshot.totalEntries}
 		userWon={endSnapshot.userWon}

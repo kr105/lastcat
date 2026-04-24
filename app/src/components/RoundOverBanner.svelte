@@ -44,7 +44,6 @@
 		round: number;
 		winner: string;
 		winnerPayout: number;
-		burnedAmount: number;
 		seedAmount: number;
 		totalEntries: number;
 	}
@@ -57,7 +56,6 @@
 					round: ls.round,
 					winner: ls.winner,
 					winnerPayout: ls.winnerPayout,
-					burnedAmount: ls.burned,
 					seedAmount: ls.seedAmount,
 					totalEntries: ls.totalEntries,
 				};
@@ -68,7 +66,6 @@
 					round: h.round,
 					winner: h.winner,
 					winnerPayout: h.winnerPayout,
-					burnedAmount: h.burnedAmount,
 					seedAmount: h.seedAmount,
 					totalEntries: h.totalEntries,
 				};
@@ -171,11 +168,7 @@
 
 			<div class="breakdown">
 				<div class="breakdown-row">
-					<span>🔥 Burned (5%)</span>
-					<span class="mono">{formatTokenAmountFull(settledView.burnedAmount, DECIMALS)} $CAT</span>
-				</div>
-				<div class="breakdown-row">
-					<span>🌱 Next round seed (5%)</span>
+					<span>🌱 Next round seed (10%)</span>
 					<span class="mono">{formatTokenAmountFull(settledView.seedAmount, DECIMALS)} $CAT</span>
 				</div>
 				<div class="breakdown-row muted">

@@ -59,7 +59,6 @@ export interface RoundWonEvent {
   winner: PublicKey;
   round: bigint;
   winnerPayout: bigint;
-  burned: bigint;
   seedAmount: bigint;
   totalEntries: bigint;
 }
@@ -187,7 +186,6 @@ function normalize(raw: RawDecoded): DecodedEvent | null {
           d.winnerPayout ?? d.winner_payout,
           "RoundWon.winnerPayout",
         ),
-        burned: toBigInt(d.burned, "RoundWon.burned"),
         seedAmount: toBigInt(
           d.seedAmount ?? d.seed_amount,
           "RoundWon.seedAmount",

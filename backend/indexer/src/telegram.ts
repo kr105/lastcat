@@ -112,7 +112,6 @@ export function createTelegramNotifier(
     async onRoundWon(ev, txSignature) {
       const winner = shortAddr(ev.winner);
       const payout = formatCat(ev.winnerPayout);
-      const burned = formatCat(ev.burned);
       const seed = formatCat(ev.seedAmount);
       const entries = ev.totalEntries.toString();
       await sendRaw(
@@ -121,8 +120,7 @@ export function createTelegramNotifier(
           ``,
           `Winner · <code>${winner}</code>`,
           `Payout · <b>${payout} $CAT</b> (90%)`,
-          `Burned · ${burned} $CAT (5%)`,
-          `Next round seed · ${seed} $CAT (5%)`,
+          `Next round seed · ${seed} $CAT (10%)`,
           `Total entries · ${entries}`,
           ``,
           `<a href="${solscanTx(txSignature)}">Tx on Solscan</a>`,
