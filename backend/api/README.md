@@ -21,7 +21,7 @@ Neon HTTP driver (which itself is plain `fetch`).
 | `GET` | `/api/stats` | 30s + SWR |
 | `GET` | `/api/health` | no cache |
 
-All `numeric(40,0)` columns (pot amounts, burned, seed, winner payout)
+All `numeric(40,0)` columns (pot amounts, seed, winner payout)
 serialize as JSON **strings** to preserve u64 precision. Timestamps are
 unix seconds.
 

@@ -51,7 +51,7 @@ players.get("/:pubkey", async (c) => {
 
   // 5 most recent settled rounds where the player placed an entry.
   const recentRows = (await sql`
-    SELECT r.round, r.status, r.winner, r.winner_payout, r.burned_amount,
+    SELECT r.round, r.status, r.winner, r.winner_payout,
            r.seed_amount, r.final_pot, r.total_entries, r.unique_players,
            r.started_at, r.ended_at, r.duration_sec,
            r.started_tx_signature, r.winning_entry_tx_signature, r.claim_tx_signature

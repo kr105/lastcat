@@ -43,7 +43,7 @@ rounds.get("/", async (c) => {
       return c.json({ error: "invalid cursor" }, 400);
     }
     rows = (await sql`
-      SELECT round, status, winner, winner_payout, burned_amount, seed_amount,
+      SELECT round, status, winner, winner_payout, seed_amount,
              final_pot, total_entries, unique_players,
              started_at, ended_at, duration_sec,
              started_tx_signature, winning_entry_tx_signature, claim_tx_signature
@@ -55,7 +55,7 @@ rounds.get("/", async (c) => {
     `) as unknown as PastRoundRow[];
   } else {
     rows = (await sql`
-      SELECT round, status, winner, winner_payout, burned_amount, seed_amount,
+      SELECT round, status, winner, winner_payout, seed_amount,
              final_pot, total_entries, unique_players,
              started_at, ended_at, duration_sec,
              started_tx_signature, winning_entry_tx_signature, claim_tx_signature
@@ -81,7 +81,7 @@ rounds.get("/:round", async (c) => {
 
   const sql = getSql(c.env.DATABASE_URL);
   const rows = (await sql`
-    SELECT round, status, winner, winner_payout, burned_amount, seed_amount,
+    SELECT round, status, winner, winner_payout, seed_amount,
            final_pot, total_entries, unique_players,
            started_at, ended_at, duration_sec,
            started_tx_signature, winning_entry_tx_signature, claim_tx_signature

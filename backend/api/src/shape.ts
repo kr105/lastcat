@@ -20,7 +20,6 @@ export interface PastRoundRow {
   status: string;
   winner: string | null;
   winner_payout: string | null;
-  burned_amount: string | null;
   seed_amount: string | null;
   final_pot: string | null;
   total_entries: number | null;
@@ -37,7 +36,6 @@ export interface PastRoundResponse {
   round: number;
   winner: string;
   winnerPayout: string;
-  burnedAmount: string;
   seedAmount: string;
   finalPot: string;
   totalEntries: number;
@@ -66,7 +64,6 @@ export function toPastRound(row: PastRoundRow): PastRoundResponse {
     round: Number(row.round),
     winner: row.winner ?? "",
     winnerPayout: row.winner_payout ?? "0",
-    burnedAmount: row.burned_amount ?? "0",
     seedAmount: row.seed_amount ?? "0",
     finalPot: row.final_pot ?? "0",
     totalEntries: row.total_entries ?? 0,

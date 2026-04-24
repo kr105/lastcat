@@ -15,7 +15,6 @@ interface Env {
 interface StatsRow {
   total_rounds: number;
   total_settled: number;
-  total_burned: string;
   total_entries: number;
   unique_players: number;
 }
@@ -28,8 +27,6 @@ stats.get("/", async (c) => {
     SELECT
       (SELECT COUNT(*)::int FROM rounds)                          AS total_rounds,
       (SELECT COUNT(*)::int FROM rounds WHERE status = 'settled') AS total_settled,
-      COALESCE((SELECT SUM(burned_amount) FROM rounds WHERE status = 'settled'), 0)::text
-                                                                   AS total_burned,
       (SELECT COUNT(*)::int FROM entries)                          AS total_entries,
       (SELECT COUNT(DISTINCT player)::int FROM entries)            AS unique_players
   `) as unknown as StatsRow[];
@@ -37,7 +34,6 @@ stats.get("/", async (c) => {
   const row = rows[0] ?? {
     total_rounds: 0,
     total_settled: 0,
-    total_burned: "0",
     total_entries: 0,
     unique_players: 0,
   };
@@ -46,7 +42,6 @@ stats.get("/", async (c) => {
   return c.json({
     totalRounds: row.total_rounds,
     totalSettled: row.total_settled,
-    totalBurned: row.total_burned,
     totalEntries: row.total_entries,
     uniquePlayers: row.unique_players,
   });
