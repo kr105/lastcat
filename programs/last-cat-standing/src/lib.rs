@@ -18,10 +18,20 @@ declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 /// so it accepts both Token Classic and Token-2022 mints via the same code path,
 /// but the hardcoded `OFFICIAL_MINT` here pins us to the Token-2022 mint whose
 /// owner is `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`.
+///
+/// The previous deployment used the Token Classic mint
+/// `HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav`. Its game_state,
+/// vault, and seed_vault PDAs still exist on-chain (derived with that
+/// mint as seed) and hold a small abandoned balance that this program
+/// cannot recover: there is no admin sweep instruction. Accepted loss.
+///
+/// The `testing` mint below matches the keypair baked into
+/// `tests/last-cat-standing.ts` so `anchor test` can call
+/// `initialize_game` against a mint it controls.
 #[cfg(not(feature = "testing"))]
 const OFFICIAL_MINT: Pubkey = pubkey!("5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin");
 #[cfg(feature = "testing")]
-const OFFICIAL_MINT: Pubkey = pubkey!("9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c");
+const OFFICIAL_MINT: Pubkey = pubkey!("CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5");
 
 /// Authorized operator keys for initialization and round starts.
 /// Keep one hot key for production and two backups.

@@ -19,7 +19,7 @@ import {
 } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
-  TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import * as fs from "fs";
@@ -29,8 +29,11 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 
+// Devnet mint for the `testing` feature. Matches the keypair baked
+// into tests/last-cat-standing.ts. A fresh devnet dry-run needs a
+// Token-2022 mint at this address; see devnet-bringup.ts header.
 const MINT_ADDRESS = new PublicKey(
-  "9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c",
+  "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5",
 );
 const PROGRAM_ID = new PublicKey(
   "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286",
@@ -109,7 +112,12 @@ async function main() {
   // The winner ATA already exists (we created it during the mint
   // bootstrap), but `init_if_needed` makes it safe regardless.
   const winnerPubkey = gameState.lastBuyer as PublicKey;
-  const winnerAta = getAssociatedTokenAddressSync(MINT_ADDRESS, winnerPubkey);
+  const winnerAta = getAssociatedTokenAddressSync(
+    MINT_ADDRESS,
+    winnerPubkey,
+    false,
+    TOKEN_2022_PROGRAM_ID,
+  );
 
   console.log("\n→ claim_pot");
   const sig = await program.methods
@@ -122,7 +130,7 @@ async function main() {
       winnerTokenAccount: winnerAta,
       vault: vaultPDA,
       seedVault: seedVaultPDA,
-      tokenProgram: TOKEN_PROGRAM_ID,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
       associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       systemProgram: SystemProgram.programId,
     })

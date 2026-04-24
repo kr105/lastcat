@@ -24,7 +24,7 @@ import {
   SystemProgram,
 } from "@solana/web3.js";
 import {
-  TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import * as fs from "fs";
@@ -34,8 +34,14 @@ import { fileURLToPath } from "url";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
 
+// Devnet mint for the `testing` feature. Matches the keypair baked
+// into tests/last-cat-standing.ts so the contract built with
+// --features testing accepts it at initialize_game. A fresh devnet
+// dry-run needs a Token-2022 mint at this address (create via
+// `spl-token create-token --program-id TokenzQd... <keyfile>` with
+// the matching secret).
 const MINT_ADDRESS = new PublicKey(
-  "9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c",
+  "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5",
 );
 const PROGRAM_ID = new PublicKey(
   "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286",
@@ -145,7 +151,12 @@ async function main() {
     [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
     PROGRAM_ID,
   );
-  const payerAta = getAssociatedTokenAddressSync(MINT_ADDRESS, payer.publicKey);
+  const payerAta = getAssociatedTokenAddressSync(
+    MINT_ADDRESS,
+    payer.publicKey,
+    false,
+    TOKEN_2022_PROGRAM_ID,
+  );
 
   const game = await program.account.gameState.fetch(gameStatePDA);
 
@@ -181,7 +192,7 @@ async function main() {
         playerTokenAccount: payerAta,
         vault: vaultPDA,
         seedVault: seedVaultPDA,
-        tokenProgram: TOKEN_PROGRAM_ID,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
       })
       .rpc();
     console.log(`  ✓ ${depTx}`);
@@ -211,9 +222,10 @@ async function main() {
     .accounts({
       caller: operatorPrimary.publicKey,
       gameState: gameStatePDA,
+      tokenMint: MINT_ADDRESS,
       vault: vaultPDA,
       seedVault: seedVaultPDA,
-      tokenProgram: TOKEN_PROGRAM_ID,
+      tokenProgram: TOKEN_2022_PROGRAM_ID,
     })
     .signers([operatorPrimary])
     .rpc();

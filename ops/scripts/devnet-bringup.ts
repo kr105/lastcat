@@ -35,7 +35,7 @@ import {
   LAMPORTS_PER_SOL,
 } from "@solana/web3.js";
 import {
-  TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
   createAssociatedTokenAccountIdempotentInstruction,
 } from "@solana/spl-token";
@@ -64,8 +64,14 @@ function loadKeypair(relPath: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(json));
 }
 
+// Devnet mint for the `testing` feature. Matches the keypair baked
+// into tests/last-cat-standing.ts so the contract built with
+// --features testing accepts it at initialize_game. For a fresh devnet
+// dry-run create a Token-2022 mint at this address via:
+//   spl-token create-token --program-id TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb <keyfile>
+// with the matching keypair secret.
 const MINT_ADDRESS = new PublicKey(
-  "9mJhuGLvmHRXg2SgQS1K1mowf2TAuLUTCxx4zhHTWy1c",
+  "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5",
 );
 const PROGRAM_ID = new PublicKey(
   "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286",
@@ -140,7 +146,12 @@ async function main() {
 
   // Player token account = canonical ATA for (payer, mint). We already
   // minted 10M tokens to this ATA during the mint setup.
-  const payerAta = getAssociatedTokenAddressSync(MINT_ADDRESS, payer.publicKey);
+  const payerAta = getAssociatedTokenAddressSync(
+    MINT_ADDRESS,
+    payer.publicKey,
+    false,
+    TOKEN_2022_PROGRAM_ID,
+  );
   console.log(`payer ATA:       ${payerAta.toBase58()}`);
 
   // ── 0. Check if game is already initialized ─────────────────────────────
@@ -175,7 +186,7 @@ async function main() {
         vault: vaultPDA,
         seedVault: seedVaultPDA,
         systemProgram: SystemProgram.programId,
-        tokenProgram: TOKEN_PROGRAM_ID,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
         rent: SYSVAR_RENT_PUBKEY,
       })
       .signers([operatorPrimary])
@@ -205,7 +216,7 @@ async function main() {
         playerTokenAccount: payerAta,
         vault: vaultPDA,
         seedVault: seedVaultPDA,
-        tokenProgram: TOKEN_PROGRAM_ID,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
       })
       .rpc();
     console.log(`  ✓ ${depTx}`);
@@ -223,9 +234,10 @@ async function main() {
       .accounts({
         caller: operatorPrimary.publicKey,
         gameState: gameStatePDA,
+        tokenMint: MINT_ADDRESS,
         vault: vaultPDA,
         seedVault: seedVaultPDA,
-        tokenProgram: TOKEN_PROGRAM_ID,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
       })
       .signers([operatorPrimary])
       .rpc();
@@ -244,9 +256,10 @@ async function main() {
       .accounts({
         player: payer.publicKey,
         gameState: gameStatePDA,
+        tokenMint: MINT_ADDRESS,
         playerTokenAccount: payerAta,
         vault: vaultPDA,
-        tokenProgram: TOKEN_PROGRAM_ID,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
       })
       .rpc();
     console.log(`  ✓ ${enterTx}`);

@@ -383,10 +383,15 @@ Send at least enough to cover the shortfall (`min_buy` minus current
 next round's initial pot is visibly meaningful; the first mainnet
 seed used 25,000 $CAT.
 
-Caveat: the `game.seed_amount` field in the program state stays stale
-until the next instruction that does `.reload()` + reassignment (the
-next `start_round` itself does this, line 226). Nothing functional
-depends on the stored field for the top-up path.
+Caveat on the stored state field: `game.seed_amount` in the program
+state stays stale until the next instruction that does `.reload()` +
+reassignment. The stale window is bounded to "between the direct-SPL
+transfer and the next `start_round` / `claim_pot` / `deposit` call".
+The next `start_round` itself refreshes the field (lib.rs:241), so
+the first round after a top-up is always correct. Nothing functional
+depends on the stored field for the top-up path; it is only a display
+nit for anyone peering at the GameState account between the transfer
+and the next state-touching instruction.
 
 **Option B: `deposit` instruction via the seed-deposit wallet.**
 
@@ -505,6 +510,17 @@ Cost is proportional to the size delta. Same-size or smaller redeploys
 are effectively free (just the tx fee). Growing the binary pays the
 rent difference.
 
+**Upgrade that changes `OFFICIAL_MINT`:** between `solana program
+deploy` (which loads the new binary) and `ops/scripts/mainnet-init.ts`
+(which creates the new game_state/vault/seed_vault PDAs derived from
+the new mint), the program is live with the new `OFFICIAL_MINT` but no
+new GameState exists. During this window every instruction except
+`initialize_game` fails on the game_state PDA lookup, and
+`initialize_game` is operator-gated. The window is safe by
+construction, but the UI will show empty/zero state until the init
+script has completed. Run the init script as the immediate next step
+after `solana program deploy`.
+
 If the IDL changed (new events, new accounts), also run:
 
 ```
@@ -538,7 +554,7 @@ Only do this after the program has been battle-tested for a long time.
 | Operator primary balance after bring-up | ~0.127 SOL |
 | Tertiary balance after bring-up | ~0.1 SOL (unchanged) |
 
-Running cost per round, once live: one `start_round` + one
-`settle_round` + one `rotate_round` tx, all signed by tertiary. At
-current fees that is roughly 0.000015 SOL per round. Tertiary's 0.1
-SOL is good for tens of thousands of rounds.
+Running cost per round, once live: one `claim_pot` (settle) + one
+`start_round` tx, both signed by tertiary. At current fees that is
+roughly 0.000010 SOL per round. Tertiary's 0.1 SOL is good for tens
+of thousands of rounds.
