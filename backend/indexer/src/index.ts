@@ -87,7 +87,7 @@ async function main(): Promise<void> {
   // 3. Reconcile sweep (announces any events the live path missed, e.g.
   // while the WebSocket was rate-limited or dropped).
   const reconcileTimer = setInterval(() => {
-    runReconcileOnce(conn, client, cfg.programId, announcer, log).catch((err) => {
+    runReconcileOnce(conn, client, cfg.cluster, cfg.programId, announcer, log).catch((err) => {
       log(`reconcile error: ${err instanceof Error ? err.message : String(err)}`);
     });
   }, cfg.reconcileIntervalMs);
