@@ -1,7 +1,7 @@
 /**
  * Mainnet seed deposit.
  *
- * One-shot: deposits the full $CAT balance of the single-use
+ * One-shot: deposits the full $CATCOIN balance of the single-use
  * seed-deposit wallet into the program's seed_vault. Routes to
  * seed_vault (not vault) because is_active=false at the moment this
  * runs. After this, start_round can be called and the whole balance
@@ -98,7 +98,7 @@ async function main() {
     TOKEN_2022_PROGRAM_ID,
   );
   console.log(`player balance: ${ata.amount.toString()} (raw, 6 decimals)`);
-  if (ata.amount === 0n) throw new Error("player has no $CAT to deposit");
+  if (ata.amount === 0n) throw new Error("player has no $CATCOIN to deposit");
 
   const seedBefore = await getAccount(
     connection,

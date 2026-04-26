@@ -48,7 +48,7 @@ export function translateTxError(err: unknown): TranslatedTxError {
 
 	if (looksLikeInsufficientTokens(msg)) {
 		return {
-			message: "You don't have enough $CAT to enter. Get more and try again.",
+			message: "You don't have enough $CATCOIN to enter. Get more and try again.",
 			userCancelled: false,
 		};
 	}

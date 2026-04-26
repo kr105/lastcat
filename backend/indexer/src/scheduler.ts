@@ -250,14 +250,14 @@ export async function startScheduler(
     const minBuy = BigInt(game.minBuy.toString());
     if (seed < minBuy) {
       const reason =
-        `seed balance ${formatCat(seed)} $CAT is below min_buy ` +
-        `${formatCat(minBuy)} $CAT. Top up the seed vault and reschedule.`;
+        `seed balance ${formatCat(seed)} $CATCOIN is below min_buy ` +
+        `${formatCat(minBuy)} $CATCOIN. Top up the seed vault and reschedule.`;
       log(`scheduler[${slot}]: ${reason}`);
       await telegram.onSchedulerSkipped(slot, reason);
       return;
     }
 
-    log(`scheduler[${slot}]: firing start_round (round=${game.round.toString()}, seed=${formatCat(seed)} $CAT)`);
+    log(`scheduler[${slot}]: firing start_round (round=${game.round.toString()}, seed=${formatCat(seed)} $CATCOIN)`);
     try {
       const tx = await program.methods
         .startRound()

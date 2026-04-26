@@ -182,7 +182,7 @@
     {
       "name": "deposit",
       "docs": [
-        "Deposits $CAT tokens. Routes to seed_vault (between rounds) or vault (mid-round)."
+        "Deposits $CATCOIN tokens. Routes to seed_vault (between rounds) or vault (mid-round)."
       ],
       "discriminator": [
         242,
@@ -701,7 +701,7 @@
     {
       "code": 6000,
       "name": "InvalidMint",
-      "msg": "Invalid mint — must be the official $CAT mint"
+      "msg": "Invalid mint — must be the official $CATCOIN mint"
     },
     {
       "code": 6001,

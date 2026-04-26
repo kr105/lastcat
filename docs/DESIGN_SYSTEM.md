@@ -376,7 +376,7 @@ The pattern used for the contract address block: logo on the left,
 uppercase label + value stacked, action on the right.
 
 ```
-[cat logo] $CAT · SOLANA TOKEN ADDRESS   | Copy
+[cat logo] $CATCOIN · SOLANA TOKEN ADDRESS   | Copy
            HzrKQB...UpYwav
 ```
 
@@ -384,7 +384,7 @@ uppercase label + value stacked, action on the right.
 <button class="copy-chip">
   <img src="/catlogo.jpg" class="copy-logo" />
   <span class="copy-body">
-    <span class="copy-label">$CAT · Solana token address</span>
+    <span class="copy-label">$CATCOIN · Solana token address</span>
     <span class="mono copy-value">HzrKQB...UpYwav</span>
   </span>
   <span class="copy-action">Copy</span>
@@ -492,7 +492,7 @@ Pulsing a decorative dot is fine. Pulsing half the page is not.
 
 ### Tone rules
 
-1. **Short, confident, imperative**. "Pay 1,000 $CAT. Become the Last
+1. **Short, confident, imperative**. "Pay 1,000 $CATCOIN. Become the Last
    Cat. Win the pot." Not "You can participate by paying..."
 2. **Say what the thing is, not how it works**. "90% to the winner"
    beats "the smart contract distributes 90% of the pot balance". The
@@ -551,7 +551,7 @@ Drop-in taglines, disclaimers, and CTAs that already live on
 `lastcat.gg`:
 
 ```
-Pay 1,000 $CAT. Survive the timer. Win the pot.
+Pay 1,000 $CATCOIN. Survive the timer. Win the pot.
 Fully on-chain · Solana · Verifiable smart contract
 All game logic is on-chain · No admin · No custody
 BETA · UI may have quirks, all logic runs on-chain

@@ -101,7 +101,7 @@ export function createTelegramNotifier(
         [
           `🎬 <b>Round ${ev.round} is live.</b>`,
           ``,
-          `Starting pot · <b>${pot} $CAT</b>`,
+          `Starting pot · <b>${pot} $CATCOIN</b>`,
           `The first cat in kicks the timer.`,
           ``,
           `<a href="${cfg.siteUrl}">${cfg.siteUrl}</a>`,
@@ -119,8 +119,8 @@ export function createTelegramNotifier(
           `👑 <b>Round ${ev.round} · winner.</b>`,
           ``,
           `Winner · <code>${winner}</code>`,
-          `Payout · <b>${payout} $CAT</b> (90%)`,
-          `Next round seed · ${seed} $CAT (10%)`,
+          `Payout · <b>${payout} $CATCOIN</b> (90%)`,
+          `Next round seed · ${seed} $CATCOIN (10%)`,
           `Total entries · ${entries}`,
           ``,
           `<a href="${solscanTx(txSignature)}">Tx on Solscan</a>`,
@@ -139,7 +139,7 @@ export function createTelegramNotifier(
           `⏱ <b>First cat in.</b>`,
           ``,
           `Player · <code>${player}</code>`,
-          `Pot · <b>${pot} $CAT</b>`,
+          `Pot · <b>${pot} $CATCOIN</b>`,
           `Timer · ${mins}:${secs.toString().padStart(2, "0")}`,
           ``,
           `Round ${ev.round} is on. <a href="${cfg.siteUrl}">Play now</a>.`,
@@ -153,7 +153,7 @@ export function createTelegramNotifier(
           `📣 <b>Next round in 30 minutes.</b>`,
           ``,
           `Scheduled start · <b>${slot} UTC</b>`,
-          `Get your $CAT ready.`,
+          `Get your $CATCOIN ready.`,
           ``,
           `<a href="${cfg.siteUrl}">${cfg.siteUrl}</a>`,
         ].join("\n"),
@@ -231,7 +231,7 @@ function noopNotifier(): TelegramNotifier {
 
 /**
  * Format a raw token amount (u64 in base units) as a human-readable
- * $CAT string. $CAT has 6 decimals per the mint config; thousands get
+ * $CATCOIN string. $CATCOIN has 6 decimals per the mint config; thousands get
  * comma separators.
  *
  * Exported so callers that build their own Telegram reason strings

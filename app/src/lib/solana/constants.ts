@@ -25,7 +25,7 @@ export const TOKEN_MINT = new PublicKey(
 
 // The token program that owns TOKEN_MINT is resolved at runtime in
 // actions.ts by reading the mint account's owner, so the same frontend
-// build works regardless of whether the deployed $CAT is classic SPL
+// build works regardless of whether the deployed $CATCOIN is classic SPL
 // Token or Token-2022. The contract is program-agnostic for the same
 // reason (uses anchor_spl::token_interface).
 
@@ -33,7 +33,7 @@ export const DECIMALS = 6;
 export const ENTRY_FEE_DISPLAY = '1,000';
 
 export const BASE_TIME_EXTENSION = 300;
-export const MIN_TIME_EXTENSION = 30;
+export const MIN_TIME_EXTENSION = 5;
 export const DECAY_RATE_BPS = 500;
 export const WINNER_FEE_BPS = 9000; // 90% to winner
 export const SEED_FEE_BPS = 1000; // 10% rolls into next round

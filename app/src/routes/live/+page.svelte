@@ -90,7 +90,7 @@
 		</div>
 		<div class="top-meta">
 			<div class="tagline mono">
-				Pay 1,000 $CAT. Survive the timer. Win the pot.
+				Pay 1,000 $CATCOIN. Survive the timer. Win the pot.
 			</div>
 			<div class="live-chip">
 				<span class="live-dot" aria-hidden="true"></span>
@@ -116,7 +116,7 @@
 					<div class="stat-value pot-value mono text-gold">
 						{formatTokenAmountFull($potAmount, DECIMALS)}
 					</div>
-					<div class="stat-unit mono">$CAT</div>
+					<div class="stat-unit mono">$CATCOIN</div>
 					<div class="stat-sub">
 						Winner takes {formatTokenAmountFull($winnerAmount, DECIMALS)}
 					</div>

@@ -4,7 +4,7 @@
  * Idempotent end-of-round restart:
  *   1. Reads the current GameState
  *   2. If is_active is false and seed_vault < min_buy, deposits enough
- *      $CAT from the payer wallet to top up the seed
+ *      $CATCOIN from the payer wallet to top up the seed
  *   3. Calls start_round (signed by operator primary)
  *
  * No-ops cleanly if a round is already live, or refuses to do anything

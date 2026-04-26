@@ -34,7 +34,7 @@
 			<div class="pool-amount mono">
 				{formatTokenAmountFull($potAmount, DECIMALS)}
 			</div>
-			<div class="pool-token">$CAT</div>
+			<div class="pool-token">$CATCOIN</div>
 		</div>
 
 		<div class="pool-divider"></div>
@@ -60,7 +60,7 @@
 
 	{#if $seedAmount > 0}
 		<div class="seed-preview">
-			Next round seed: <span class="mono">{formatTokenAmountFull($seedAmount, DECIMALS)}</span> $CAT
+			Next round seed: <span class="mono">{formatTokenAmountFull($seedAmount, DECIMALS)}</span> $CATCOIN
 		</div>
 	{/if}
 </div>

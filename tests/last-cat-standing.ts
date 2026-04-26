@@ -59,7 +59,7 @@ const EXPECTED_AUTHORITY = "HbbPBm1bAPWCStxBjzpDYUGLcdrgpWiPsxReXwhgNq4g";
 const DECIMALS = 6;
 const MIN_BUY = 1000 * 10 ** DECIMALS;
 const BASE_TIME_EXTENSION = 300;
-const MIN_TIME_EXTENSION = 30;
+const MIN_TIME_EXTENSION = 5;
 const DECAY_RATE_BPS = 500;
 const WINNER_FEE_BPS = 9000; // 90%
 const SEED_FEE_BPS = 1000; // 10%
@@ -1304,17 +1304,17 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
     it("20 entries → 102s", () => {
       expect(calcTimeExtension(20)).to.equal(102);
     });
-    it("50 entries → 30s (floor)", () => {
-      expect(calcTimeExtension(50)).to.equal(30);
+    it("50 entries → 15s (above floor)", () => {
+      expect(calcTimeExtension(50)).to.equal(15);
     });
-    it("100 entries → 30s (floor)", () => {
-      expect(calcTimeExtension(100)).to.equal(30);
+    it("100 entries → 5s (floor)", () => {
+      expect(calcTimeExtension(100)).to.equal(5);
     });
-    it("150 entries → 30s (floor)", () => {
-      expect(calcTimeExtension(150)).to.equal(30);
+    it("150 entries → 5s (floor)", () => {
+      expect(calcTimeExtension(150)).to.equal(5);
     });
-    it("200+ → still 30s", () => {
-      expect(calcTimeExtension(200)).to.equal(30);
+    it("200+ → still 5s", () => {
+      expect(calcTimeExtension(200)).to.equal(5);
     });
     it("never below MIN_TIME_EXTENSION", () => {
       for (let i = 0; i <= 300; i++)

@@ -21,7 +21,7 @@
 	<h1 class="hero-line1">Be the last one standing.</h1>
 	<h1 class="hero-line2">Win the entire pot.</h1>
 	<p class="hero-sub">
-		Pay 1,000 $CAT to become the Last Cat. Each entry resets a shrinking countdown.
+		Pay 1,000 $CATCOIN to become the Last Cat. Each entry resets a shrinking countdown.
 		When it hits zero, the last player wins 90% of everything and 10% rolls into the next round.
 	</p>
 </section>

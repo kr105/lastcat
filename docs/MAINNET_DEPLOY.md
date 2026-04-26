@@ -9,7 +9,7 @@ everything from scratch, and reason about what each step costs and why.
 | Piece | Host | Source of truth |
 |-|-|-|
 | Anchor program | Solana mainnet-beta, id `9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286` | `programs/last-cat-standing/` |
-| $CAT mint | `5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin` (existing token, we do not own mint authority) | On-chain |
+| $CATCOIN mint | `5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin` (existing token, we do not own mint authority) | On-chain |
 | Neon Postgres | `lastcat` DB on `ep-xxx.eastus2.azure.neon.tech` | `backend/db/migrations/0001_init.sql` |
 | API worker | `api.lastcat.gg` (Cloudflare Worker `lastcat-api-mainnet`) | `backend/api/` |
 | Indexer + settlement bot | Railway project `lastcat-mainnet`, service `lastcat-indexer-mainnet` | `backend/indexer/` |
@@ -120,7 +120,7 @@ This script reads the Helius URL from `.env`, signs with
 - `seed_vault` = `Bb36nTh15xr5ekoWeNZT5WNLHucUKu6ozpQ5BbKZhrhD`
 
 These three PDAs are derived from `[b"game", mint]` etc. Because the
-$CAT mint changed from `HzrKQ...` (Token Classic) to
+$CATCOIN mint changed from `HzrKQ...` (Token Classic) to
 `5gTPsp...Catcoin` (Token-2022), the new PDAs are different from
 the first-deploy ones. The legacy PDAs (`7gL8gQjT...`,
 `HXdvJJv2...`, `ENsrZErL...`) still exist on-chain and hold the
@@ -249,10 +249,10 @@ Then:   Static redirect → https://lastcat.gg${http.request.uri.path}
 
 ### 8. Seed and start the first round
 
-`start_round` requires `seed_vault.amount >= min_buy` (1000 $CAT). On
+`start_round` requires `seed_vault.amount >= min_buy` (1000 $CATCOIN). On
 devnet the bring-up script used the default wallet which already held
 the entire mint supply. On mainnet we need someone to `deposit` real
-$CAT tokens.
+$CATCOIN tokens.
 
 Pattern used the first time: single-use throwaway deposit wallet.
 
@@ -261,7 +261,7 @@ solana-keygen new --no-bip39-passphrase --outfile ops/keys/seed-deposit.json --f
 solana address -k ops/keys/seed-deposit.json
 ```
 
-Send the chosen seed amount (we used 25,000 $CAT for visual effect on
+Send the chosen seed amount (we used 25,000 $CATCOIN for visual effect on
 the UI, any amount >= 1000 works) plus ~0.001 SOL for tx fees to the
 printed address. Then:
 
@@ -269,7 +269,7 @@ printed address. Then:
 npx tsx ops/scripts/mainnet-seed.ts
 ```
 
-This deposits the full $CAT balance of the throwaway wallet into
+This deposits the full $CATCOIN balance of the throwaway wallet into
 `seed_vault` and verifies the balance on-chain.
 
 Once `seed_vault >= min_buy`, the cranker will call `start_round` on
@@ -333,7 +333,7 @@ Expect:
 
 Every round, `claim_pot` splits the pot 90 / 5 / 5 and routes 5% to
 `seed_vault` so the next round has an initial pot. If the settled pot
-was small enough that 5% of it is below `min_buy` (1000 $CAT), the
+was small enough that 5% of it is below `min_buy` (1000 $CATCOIN), the
 seed balance drops under the threshold. `start_round` then fails with
 `InsufficientSeedToStart` on every attempt until `seed_vault` is
 topped up.
@@ -348,7 +348,7 @@ It will keep doing that every slot until the operator intervenes.
 ```
 ⚠️ Scheduled round (21:00 UTC) skipped.
 
-seed balance 122.15 $CAT is below min_buy 1,000 $CAT. Top up the
+seed balance 122.15 $CATCOIN is below min_buy 1,000 $CATCOIN. Top up the
 seed vault and reschedule.
 ```
 
@@ -362,26 +362,60 @@ scheduled slot was skipped.
 `start_round` reads the **live** SPL balance of the `seed_vault`
 token account (`lib.rs` fn `start_round`, after `.reload()`), not the
 stored `game.seed_amount` field. The same is true of the scheduler's
-pre-check. That makes any top-up method work as long as the $CAT
+pre-check. That makes any top-up method work as long as the $CATCOIN
 ends up in the `seed_vault` PDA token account. Two ways to do that:
 
-**Option A (preferred): direct SPL transfer to `seed_vault`.**
+**Option A (preferred): `deposit` instruction via the seed-deposit wallet.**
 
-Send $CAT directly to the `seed_vault` PDA from any wallet that
-holds $CAT:
+The contract's `deposit` instruction routes to `seed_vault`
+automatically whenever there is no live round with a started timer
+(`is_active=false`, OR `is_active=true` but `deadline=0` because no
+one has entered yet). It also keeps `game.seed_amount` in sync, so
+the GameState field is never stale. Two-step:
+
+1. Transfer $CATCOIN to the throwaway wallet at
+   `A373ZKnoMSkv6cMcrEper1jLaUGiQYUV4rz7kAtetFUT`
+   (private key at `ops/keys/seed-deposit.json`), plus ~0.001 SOL for
+   the tx fee.
+2. From the repo root:
+   ```
+   npx tsx ops/scripts/mainnet-seed.ts
+   ```
+   The script reads the throwaway wallet's full $CATCOIN balance and
+   calls `deposit`. Routing is done by the program (see `lib.rs` fn
+   `deposit`).
+
+**Option B: direct SPL transfer to the `seed_vault` PDA.**
+
+The PDA is a Token-2022 account at:
 
 ```
 seed_vault = Bb36nTh15xr5ekoWeNZT5WNLHucUKu6ozpQ5BbKZhrhD
 ```
 
-Phantom, Solflare, Backpack, `spl-token transfer`, a custody
-service, anything that can move SPL tokens. One tx, no scripts, no
-indexer involvement.
+Consumer wallet UIs (Phantom, Solflare, Backpack) **will not** send
+to this address. Their send flow only accepts wallet addresses (a
+System account or owner) and derives the recipient ATA; a destination
+that is itself a token account fails the validation. Use a CLI or
+custody flow that lets you target a token account directly:
+
+```
+spl-token transfer 5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin <amount> \
+  Bb36nTh15xr5ekoWeNZT5WNLHucUKu6ozpQ5BbKZhrhD \
+  --program-id TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb \
+  --recipient-is-ata true \
+  --fund-recipient false \
+  --owner <signer.json>
+```
+
+`--recipient-is-ata true` is the flag that bypasses ATA derivation
+and treats the destination as the token account itself; without it
+the CLI behaves like Phantom and refuses.
 
 Send at least enough to cover the shortfall (`min_buy` minus current
 `seed_vault` balance). In practice send more than the minimum so the
 next round's initial pot is visibly meaningful; the first mainnet
-seed used 25,000 $CAT.
+seed used 25,000 $CATCOIN.
 
 Caveat on the stored state field: `game.seed_amount` in the program
 state stays stale until the next instruction that does `.reload()` +
@@ -393,24 +427,24 @@ depends on the stored field for the top-up path; it is only a display
 nit for anyone peering at the GameState account between the transfer
 and the next state-touching instruction.
 
-**Option B: `deposit` instruction via the seed-deposit wallet.**
+### Boost a live round (different from seeding)
 
-Use this if you want the deposit to flow through the program so the
-state field stays in sync, or if you already have the seed-deposit
-wallet funded. Two-step:
+If a round is already live with the timer running, deposits should
+land in `vault` instead of `seed_vault`. The same routing applies:
 
-1. Transfer $CAT to the throwaway wallet at
-   `A373ZKnoMSkv6cMcrEper1jLaUGiQYUV4rz7kAtetFUT`
-   (private key at `ops/keys/seed-deposit.json`), plus ~0.001 SOL for
-   the tx fee.
-2. From the repo root:
-   ```
-   npx tsx ops/scripts/mainnet-seed.ts
-   ```
-   The script reads the throwaway wallet's full $CAT balance and
-   calls the program's `deposit` instruction. With `is_active=false`
-   the program routes the transfer to `seed_vault` automatically (see
-   `lib.rs` fn `deposit` routing rule).
+- **Via `deposit`:** the program reads `game.deadline >= now` and
+  routes to `vault`. Any wallet can call this; for the operator the
+  symmetric script is `ops/scripts/mainnet-seed.ts` (it calls the
+  same instruction; routing is on the program side).
+- **Via direct SPL transfer:** if the round is "active but no entries"
+  (deadline=0), `deposit` would route to `seed_vault`, not `vault`.
+  The bypass for that edge case is `ops/scripts/mainnet-boost-pot.ts`,
+  which does a raw `transfer_checked` straight to the `vault` PDA at
+  `78kUVQ5MwzAyv9vYSQMAVyCA4Sw48jJgdGLuiLZ2MnWB`. The pot display
+  reads `game.pot_amount` from state, so the boost becomes visible
+  only after the next `enter_round` / `claim_pot` / `start_round`
+  refreshes the field; the underlying balance is in the vault from
+  the moment the transfer confirms.
 
 ### Start the next round
 

@@ -5,7 +5,7 @@
  * inits), then walks through the lifecycle:
  *
  *   1. initialize_game   (signed by operator primary)
- *   2. deposit(MIN_BUY)  (signed by default wallet — has the $CAT supply)
+ *   2. deposit(MIN_BUY)  (signed by default wallet — has the $CATCOIN supply)
  *   3. start_round       (signed by operator primary)
  *   4. enter_round       (signed by default wallet)
  *
@@ -77,7 +77,7 @@ const PROGRAM_ID = new PublicKey(
   "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286",
 );
 const DECIMALS = 6;
-const MIN_BUY = new BN(1000).mul(new BN(10).pow(new BN(DECIMALS))); // 1_000 $CAT
+const MIN_BUY = new BN(1000).mul(new BN(10).pow(new BN(DECIMALS))); // 1_000 $CATCOIN
 const SEED_AMOUNT = MIN_BUY; // one min buy is enough to start the round
 
 // ── Main ───────────────────────────────────────────────────────────────────

@@ -149,7 +149,7 @@
 					{truncateAddress(winner, 6)} ↗
 				</a>
 				<div class="winner-amount mono text-gold">
-					{formatTokenAmountFull(winnerPayout, DECIMALS)} $CAT
+					{formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN
 				</div>
 			{:else}
 				<div class="loser-line">{randomLoserLine}</div>
@@ -166,7 +166,7 @@
 					</a>
 				</div>
 				<div class="winner-amount mono text-gold dim">
-					+{formatTokenAmountFull(winnerPayout, DECIMALS)} $CAT
+					+{formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN
 				</div>
 			{/if}
 
@@ -191,7 +191,7 @@
 						<span class="spinner" aria-hidden="true"></span>
 						<div class="payout-text">
 							<div class="payout-title">Processing payout...</div>
-							<div class="payout-sub">The cranker is sending your $CAT on-chain</div>
+							<div class="payout-sub">The cranker is sending your $CATCOIN on-chain</div>
 						</div>
 					</div>
 				{:else if payoutPhase === 'stuck'}
@@ -210,7 +210,7 @@
 						<span class="check" aria-hidden="true">✓</span>
 						<div class="payout-text">
 							<div class="payout-title">Payout confirmed 🚀</div>
-							<div class="payout-sub">Check your wallet. Your $CAT just landed.</div>
+							<div class="payout-sub">Check your wallet. Your $CATCOIN just landed.</div>
 						</div>
 					</div>
 				{/if}

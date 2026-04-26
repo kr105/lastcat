@@ -1,7 +1,7 @@
 /**
  * Mainnet pot boost via direct SPL transfer.
  *
- * Drains the seed-deposit wallet's full $CAT balance into the active
+ * Drains the seed-deposit wallet's full $CATCOIN balance into the active
  * game's vault PDA. Bypasses the contract's `deposit` instruction
  * (which would route to seed_vault when the round's timer has not
  * started yet) by issuing a raw Token-2022 transfer_checked straight
@@ -14,7 +14,7 @@
  * comment at lib.rs:187-190 documents this as an intended pattern.
  *
  * Usage:
- *   1. Transfer the $CAT you want to add to the pot (plus ~0.001 SOL
+ *   1. Transfer the $CATCOIN you want to add to the pot (plus ~0.001 SOL
  *      for the tx fee) to the seed-deposit wallet
  *      A373ZKnoMSkv6cMcrEper1jLaUGiQYUV4rz7kAtetFUT
  *   2. npx tsx ops/scripts/mainnet-boost-pot.ts
@@ -101,7 +101,7 @@ async function main() {
     TOKEN_2022_PROGRAM_ID,
   );
   console.log(`payer balance: ${ataBefore.amount.toString()} (raw, 6 decimals)`);
-  if (ataBefore.amount === 0n) throw new Error("payer ATA has no $CAT");
+  if (ataBefore.amount === 0n) throw new Error("payer ATA has no $CATCOIN");
 
   const vaultBefore = await getAccount(
     connection,

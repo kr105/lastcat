@@ -3,7 +3,7 @@
 
 	const steps = [
 		{ num: '1', title: 'Connect your wallet', desc: 'Use Phantom, Solflare, or Backpack to connect.' },
-		{ num: '2', title: 'Pay 1,000 $CAT to enter', desc: 'Each entry makes you the "Last Cat" and resets the countdown timer.' },
+		{ num: '2', title: 'Pay 1,000 $CATCOIN to enter', desc: 'Each entry makes you the "Last Cat" and resets the countdown timer.' },
 		{ num: '3', title: 'Timer shrinks with each entry', desc: 'The more players enter, the shorter the reset becomes (from 10 min down to 30 seconds).' },
 		{ num: '4', title: 'Timer hits zero', desc: "When nobody enters in time, the round ends. The last person who entered wins." },
 		{ num: '5', title: 'Winner takes 90%', desc: 'The prize pool is split: 90% to the winner and 10% seeds the next round.' },

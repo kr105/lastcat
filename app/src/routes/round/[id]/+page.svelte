@@ -53,7 +53,7 @@
 			<section class="hero-stat">
 				<div class="hero-label">Winner took home</div>
 				<div class="hero-amount mono text-gold">
-					{formatTokenAmountFull(round.winnerPayout, DECIMALS)} $CAT
+					{formatTokenAmountFull(round.winnerPayout, DECIMALS)} $CATCOIN
 				</div>
 				<a
 					class="hero-winner mono"
@@ -68,12 +68,12 @@
 			<section class="grid">
 				<div class="card">
 					<div class="card-label">Final pot</div>
-					<div class="card-value mono">{formatTokenAmountFull(round.finalPot, DECIMALS)} $CAT</div>
+					<div class="card-value mono">{formatTokenAmountFull(round.finalPot, DECIMALS)} $CATCOIN</div>
 				</div>
 				<div class="card">
 					<div class="card-label">Seed for next round 🌱</div>
 					<div class="card-value mono text-cyan">
-						{formatTokenAmountFull(round.seedAmount, DECIMALS)} $CAT
+						{formatTokenAmountFull(round.seedAmount, DECIMALS)} $CATCOIN
 					</div>
 				</div>
 				<div class="card">

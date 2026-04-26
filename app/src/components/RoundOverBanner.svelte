@@ -161,7 +161,7 @@
 				<div class="winner-block right">
 					<div class="hint">Payout</div>
 					<div class="winner-amount mono text-gold">
-						{formatTokenAmountFull(settledView.winnerPayout, DECIMALS)} $CAT
+						{formatTokenAmountFull(settledView.winnerPayout, DECIMALS)} $CATCOIN
 					</div>
 				</div>
 			</div>
@@ -169,7 +169,7 @@
 			<div class="breakdown">
 				<div class="breakdown-row">
 					<span>🌱 Next round seed (10%)</span>
-					<span class="mono">{formatTokenAmountFull(settledView.seedAmount, DECIMALS)} $CAT</span>
+					<span class="mono">{formatTokenAmountFull(settledView.seedAmount, DECIMALS)} $CATCOIN</span>
 				</div>
 				<div class="breakdown-row muted">
 					<span>Total entries</span>
@@ -194,7 +194,7 @@
 			<span class="pulse-dot" aria-hidden="true"></span>
 			{#if $seedAmount > 0}
 				Next round seeded with
-				<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CAT</span>
+				<span class="mono text-gold">{formatTokenAmountFull($seedAmount, DECIMALS)} $CATCOIN</span>
 				- starting soon
 			{:else}
 				Stay tuned - a new round will begin soon
@@ -204,7 +204,7 @@
 		{#if pendingBoost > 0}
 			<!--
 				Direct transfers to the vault PDA (anyone can "pot boost"
-				the next round by sending $CAT to it). start_round will
+				the next round by sending $CATCOIN to it). start_round will
 				absorb this into the new pot. Show it so the deposit
 				doesn't look like it disappeared into the void.
 			-->
@@ -212,7 +212,7 @@
 				<span class="boost-icon" aria-hidden="true">⚡</span>
 				<span class="boost-text">
 					Pot boost waiting in vault:
-					<span class="mono text-gold">{formatTokenAmountFull(pendingBoost, DECIMALS)} $CAT</span>
+					<span class="mono text-gold">{formatTokenAmountFull(pendingBoost, DECIMALS)} $CATCOIN</span>
 				</span>
 				<span class="boost-sub">rolls into next round</span>
 			</div>

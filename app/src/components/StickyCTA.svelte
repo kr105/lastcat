@@ -128,9 +128,9 @@
 		{:else if ctaState === 'confirming'}
 			Confirming...
 		{:else if ctaState === 'enter'}
-			⚡ Enter · {ENTRY_FEE_DISPLAY} $CAT
+			⚡ Enter · {ENTRY_FEE_DISPLAY} $CATCOIN
 		{:else if ctaState === 'enter-critical'}
-			⚡ Enter NOW · {ENTRY_FEE_DISPLAY} $CAT
+			⚡ Enter NOW · {ENTRY_FEE_DISPLAY} $CATCOIN
 		{/if}
 	</button>
 </div>

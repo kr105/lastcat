@@ -112,7 +112,7 @@ async function main(): Promise<void> {
 
   if (BigInt(seedAmount) < BigInt(minBuy)) {
     throw new Error(
-      `seed_vault (${seedAmount}) < min_buy (${minBuy}). Run ops/scripts/mainnet-seed.ts after depositing $CAT to the throwaway wallet, then retry.`,
+      `seed_vault (${seedAmount}) < min_buy (${minBuy}). Run ops/scripts/mainnet-seed.ts after depositing $CATCOIN to the throwaway wallet, then retry.`,
     );
   }
 

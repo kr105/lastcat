@@ -7,7 +7,7 @@
  * the 3 PDA account rents plus fees).
  *
  * Does NOT seed, does NOT start a round, does NOT enter. Those are
- * follow-up decisions gated on the user actually owning $CAT and
+ * follow-up decisions gated on the user actually owning $CATCOIN and
  * wanting the first round to go live.
  *
  * Reads the RPC URL from .env at repo root (key: helius mainnet rpc).

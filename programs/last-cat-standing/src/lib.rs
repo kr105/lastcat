@@ -12,7 +12,7 @@ declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 // ── Hardcoded constants (immutable by design) ───────────────────────────────
 // Deploy checklist: build production artifacts without the `testing` feature.
 
-/// Official $CAT mint for this deployment.
+/// Official $CATCOIN mint for this deployment.
 ///
 /// NOTE: this is a Token-2022 mint. The program uses `anchor_spl::token_interface`
 /// so it accepts both Token Classic and Token-2022 mints via the same code path,
@@ -60,7 +60,7 @@ const SEED_FEE_BPS: u16 = 1000; // 10%
 
 // Timer constants
 const BASE_TIME_EXTENSION: i64 = 300; // 5 minutes (first-entry deadline)
-const MIN_TIME_EXTENSION: i64 = 30; // 30 seconds
+const MIN_TIME_EXTENSION: i64 = 5; // 5 seconds
 const DECAY_RATE_BPS: u16 = 500; // 5% decay per entry
 const MAX_MINT_DECIMALS: u8 = 9;
 
@@ -151,7 +151,7 @@ pub mod last_cat_standing {
         Ok(())
     }
 
-    /// Deposits $CAT tokens. Routes to seed_vault (between rounds) or vault (mid-round).
+    /// Deposits $CATCOIN tokens. Routes to seed_vault (between rounds) or vault (mid-round).
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         require!(amount > 0, GameError::InvalidAmount);
 
@@ -760,7 +760,7 @@ pub struct RoundStarted {
 
 #[error_code]
 pub enum GameError {
-    #[msg("Invalid mint — must be the official $CAT mint")]
+    #[msg("Invalid mint — must be the official $CATCOIN mint")]
     InvalidMint,
     #[msg("Unauthorized initializer")]
     UnauthorizedInitializer,

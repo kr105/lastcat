@@ -18,11 +18,11 @@
 		<button
 			class="ca-copy"
 			onclick={copyAddress}
-			title="Click to copy the full $CAT mint address"
+			title="Click to copy the full $CATCOIN mint address"
 		>
 			<img src="/catlogo.jpg?v=2" alt="" class="ca-logo" />
 			<span class="ca-body">
-				<span class="ca-label">$CAT · Solana token address</span>
+				<span class="ca-label">$CATCOIN · Solana token address</span>
 				<span class="mono ca-text">{truncateAddress(TOKEN_MINT.toBase58(), 6)}</span>
 			</span>
 			<span class="ca-icon">{copied ? '✓ Copied' : 'Copy'}</span>

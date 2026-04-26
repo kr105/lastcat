@@ -50,7 +50,7 @@
 									{isYou(r.winner) ? 'YOU' : truncateAddress(r.winner)}
 								</span>
 								<span class="payout mono text-gold">
-									{formatTokenAmountFull(r.winnerPayout, DECIMALS)} $CAT
+									{formatTokenAmountFull(r.winnerPayout, DECIMALS)} $CATCOIN
 								</span>
 								<span class="time mono">{formatTimeAgo(r.endedAt)}</span>
 							</a>
@@ -75,7 +75,7 @@
 									{isYou(r.winner) ? 'YOU' : truncateAddress(r.winner)}
 								</span>
 								<span class="payout mono text-gold">
-									{formatTokenAmountFull(r.winnerPayout, DECIMALS)} $CAT
+									{formatTokenAmountFull(r.winnerPayout, DECIMALS)} $CATCOIN
 								</span>
 								<span class="round-tag mono">round #{r.round}</span>
 							</a>
