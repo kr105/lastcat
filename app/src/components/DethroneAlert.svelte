@@ -3,9 +3,16 @@
 	import { PublicKey } from '@solana/web3.js';
 	import { isActive, lastBuyer } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
+	import { playerBalanceRaw, balanceStore } from '$lib/stores/balance';
 	import { playDethroneAlarm } from '$lib/utils/tick';
 	import { track } from '$lib/analytics/events';
-	import { truncateAddress, solscanAddress } from '$lib/utils/format';
+	import { truncateAddress } from '$lib/utils/format';
+	import { sendEnterRound } from '$lib/solana/actions';
+	import { translateTxError } from '$lib/utils/txError';
+	import { toastStore } from '$lib/stores/toast';
+	import { profileStore } from '$lib/stores/profile';
+	import { DECIMALS } from '$lib/solana/constants';
+	import PubkeyAvatar from './PubkeyAvatar.svelte';
 
 	// Local bookkeeping. wasLastCat is non-reactive on purpose: only the
 	// $effect below reads and writes it, and we never want a change to
@@ -15,6 +22,32 @@
 	let stolenBy = $state<string>('');
 	let stolenByFull = $state<string>('');
 	let dismissTimer: ReturnType<typeof setTimeout> | null = null;
+	let reclaiming = $state(false);
+
+	const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
+	let canReclaim = $derived($playerBalanceRaw >= ENTRY_FEE_RAW);
+
+	async function reclaim() {
+		const pk = $publicKey;
+		if (!pk || reclaiming) return;
+		reclaiming = true;
+		track('dethrone_reclaim_click');
+		try {
+			const sig = await sendEnterRound(pk);
+			balanceStore.refresh().catch(() => {});
+			toastStore.show({ type: 'success', text: '👑 Throne reclaimed!', duration: 4000 });
+			console.log('reclaim tx:', sig);
+			hide();
+		} catch (err) {
+			const t = translateTxError(err);
+			console.error('reclaim failed:', err);
+			if (!t.userCancelled) {
+				toastStore.show({ type: 'error', text: t.message, duration: 6000 });
+			}
+		} finally {
+			reclaiming = false;
+		}
+	}
 
 	function clearDismiss() {
 		if (dismissTimer) {
@@ -91,16 +124,37 @@
 			<button class="close" onclick={hide} aria-label="Dismiss">×</button>
 			<div class="icon" aria-hidden="true">⚠</div>
 			<div class="headline">YOU ARE NO LONGER THE LAST CAT</div>
-			<div class="subline">
-				<a
-					class="thief mono"
-					href={solscanAddress(stolenByFull)}
-					target="_blank"
-					rel="noopener noreferrer"
-				>{stolenBy}</a>
-				just stole your throne.
+			<div class="thief-row">
+				<button
+					type="button"
+					class="thief-avatar-btn"
+					onclick={() => profileStore.show(stolenByFull)}
+					aria-label="View profile"
+				>
+					<PubkeyAvatar pubkey={stolenByFull} size={42} />
+				</button>
+				<div class="thief-text">
+					<button
+						type="button"
+						class="thief mono thief-btn"
+						onclick={() => profileStore.show(stolenByFull)}
+					>{stolenBy}</button>
+					<span class="thief-verb">just stole your throne</span>
+				</div>
 			</div>
-			<div class="cta">HURRY BACK IN OR LOSE THE POT</div>
+			<button
+				class="reclaim"
+				disabled={reclaiming || !canReclaim}
+				onclick={reclaim}
+			>
+				{#if reclaiming}
+					Confirming...
+				{:else if !canReclaim}
+					Need 1,000 $CATCOIN to reclaim
+				{:else}
+					⚡ RECLAIM THE THRONE
+				{/if}
+			</button>
 		</div>
 	</div>
 {/if}
@@ -174,30 +228,76 @@
 		text-shadow: 0 0 18px rgba(239, 68, 68, 0.7);
 	}
 
-	.subline {
-		margin-top: 6px;
-		font-size: 13px;
-		color: rgba(255, 255, 255, 0.82);
+	.thief-row {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 12px;
+		margin-top: 10px;
+		margin-bottom: 14px;
 	}
 
-	.thief {
+	.thief-text {
+		display: flex;
+		flex-direction: column;
+		text-align: left;
+		gap: 2px;
+	}
+
+	.thief-verb {
+		font-size: 12px;
+		color: rgba(255, 255, 255, 0.7);
+		letter-spacing: 0.3px;
+	}
+
+	.thief-avatar-btn {
+		background: transparent;
+		border: none;
+		padding: 0;
+		cursor: pointer;
+		display: inline-flex;
+	}
+
+	.thief-btn {
+		background: transparent;
+		border: none;
+		padding: 0;
+		cursor: pointer;
 		color: #fca5a5;
 		text-decoration: underline;
 		text-decoration-color: rgba(252, 165, 165, 0.4);
 		text-underline-offset: 2px;
+		font-size: inherit;
 	}
-	.thief:hover { color: #fff; }
+	.thief-btn:hover { color: #fff; }
 
-	.cta {
-		margin-top: 12px;
-		padding: 8px 12px;
-		font-size: 14px;
+	.reclaim {
+		display: block;
+		width: 100%;
+		padding: 12px 18px;
+		font-size: 15px;
 		font-weight: 800;
 		letter-spacing: 1.5px;
-		color: #fff;
-		background: rgba(239, 68, 68, 0.18);
-		border: 1px dashed rgba(254, 202, 202, 0.5);
-		border-radius: 8px;
+		color: #1a0808;
+		background: linear-gradient(135deg, #fde68a, #facc15);
+		border: 1px solid rgba(255, 255, 255, 0.25);
+		border-radius: 10px;
+		cursor: pointer;
+		transition: filter 0.15s, transform 0.15s;
+		box-shadow: 0 8px 22px rgba(250, 204, 21, 0.35);
+	}
+
+	.reclaim:hover:not(:disabled) {
+		filter: brightness(1.08);
+		transform: translateY(-1px);
+	}
+
+	.reclaim:disabled {
+		background: rgba(255, 255, 255, 0.08);
+		color: rgba(255, 255, 255, 0.55);
+		border-color: rgba(255, 255, 255, 0.12);
+		box-shadow: none;
+		cursor: not-allowed;
 	}
 
 	@keyframes shake {
@@ -231,7 +331,7 @@
 			padding: 18px 18px 16px;
 		}
 		.headline { font-size: 17px; }
-		.subline { font-size: 12px; }
-		.cta { font-size: 12px; }
+		.thief-verb { font-size: 11px; }
+		.reclaim { font-size: 13px; padding: 11px 14px; }
 	}
 </style>

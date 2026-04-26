@@ -7,6 +7,7 @@
 	import { track } from '$lib/analytics/events';
 	import Navbar from '../components/Navbar.svelte';
 	import HeroTagline from '../components/HeroTagline.svelte';
+	import LifetimeStats from '../components/LifetimeStats.svelte';
 	import ContractAddress from '../components/ContractAddress.svelte';
 	import CountdownTimer from '../components/CountdownTimer.svelte';
 	import TimerDecayBar from '../components/TimerDecayBar.svelte';
@@ -24,6 +25,8 @@
 	import ErrorBanner from '../components/ErrorBanner.svelte';
 	import AudioUnlockPrompt from '../components/AudioUnlockPrompt.svelte';
 	import DethroneAlert from '../components/DethroneAlert.svelte';
+	import EndgameFlash from '../components/EndgameFlash.svelte';
+	import WalletProfile from '../components/WalletProfile.svelte';
 
 	let showRoundEnd = $state(false);
 	let showConfetti = $state(false);
@@ -125,6 +128,7 @@
 	<Navbar />
 	<main>
 		<HeroTagline />
+		<LifetimeStats />
 		<ContractAddress />
 		<CountdownTimer />
 		<TimerDecayBar />
@@ -139,6 +143,8 @@
 	<StickyCTA />
 	<AudioUnlockPrompt />
 	<DethroneAlert />
+	<EndgameFlash />
+	<WalletProfile />
 	<Toast />
 	<ConfettiRain active={showConfetti} />
 	<RoundEndScreen

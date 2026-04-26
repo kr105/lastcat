@@ -27,7 +27,12 @@ export type AnalyticsEvent =
 	// Meta
 	| "round_end_screen_shown"
 	| "round_end_screen_dismissed"
-	| "dethrone_alert_shown";
+	| "dethrone_alert_shown"
+	| "dethrone_reclaim_click"
+	| "insufficient_funds_click"
+	| "share_card_download"
+	| "share_card_copy"
+	| "share_card_x";
 
 type EventProps = Record<string, string | number | boolean | null | undefined>;
 

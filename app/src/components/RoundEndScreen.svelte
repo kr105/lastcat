@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { truncateAddress, formatTokenAmountFull, solscanAddress } from '$lib/utils/format';
+	import { truncateAddress, formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 	import { latestSettlement } from '$lib/stores/settlement';
+	import { profileStore } from '$lib/stores/profile';
+	import ShareCard from './ShareCard.svelte';
 
 	interface Props {
 		visible?: boolean;
@@ -139,15 +141,14 @@
 			</div>
 
 			{#if userWon}
-				<a
-					class="winner-addr mono"
-					href={solscanAddress(winner)}
-					target="_blank"
-					rel="noopener noreferrer"
-					title="View winner on Solscan"
+				<button
+					type="button"
+					class="winner-addr mono profile-btn"
+					onclick={() => profileStore.show(winner)}
+					title="View profile"
 				>
-					{truncateAddress(winner, 6)} ↗
-				</a>
+					{truncateAddress(winner, 6)}
+				</button>
 				<div class="winner-amount mono text-gold">
 					{formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN
 				</div>
@@ -155,15 +156,14 @@
 				<div class="loser-line">{randomLoserLine}</div>
 				<div class="loser-sub mono">
 					Winner:
-					<a
-						class="text-gold"
-						href={solscanAddress(winner)}
-						target="_blank"
-						rel="noopener noreferrer"
-						title="View winner on Solscan"
+					<button
+						type="button"
+						class="text-gold profile-btn"
+						onclick={() => profileStore.show(winner)}
+						title="View profile"
 					>
-						{truncateAddress(winner, 6)} ↗
-					</a>
+						{truncateAddress(winner, 6)}
+					</button>
 				</div>
 				<div class="winner-amount mono text-gold dim">
 					+{formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN
@@ -186,6 +186,12 @@
 			</div>
 
 			{#if userWon}
+				<ShareCard
+					{round}
+					{winner}
+					{winnerPayout}
+					{totalEntries}
+				/>
 				{#if payoutPhase === 'processing'}
 					<div class="payout-status processing" aria-live="polite">
 						<span class="spinner" aria-hidden="true"></span>
@@ -317,6 +323,21 @@
 
 	.winner-addr:hover {
 		color: var(--text-primary);
+		text-decoration-color: currentColor;
+	}
+
+	.profile-btn {
+		background: transparent;
+		border: none;
+		padding: 0;
+		font: inherit;
+		cursor: pointer;
+		text-decoration: underline;
+		text-decoration-color: rgba(255, 255, 255, 0.2);
+		text-underline-offset: 3px;
+	}
+	.profile-btn:hover {
+		filter: brightness(1.15);
 		text-decoration-color: currentColor;
 	}
 

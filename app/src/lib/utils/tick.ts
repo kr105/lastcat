@@ -78,6 +78,72 @@ export function playTick(opts: TickOpts = {}) {
 	osc.stop(now + dur + 0.02);
 }
 
+// Heartbeat thump used in the final seconds. Two close low pulses
+// (lub-dub) per call, sine wave so it feels physical instead of arcadey.
+// Caller is responsible for cadence; one call per second is the
+// intended use.
+export function playHeartbeat() {
+	const c = getCtx();
+	if (!c) return;
+	if (c.state === 'suspended') c.resume().catch(() => {});
+
+	const now = c.currentTime;
+	const beats: Array<{ f: number; t: number; peak: number; dur: number }> = [
+		{ f: 90, t: 0.00, peak: 0.55, dur: 0.16 },
+		{ f: 70, t: 0.18, peak: 0.42, dur: 0.20 },
+	];
+	for (const b of beats) {
+		const osc = c.createOscillator();
+		const gain = c.createGain();
+		osc.type = 'sine';
+		osc.frequency.setValueAtTime(b.f, now + b.t);
+		gain.gain.setValueAtTime(0, now + b.t);
+		gain.gain.linearRampToValueAtTime(b.peak, now + b.t + 0.012);
+		gain.gain.exponentialRampToValueAtTime(0.0001, now + b.t + b.dur);
+		osc.connect(gain);
+		gain.connect(c.destination);
+		osc.start(now + b.t);
+		osc.stop(now + b.t + b.dur + 0.02);
+	}
+}
+
+// Tone derived deterministically from a Solana pubkey, played when
+// that player's entry hits the live feed. Same wallet always sounds
+// the same, so the stream becomes recognizable to repeat watchers.
+// Uses a pentatonic scale so any combination is consonant.
+const ENTRY_SCALE = [392, 440, 523, 587, 659, 784, 880, 1047]; // G4..C6 pentatonic
+export function playEntryChime(pubkeyB58: string) {
+	const c = getCtx();
+	if (!c) return;
+	if (c.state === 'suspended') c.resume().catch(() => {});
+	if (!pubkeyB58) return;
+
+	let h = 0;
+	for (let i = 0; i < pubkeyB58.length; i++) {
+		h = ((h << 5) - h + pubkeyB58.charCodeAt(i)) | 0;
+	}
+	const idx = Math.abs(h) % ENTRY_SCALE.length;
+	const harmonic = ENTRY_SCALE[idx];
+	const overtone = ENTRY_SCALE[(idx + 2) % ENTRY_SCALE.length];
+
+	const now = c.currentTime;
+	const playTone = (freq: number, delay: number, peak: number, dur: number) => {
+		const osc = c.createOscillator();
+		const gain = c.createGain();
+		osc.type = 'triangle';
+		osc.frequency.setValueAtTime(freq, now + delay);
+		gain.gain.setValueAtTime(0, now + delay);
+		gain.gain.linearRampToValueAtTime(peak, now + delay + 0.008);
+		gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+		osc.connect(gain);
+		gain.connect(c.destination);
+		osc.start(now + delay);
+		osc.stop(now + delay + dur + 0.02);
+	};
+	playTone(harmonic, 0, 0.18, 0.28);
+	playTone(overtone, 0.06, 0.10, 0.22);
+}
+
 // Loud multi-beep alarm used when someone steals the Last Cat spot
 // from the connected wallet. Deliberately longer and more aggressive
 // than playTick so it cuts through whatever the user is doing. Two

@@ -2,16 +2,28 @@
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
 	import { isActive, entryCount, winnerAmount, round } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
+	import { balanceStore, playerBalance, playerBalanceRaw } from '$lib/stores/balance';
 	import { track } from '$lib/analytics/events';
 	import { toastStore } from '$lib/stores/toast';
 	import { calcTimeExtension } from '$lib/utils/timer';
 	import { formatTokenAmountFull, formatTimerReset } from '$lib/utils/format';
-	import { DECIMALS, ENTRY_FEE_DISPLAY } from '$lib/solana/constants';
+	import { DECIMALS, ENTRY_FEE_DISPLAY, TRADE_LINKS } from '$lib/solana/constants';
 	import { sendEnterRound } from '$lib/solana/actions';
 	import { translateTxError } from '$lib/utils/txError';
 	import type { CTAState } from '$lib/types';
 
 	let confirming = $state(false);
+
+	// Entry fee in raw token units. Mirrors the on-chain min_buy
+	// (1000 * 10^DECIMALS), defined once at initialize_game.
+	const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
+	// Wait for the first balance fetch before deciding "insufficient".
+	// Without this gate, the warning flickers on for ~200ms after
+	// connecting while the RPC call is in flight.
+	let balanceKnown = $derived($balanceStore.lastUpdated > 0);
+	let insufficientFunds = $derived(
+		$isConnected && balanceKnown && $playerBalanceRaw < ENTRY_FEE_RAW
+	);
 
 	// Show the CTA whenever the chain says the round is active. We
 	// explicitly do NOT gate on `secondsLeft > 0`: the Solana slot
@@ -30,10 +42,11 @@
 	let ctaState: CTAState = $derived.by(() => {
 		if (!$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
+		if (insufficientFunds) return 'enter'; // visually still gold; copy + click handler differ
 		// Treat the 15-seconds-left band AND the post-zero waiting
 		// phase as "critical" visually. `secondsLeft === -1` is the
 		// "waiting for first entry" sentinel (fresh round, deadline=0)
-		// — that's not urgent, so keep it out of the critical branch.
+		// is not urgent, so keep it out of the critical branch.
 		if ($secondsLeft >= 0 && $secondsLeft < 15) return 'enter-critical';
 		return 'enter';
 	});
@@ -48,6 +61,19 @@
 		return '';
 	});
 
+	// Secondary "odds" line. If you enter now, the next contender has
+	// exactly this many seconds to dethrone you before you collect the
+	// pot. With the 5s floor on a high-entry round this becomes a
+	// hairtrigger window, which is the point.
+	let oddsInfo: string = $derived.by(() => {
+		if (ctaState !== 'enter' && ctaState !== 'enter-critical') return '';
+		const reset = calcTimeExtension($entryCount + 1);
+		if (reset <= 5) {
+			return `Enter now and the next cat has only ${reset}s to reply`;
+		}
+		return `Enter now and the next cat has ${formatTimerReset(reset)} to reply`;
+	});
+
 	async function handleClick() {
 		if (ctaState === 'not-connected') {
 			track('wallet_connect_click', { from: 'sticky_cta' });
@@ -56,6 +82,15 @@
 		}
 		if (ctaState !== 'enter' && ctaState !== 'enter-critical') {
 			// 'confirming' is the only other state and it's non-actionable.
+			return;
+		}
+		if (insufficientFunds) {
+			// Open Pump.fun in a new tab so the user can buy more.
+			track('insufficient_funds_click', {
+				balance: $playerBalanceRaw,
+				needed: ENTRY_FEE_RAW,
+			});
+			window.open(TRADE_LINKS.pumpfun, '_blank', 'noopener');
 			return;
 		}
 		const pk = $publicKey;
@@ -74,6 +109,9 @@
 				round: $round,
 				signature: sig,
 			});
+			// Refresh wallet balance so the new value (old minus 1,000)
+			// shows up immediately instead of after the next 15s poll tick.
+			balanceStore.refresh().catch(() => {});
 			toastStore.show({
 				type: 'success',
 				text: '👑 Entry submitted!',
@@ -113,12 +151,27 @@
 	{#if subInfo}
 		<div class="cta-subinfo">{subInfo}</div>
 	{/if}
+	{#if oddsInfo}
+		<div class="cta-odds" class:cta-odds-critical={ctaState === 'enter-critical'}>{oddsInfo}</div>
+	{/if}
+	{#if $isConnected && balanceKnown}
+		<div
+			class="cta-balance"
+			class:cta-balance-low={insufficientFunds}
+		>
+			Wallet · <span class="mono">{formatTokenAmountFull($playerBalanceRaw, DECIMALS)} $CATCOIN</span>
+			{#if insufficientFunds}
+				<span class="cta-balance-warn">need {ENTRY_FEE_DISPLAY}</span>
+			{/if}
+		</div>
+	{/if}
 
 	<button
 		class="cta-button"
-		class:cta-gold={ctaState === 'enter'}
-		class:cta-red={ctaState === 'enter-critical'}
-		class:cta-pulse={ctaState === 'enter' || ctaState === 'enter-critical'}
+		class:cta-gold={ctaState === 'enter' && !insufficientFunds}
+		class:cta-red={ctaState === 'enter-critical' && !insufficientFunds}
+		class:cta-buy={insufficientFunds}
+		class:cta-pulse={(ctaState === 'enter' || ctaState === 'enter-critical') && !insufficientFunds}
 		class:cta-confirming={ctaState === 'confirming'}
 		disabled={ctaState === 'confirming'}
 		onclick={handleClick}
@@ -127,6 +180,8 @@
 			Connect wallet to play
 		{:else if ctaState === 'confirming'}
 			Confirming...
+		{:else if insufficientFunds}
+			Buy $CATCOIN to enter →
 		{:else if ctaState === 'enter'}
 			⚡ Enter · {ENTRY_FEE_DISPLAY} $CATCOIN
 		{:else if ctaState === 'enter-critical'}
@@ -151,8 +206,48 @@
 	.cta-subinfo {
 		font-size: 12px;
 		color: var(--text-muted);
+		margin-bottom: 4px;
+		font-family: var(--font-mono);
+	}
+
+	.cta-odds {
+		font-size: 11px;
+		color: var(--accent-cyan);
 		margin-bottom: 8px;
 		font-family: var(--font-mono);
+		letter-spacing: 0.4px;
+	}
+
+	.cta-odds-critical {
+		color: var(--critical-red);
+		font-weight: 700;
+	}
+
+	.cta-balance {
+		font-size: 11px;
+		color: var(--text-muted);
+		margin-bottom: 8px;
+		font-family: var(--font-mono);
+	}
+
+	.cta-balance-low {
+		color: var(--warning-orange, #f59e0b);
+	}
+
+	.cta-balance-warn {
+		margin-left: 6px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: rgba(245, 158, 11, 0.15);
+		border: 1px solid rgba(245, 158, 11, 0.4);
+		font-size: 10px;
+		letter-spacing: 0.5px;
+		text-transform: uppercase;
+	}
+
+	.cta-buy {
+		background: linear-gradient(135deg, #67e8f9, #06b6d4);
+		color: #001318;
 	}
 
 	.cta-button {
