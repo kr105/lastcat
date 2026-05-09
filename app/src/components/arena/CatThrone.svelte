@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
+	import { timerUrgency, secondsLeft } from '$lib/stores/clock';
 	import { recentFeed } from '$lib/stores/feed';
 	import { truncateAddress, solscanAddress } from '$lib/utils/format';
 	import { PublicKey } from '@solana/web3.js';
@@ -31,10 +32,11 @@
 	// Visible during waiting and active states. Between-rounds renders
 	// a different view via the parent, not this component.
 	let visible = $derived($isActive);
+	let critical = $derived($timerUrgency === 'critical' && $secondsLeft > 0);
 </script>
 
 {#if visible}
-<div class="throne" class:throne-you={isYou} class:throne-empty={!hasLeader}>
+<div class="throne" class:throne-you={isYou} class:throne-empty={!hasLeader} class:throne-critical={critical}>
 	<div class="halo" aria-hidden="true"></div>
 	<div class="crown" aria-hidden="true">👑</div>
 
@@ -155,5 +157,8 @@
 	@keyframes throne-pulse {
 		0%, 100% { opacity: 1; }
 		50% { opacity: 0.7; }
+	}
+	.throne-critical .avatar-wrap {
+		animation: shake 0.3s ease-in-out infinite;
 	}
 </style>

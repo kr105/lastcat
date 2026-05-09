@@ -2,6 +2,7 @@
 	import { potAmount, isActive, deadline, seedAmount } from '$lib/stores/game';
 	import { formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
+	import { timerUrgency } from '$lib/stores/clock';
 
 	// Three live variants:
 	//   waiting (deadline === 0):   show seed_amount as STARTING POT
@@ -11,10 +12,11 @@
 	let live = $derived($isActive);
 	let label = $derived(waiting ? 'STARTING POT' : 'PRIZE POOL');
 	let value = $derived(waiting ? $seedAmount : $potAmount);
+	let critical = $derived($timerUrgency === 'critical');
 </script>
 
 {#if live}
-<div class="flag" class:flag-waiting={waiting}>
+<div class="flag" class:flag-waiting={waiting} class:flag-critical={critical}>
 	<div class="halo" aria-hidden="true"></div>
 	<div class="label mono">{label}</div>
 	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}</div>
@@ -76,4 +78,10 @@
 	@media (max-width: 360px) {
 		.value { font-size: 36px; }
 	}
+	.flag-critical {
+		border-color: rgba(248, 113, 113, 0.55);
+		box-shadow: 0 0 32px rgba(248, 113, 113, 0.22);
+		animation: pulse 1s ease-in-out infinite;
+	}
+	.flag-critical .value { color: var(--critical-red); }
 </style>
