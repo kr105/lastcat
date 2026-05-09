@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { clockStore } from '$lib/stores/clock';
+	import { isActive, seedAmount } from '$lib/stores/game';
+	import { formatTokenAmountFull } from '$lib/utils/format';
+	import { DECIMALS } from '$lib/solana/constants';
 	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
 	import Flag from '../../components/arena/Flag.svelte';
 	import CatThrone from '../../components/arena/CatThrone.svelte';
@@ -33,7 +36,20 @@
 				<span class="pole"></span>
 			</div>
 			<div class="cat-slot"><CatThrone /></div>
-			<div class="queue-slot"><ChallengerQueue /></div>
+			<div class="queue-slot">
+				{#if $isActive}
+					<ChallengerQueue />
+				{:else}
+					<div class="stay-tuned mono">
+						<span class="dot"></span>
+						{#if $seedAmount > 0}
+							next round seeded with {formatTokenAmountFull($seedAmount, DECIMALS)} $CATCOIN, starting soon
+						{:else}
+							stay tuned, a new round will begin soon
+						{/if}
+					</div>
+				{/if}
+			</div>
 			<div class="timer-slot"><ArenaTimer /></div>
 		</div>
 
@@ -129,5 +145,26 @@
 
 	@media (min-width: 700px) {
 		.arena-rail { display: block; }
+	}
+
+	.stay-tuned {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		padding: 8px 14px;
+		border-radius: 999px;
+		background: rgba(103, 232, 249, 0.06);
+		border: 1px dashed rgba(103, 232, 249, 0.3);
+		color: var(--accent-cyan);
+		font-size: 11px;
+		letter-spacing: 1px;
+		text-transform: uppercase;
+	}
+	.dot {
+		width: 7px; height: 7px;
+		border-radius: 50%;
+		background: var(--accent-cyan);
+		box-shadow: 0 0 10px currentColor;
+		animation: pulse 1.4s ease-in-out infinite;
 	}
 </style>
