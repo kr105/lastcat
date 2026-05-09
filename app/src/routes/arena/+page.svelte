@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { clockStore } from '$lib/stores/clock';
+	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -12,7 +13,9 @@
 </script>
 
 <div class="arena">
-	<header class="arena-top"><span>top strip</span></header>
+	<header class="arena-top">
+		<ArenaTopStrip />
+	</header>
 
 	<div class="arena-stage">
 		<aside class="arena-rail left"><span>left rail (desktop)</span></aside>
