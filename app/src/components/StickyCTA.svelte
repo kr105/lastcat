@@ -31,7 +31,7 @@
 	// even past the on-chain deadline the program keeps accepting
 	// entries until `claim_pot` actually runs (cranker grace window
 	// + RPC latency). Hiding the button at local 00:00 locks users
-	// out of entries the chain would happily accept — that was a
+	// out of entries the chain would happily accept. that was a
 	// real incident where players "lost" rounds they thought they
 	// were in time for.
 	//
@@ -118,14 +118,14 @@
 				duration: 4000,
 			});
 			console.log('enter_round tx:', sig);
-			// We intentionally don't await confirmation — the live
+			// We intentionally don't await confirmation. the live
 			// onAccountChange subscription will reflect the new state as
 			// soon as the chain commits. Drop the confirming flag now so
 			// the next entry can be queued (the user might want to retry
 			// or stack entries quickly in the final seconds).
 		} catch (err) {
 			const translated = translateTxError(err);
-			// Log the raw error unconditionally — even user cancellations
+			// Log the raw error unconditionally. even user cancellations
 			// can be useful when debugging a flaky wallet popup.
 			console.error('enter_round failed:', err);
 			track('enter_round_failed', {
