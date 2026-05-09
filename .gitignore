@@ -8,6 +8,7 @@ ops/keys/
 .env.*
 !.env.example
 
-# Local tooling / agent state — not shared across machines.
+# Local tooling / agent state. Not shared across machines.
 .claude/
 .codex
+.superpowers/
