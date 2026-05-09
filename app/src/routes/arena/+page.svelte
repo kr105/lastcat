@@ -107,20 +107,6 @@
 		z-index: 1;
 	}
 
-	/* Layer placeholders. Each will be replaced by a component in a later task. */
-	.layer {
-		border: 1px dashed rgba(255, 255, 255, 0.08);
-		border-radius: var(--radius-sm);
-		padding: 12px;
-		color: var(--text-muted);
-		font-family: var(--font-mono);
-		font-size: 12px;
-		letter-spacing: 1px;
-		text-transform: uppercase;
-		text-align: center;
-		position: relative;
-		z-index: 1;
-	}
 	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }
 	.pole-slot {
 		flex: 0 0 50px;
