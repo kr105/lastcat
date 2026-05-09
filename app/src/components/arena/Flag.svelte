@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { potAmount, isActive, deadline, seedAmount } from '$lib/stores/game';
-	import { secondsLeft } from '$lib/stores/clock';
 	import { formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 
@@ -9,7 +8,7 @@
 	//   active  (deadline > 0):     show pot_amount as PRIZE POOL
 	//   between rounds:             handled by the parent (different render entirely)
 	let waiting = $derived($isActive && $deadline === 0);
-	let live = $derived($isActive && ($deadline === 0 || $secondsLeft >= -2));
+	let live = $derived($isActive);
 	let label = $derived(waiting ? 'STARTING POT' : 'PRIZE POOL');
 	let value = $derived(waiting ? $seedAmount : $potAmount);
 </script>
