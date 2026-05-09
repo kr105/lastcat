@@ -62,12 +62,14 @@
 		<div class="queue">
 			{#each $recentFeed.slice(0, 7) as entry, i (entry.txSignature)}
 				<button
+					type="button"
 					class="seat"
 					class:seat-you={isYou(entry.player)}
 					class:seat-streak={streak && entry.player === streak.player && i < streak.count}
 					style="--rank: {i};"
 					onclick={() => profileStore.show(entry.player)}
 					title={truncateAddress(entry.player)}
+					aria-label={truncateAddress(entry.player)}
 				>
 					<PubkeyAvatar pubkey={entry.player} size={32} />
 				</button>
