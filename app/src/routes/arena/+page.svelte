@@ -2,6 +2,7 @@
 	import { onMount, onDestroy } from 'svelte';
 	import { clockStore } from '$lib/stores/clock';
 	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
+	import Flag from '../../components/arena/Flag.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -21,7 +22,7 @@
 		<aside class="arena-rail left"><span>left rail (desktop)</span></aside>
 
 		<div class="arena-scene">
-			<section class="layer flag"><span>flag</span></section>
+			<div class="flag-slot"><Flag /></div>
 			<section class="layer pole"><span>pole</span></section>
 			<section class="layer cat"><span>cat throne</span></section>
 			<section class="layer hill" aria-hidden="true"><span>hill</span></section>
@@ -110,7 +111,7 @@
 		text-transform: uppercase;
 		text-align: center;
 	}
-	.flag  { flex: 0 0 140px; }
+	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }
 	.pole  { flex: 0 0 50px; }
 	.cat   { flex: 0 0 120px; }
 	.hill  { flex: 0 0 0; }
