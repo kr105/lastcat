@@ -26,7 +26,9 @@
 		<div class="arena-scene">
 			<Hill />
 			<div class="flag-slot"><Flag /></div>
-			<section class="layer pole"><span>pole</span></section>
+			<div class="pole-slot" aria-hidden="true">
+				<span class="pole"></span>
+			</div>
 			<div class="cat-slot"><CatThrone /></div>
 			<section class="layer queue"><span>challenger queue</span></section>
 			<section class="layer timer"><span>arena timer</span></section>
@@ -118,7 +120,20 @@
 		z-index: 1;
 	}
 	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }
-	.pole  { flex: 0 0 50px; }
+	.pole-slot {
+		flex: 0 0 50px;
+		display: flex;
+		justify-content: center;
+		align-items: center;
+		position: relative;
+		z-index: 1;
+	}
+	.pole {
+		display: block;
+		width: 2px;
+		height: 100%;
+		background: linear-gradient(to bottom, rgba(250, 204, 21, 0.55), rgba(103, 232, 249, 0.35));
+	}
 	.cat-slot { flex: 0 0 120px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 	.queue { flex: 0 0 80px; }
 	.timer { flex: 0 0 100px; }
