@@ -5,6 +5,7 @@
 	import Flag from '../../components/arena/Flag.svelte';
 	import CatThrone from '../../components/arena/CatThrone.svelte';
 	import Hill from '../../components/arena/Hill.svelte';
+	import ChallengerQueue from '../../components/arena/ChallengerQueue.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -30,7 +31,7 @@
 				<span class="pole"></span>
 			</div>
 			<div class="cat-slot"><CatThrone /></div>
-			<section class="layer queue"><span>challenger queue</span></section>
+			<div class="queue-slot"><ChallengerQueue /></div>
 			<section class="layer timer"><span>arena timer</span></section>
 		</div>
 
@@ -135,7 +136,7 @@
 		background: linear-gradient(to bottom, rgba(250, 204, 21, 0.55), rgba(103, 232, 249, 0.35));
 	}
 	.cat-slot { flex: 0 0 120px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
-	.queue { flex: 0 0 80px; }
+	.queue-slot { flex: 0 0 80px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 	.timer { flex: 0 0 100px; }
 
 	@media (min-width: 700px) {
