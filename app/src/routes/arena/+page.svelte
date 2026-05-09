@@ -6,6 +6,7 @@
 	import CatThrone from '../../components/arena/CatThrone.svelte';
 	import Hill from '../../components/arena/Hill.svelte';
 	import ChallengerQueue from '../../components/arena/ChallengerQueue.svelte';
+	import ArenaTimer from '../../components/arena/ArenaTimer.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -32,7 +33,7 @@
 			</div>
 			<div class="cat-slot"><CatThrone /></div>
 			<div class="queue-slot"><ChallengerQueue /></div>
-			<section class="layer timer"><span>arena timer</span></section>
+			<div class="timer-slot"><ArenaTimer /></div>
 		</div>
 
 		<aside class="arena-rail right"><span>right rail (desktop)</span></aside>
@@ -137,7 +138,7 @@
 	}
 	.cat-slot { flex: 0 0 120px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 	.queue-slot { flex: 0 0 80px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
-	.timer { flex: 0 0 100px; }
+	.timer-slot { flex: 0 0 100px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 
 	@media (min-width: 700px) {
 		.arena-rail { display: block; }
