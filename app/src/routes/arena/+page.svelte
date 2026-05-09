@@ -4,6 +4,7 @@
 	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
 	import Flag from '../../components/arena/Flag.svelte';
 	import CatThrone from '../../components/arena/CatThrone.svelte';
+	import Hill from '../../components/arena/Hill.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -23,10 +24,10 @@
 		<aside class="arena-rail left"><span>left rail (desktop)</span></aside>
 
 		<div class="arena-scene">
+			<Hill />
 			<div class="flag-slot"><Flag /></div>
 			<section class="layer pole"><span>pole</span></section>
 			<div class="cat-slot"><CatThrone /></div>
-			<section class="layer hill" aria-hidden="true"><span>hill</span></section>
 			<section class="layer queue"><span>challenger queue</span></section>
 			<section class="layer timer"><span>arena timer</span></section>
 		</div>
@@ -86,6 +87,8 @@
 		justify-content: space-between;
 		gap: 8px;
 		padding: 8px 0;
+		position: relative;
+		overflow: hidden;
 	}
 
 	.arena-rail {
@@ -111,11 +114,12 @@
 		letter-spacing: 1px;
 		text-transform: uppercase;
 		text-align: center;
+		position: relative;
+		z-index: 1;
 	}
 	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }
 	.pole  { flex: 0 0 50px; }
 	.cat-slot { flex: 0 0 120px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
-	.hill  { flex: 0 0 0; }
 	.queue { flex: 0 0 80px; }
 	.timer { flex: 0 0 100px; }
 
