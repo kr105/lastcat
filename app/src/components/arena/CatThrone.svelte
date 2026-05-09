@@ -1,0 +1,159 @@
+<script lang="ts">
+	import { lastBuyer, isActive, deadline } from '$lib/stores/game';
+	import { publicKey } from '$lib/stores/wallet';
+	import { recentFeed } from '$lib/stores/feed';
+	import { truncateAddress, solscanAddress } from '$lib/utils/format';
+	import { PublicKey } from '@solana/web3.js';
+	import PubkeyAvatar from '../PubkeyAvatar.svelte';
+
+	// Same defensive check as PrizePoolCard.svelte: the on-chain
+	// last_buyer is Pubkey::default between rounds and at the start of
+	// a fresh round, which renders as a valid base58 string but means
+	// "no one yet". Always compare to PublicKey.default before showing.
+	let hasLeader = $derived(
+		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
+	);
+	let leaderKey = $derived(hasLeader ? $lastBuyer!.toBase58() : '');
+	let isYou = $derived(
+		hasLeader && $publicKey ? $publicKey.equals($lastBuyer!) : false
+	);
+
+	// Count *your* entries this round. Re-derived from the recentFeed
+	// buffer the same way the LiveFeed component does. With a 50-entry
+	// buffer this undercounts only on rounds with >50 entries; that is
+	// the same trade-off accepted elsewhere in the app.
+	let yourEntries = $derived(
+		$publicKey
+			? $recentFeed.filter((e) => e.player === $publicKey!.toBase58()).length
+			: 0
+	);
+
+	// Visible during waiting and active states. Between-rounds renders
+	// a different view via the parent, not this component.
+	let visible = $derived($isActive && ($deadline === 0 || $deadline > 0));
+</script>
+
+{#if visible}
+<div class="throne" class:throne-you={isYou} class:throne-empty={!hasLeader}>
+	<div class="halo" aria-hidden="true"></div>
+	<div class="crown" aria-hidden="true">👑</div>
+
+	<div class="avatar-wrap">
+		{#if hasLeader}
+			<PubkeyAvatar pubkey={leaderKey} size={96} />
+		{:else}
+			<div class="silhouette"></div>
+		{/if}
+	</div>
+
+	<div class="label">
+		{#if isYou}
+			<div class="you mono">YOU ARE THE LAST CAT</div>
+			{#if yourEntries > 0}
+				<div class="sub mono">your entries this round: {yourEntries}</div>
+			{/if}
+		{:else if hasLeader}
+			<a class="addr mono" href={solscanAddress(leaderKey)} target="_blank" rel="noopener noreferrer">
+				{truncateAddress(leaderKey)} ↗
+			</a>
+			<div class="sub mono muted">current king</div>
+		{:else}
+			<div class="empty">be the first to plant your flag</div>
+		{/if}
+	</div>
+</div>
+{/if}
+
+<style>
+	.throne {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		padding: 8px 0;
+	}
+	.halo {
+		position: absolute;
+		top: 50%; left: 50%;
+		transform: translate(-50%, -50%);
+		width: 200px;
+		height: 200px;
+		background: radial-gradient(circle, rgba(250, 204, 21, 0.18), transparent 60%);
+		pointer-events: none;
+	}
+	.throne-you .halo {
+		background: radial-gradient(circle, rgba(250, 204, 21, 0.32), transparent 60%);
+		animation: throne-pulse 2s ease-in-out infinite;
+	}
+	.throne-empty .halo {
+		background: radial-gradient(circle, rgba(103, 232, 249, 0.10), transparent 60%);
+	}
+
+	.crown {
+		font-size: 20px;
+		filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.55));
+		position: relative;
+		z-index: 1;
+		margin-bottom: -4px;
+	}
+	.throne-empty .crown { opacity: 0.25; filter: none; }
+
+	.avatar-wrap {
+		position: relative;
+		z-index: 1;
+		border-radius: 50%;
+		padding: 3px;
+		background: rgba(250, 204, 21, 0.5);
+		box-shadow: 0 0 20px rgba(250, 204, 21, 0.25);
+	}
+	.throne-empty .avatar-wrap {
+		background: rgba(103, 232, 249, 0.4);
+		box-shadow: none;
+	}
+
+	.silhouette {
+		width: 96px;
+		height: 96px;
+		border-radius: 50%;
+		background: var(--surface);
+		border: 2px dashed rgba(103, 232, 249, 0.6);
+	}
+
+	.label {
+		text-align: center;
+		position: relative;
+		z-index: 1;
+	}
+	.you {
+		color: var(--accent-gold);
+		font-weight: 800;
+		font-size: 12px;
+		letter-spacing: 2px;
+	}
+	.sub {
+		font-size: 11px;
+		color: var(--text-muted);
+		letter-spacing: 0.6px;
+		margin-top: 2px;
+	}
+	.sub.muted { color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; }
+	.addr {
+		color: var(--accent-cyan);
+		font-size: 13px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.addr:hover { text-decoration: underline; }
+	.empty {
+		color: var(--text-muted);
+		font-style: italic;
+		font-size: 12px;
+	}
+
+	@keyframes throne-pulse {
+		0%, 100% { opacity: 1; }
+		50% { opacity: 0.7; }
+	}
+</style>
