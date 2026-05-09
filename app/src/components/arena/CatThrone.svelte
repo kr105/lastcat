@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { lastBuyer, isActive, deadline } from '$lib/stores/game';
+	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { recentFeed } from '$lib/stores/feed';
 	import { truncateAddress, solscanAddress } from '$lib/utils/format';
@@ -30,7 +30,7 @@
 
 	// Visible during waiting and active states. Between-rounds renders
 	// a different view via the parent, not this component.
-	let visible = $derived($isActive && ($deadline === 0 || $deadline > 0));
+	let visible = $derived($isActive);
 </script>
 
 {#if visible}
