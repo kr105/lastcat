@@ -7,6 +7,7 @@
 	import Hill from '../../components/arena/Hill.svelte';
 	import ChallengerQueue from '../../components/arena/ChallengerQueue.svelte';
 	import ArenaTimer from '../../components/arena/ArenaTimer.svelte';
+	import StickyCTA from '../../components/StickyCTA.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -39,7 +40,7 @@
 		<aside class="arena-rail right"><span>right rail (desktop)</span></aside>
 	</div>
 
-	<footer class="arena-cta"><span>cta</span></footer>
+	<footer class="arena-cta"><StickyCTA /></footer>
 </div>
 
 <style>
