@@ -1,8 +1,3 @@
-<!--
-	The /arena route: single-viewport game surface. Live wiring (WS,
-	history load, balance polling) is bootstrapped by the root layout
-	when the path matches `/arena`. This file is the visual shell only.
--->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { clockStore } from '$lib/stores/clock';
@@ -17,9 +12,24 @@
 </script>
 
 <div class="arena">
-	<p style="color: var(--text-muted); padding: 24px; text-align: center;">
-		Arena scaffold. Layers will land here task by task.
-	</p>
+	<header class="arena-top"><span>top strip</span></header>
+
+	<div class="arena-stage">
+		<aside class="arena-rail left"><span>left rail (desktop)</span></aside>
+
+		<div class="arena-scene">
+			<section class="layer flag"><span>flag</span></section>
+			<section class="layer pole"><span>pole</span></section>
+			<section class="layer cat"><span>cat throne</span></section>
+			<section class="layer hill" aria-hidden="true"><span>hill</span></section>
+			<section class="layer queue"><span>challenger queue</span></section>
+			<section class="layer timer"><span>arena timer</span></section>
+		</div>
+
+		<aside class="arena-rail right"><span>right rail (desktop)</span></aside>
+	</div>
+
+	<footer class="arena-cta"><span>cta</span></footer>
 </div>
 
 <style>
@@ -27,6 +37,84 @@
 		min-height: 100vh;
 		display: flex;
 		flex-direction: column;
-		background: var(--bg);
+		background:
+			radial-gradient(ellipse at 50% 20%, rgba(250, 204, 21, 0.06), transparent 60%),
+			radial-gradient(ellipse at 80% 80%, rgba(103, 232, 249, 0.04), transparent 60%),
+			var(--bg);
+		position: relative;
+	}
+	.arena::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+		background-size: 32px 32px;
+		pointer-events: none;
+		z-index: 0;
+	}
+
+	.arena-top {
+		flex: 0 0 56px;
+		display: flex;
+		align-items: center;
+		padding: 0 16px;
+		position: relative;
+		z-index: 1;
+	}
+
+	.arena-stage {
+		flex: 1;
+		display: flex;
+		gap: 16px;
+		padding: 0 16px;
+		position: relative;
+		z-index: 1;
+	}
+
+	.arena-scene {
+		flex: 1;
+		max-width: 480px;
+		margin: 0 auto;
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 0;
+	}
+
+	.arena-rail {
+		flex: 0 0 200px;
+		display: none;
+	}
+
+	.arena-cta {
+		flex: 0 0 auto;
+		padding: 12px 16px 20px;
+		position: relative;
+		z-index: 1;
+	}
+
+	/* Layer placeholders. Each will be replaced by a component in a later task. */
+	.layer {
+		border: 1px dashed rgba(255, 255, 255, 0.08);
+		border-radius: var(--radius-sm);
+		padding: 12px;
+		color: var(--text-muted);
+		font-family: var(--font-mono);
+		font-size: 12px;
+		letter-spacing: 1px;
+		text-transform: uppercase;
+		text-align: center;
+	}
+	.flag  { flex: 0 0 140px; }
+	.pole  { flex: 0 0 50px; }
+	.cat   { flex: 0 0 120px; }
+	.hill  { flex: 0 0 0; }
+	.queue { flex: 0 0 80px; }
+	.timer { flex: 0 0 100px; }
+
+	@media (min-width: 700px) {
+		.arena-rail { display: block; }
 	}
 </style>
