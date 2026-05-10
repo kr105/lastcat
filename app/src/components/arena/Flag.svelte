@@ -10,6 +10,8 @@
 	} from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 
+	let { winBurst = false }: { winBurst?: boolean } = $props();
+
 	let waiting = $derived($isActive && $deadline === 0);
 	let active = $derived($isActive);
 	let critical = $derived($timerUrgency === 'critical');
@@ -75,7 +77,7 @@
 </script>
 
 {#if active}
-<div class="flag" class:flag-waiting={waiting} class:flag-critical={critical}>
+<div class="flag" class:flag-waiting={waiting} class:flag-critical={critical} class:flag-burst={winBurst}>
 	<div class="halo" aria-hidden="true"></div>
 	<div class="label mono">{label}</div>
 	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}</div>
@@ -186,5 +188,13 @@
 		letter-spacing: 1px;
 		margin-top: 6px;
 		position: relative;
+	}
+	.flag-burst {
+		animation: flag-burst 0.6s ease-out;
+	}
+	@keyframes flag-burst {
+		0%   { transform: scale(1); box-shadow: 0 0 24px rgba(250, 204, 21, 0.14); }
+		40%  { transform: scale(1.12); box-shadow: 0 0 64px rgba(250, 204, 21, 0.55); }
+		100% { transform: scale(1); box-shadow: 0 0 24px rgba(250, 204, 21, 0.14); }
 	}
 </style>

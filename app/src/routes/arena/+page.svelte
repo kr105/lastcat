@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { clockStore } from '$lib/stores/clock';
-	import { isActive, seedAmount } from '$lib/stores/game';
+	import { clockStore, secondsLeft } from '$lib/stores/clock';
+	import { isActive, seedAmount, round } from '$lib/stores/game';
+	import { latestSettlement } from '$lib/stores/settlement';
+	import { publicKey } from '$lib/stores/wallet';
 	import { formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
+	import { track } from '$lib/analytics/events';
 	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
 	import Flag from '../../components/arena/Flag.svelte';
 	import CatThrone from '../../components/arena/CatThrone.svelte';
@@ -11,6 +14,8 @@
 	import ChallengerQueue from '../../components/arena/ChallengerQueue.svelte';
 	import ArenaTimer from '../../components/arena/ArenaTimer.svelte';
 	import StickyCTA from '../../components/StickyCTA.svelte';
+	import ConfettiRain from '../../components/ConfettiRain.svelte';
+	import RoundEndScreen from '../../components/RoundEndScreen.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -18,6 +23,43 @@
 
 	onDestroy(() => {
 		clockStore.stop();
+	});
+
+	let showRoundEnd = $state(false);
+	let showConfetti = $state(false);
+	let endSnapshot = $state({
+		round: 0, winner: '', winnerPayout: 0, seedCut: 0, totalEntries: 0, userWon: false,
+	});
+
+	let sawTickingDownForRound = $state(0);
+	let lastShownRound = $state(0);
+
+	$effect(() => {
+		if ($isActive && $secondsLeft > 0 && $round > 0) {
+			sawTickingDownForRound = $round;
+		}
+	});
+
+	$effect(() => {
+		const settlement = $latestSettlement;
+		if (!settlement) return;
+		if (settlement.round !== sawTickingDownForRound) return;
+		if (lastShownRound === settlement.round) return;
+		if (showRoundEnd) return;
+		const pk = $publicKey;
+		const userWon = !!(pk && pk.toBase58() === settlement.winner);
+		endSnapshot = {
+			round: settlement.round,
+			winner: settlement.winner,
+			winnerPayout: settlement.winnerPayout,
+			seedCut: settlement.seedAmount,
+			totalEntries: settlement.totalEntries,
+			userWon,
+		};
+		showRoundEnd = true;
+		lastShownRound = settlement.round;
+		if (userWon) showConfetti = true;
+		track('round_end_screen_shown', { round: settlement.round, user_won: userWon });
 	});
 </script>
 
@@ -31,7 +73,7 @@
 
 		<div class="arena-scene">
 			<Hill />
-			<div class="flag-slot"><Flag /></div>
+			<div class="flag-slot"><Flag winBurst={showConfetti} /></div>
 			<div class="pole-slot" aria-hidden="true">
 				<span class="pole"></span>
 			</div>
@@ -58,6 +100,22 @@
 
 	<footer class="arena-cta"><StickyCTA /></footer>
 </div>
+
+<ConfettiRain active={showConfetti} />
+<RoundEndScreen
+	visible={showRoundEnd}
+	round={endSnapshot.round}
+	winner={endSnapshot.winner}
+	winnerPayout={endSnapshot.winnerPayout}
+	seedCut={endSnapshot.seedCut}
+	totalEntries={endSnapshot.totalEntries}
+	userWon={endSnapshot.userWon}
+	onNext={() => {
+		track('round_end_screen_dismissed', { round: endSnapshot.round });
+		showRoundEnd = false;
+		showConfetti = false;
+	}}
+/>
 
 <style>
 	.arena {
