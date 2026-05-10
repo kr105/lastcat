@@ -1,176 +1,162 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
-	import { clockStore, secondsLeft } from '$lib/stores/clock';
-	import { isActive, round } from '$lib/stores/game';
-	import { latestSettlement } from '$lib/stores/settlement';
-	import { publicKey } from '$lib/stores/wallet';
-	import { track } from '$lib/analytics/events';
-	import Navbar from '../components/Navbar.svelte';
-	import HeroTagline from '../components/HeroTagline.svelte';
-	import LifetimeStats from '../components/LifetimeStats.svelte';
+	import { onMount } from 'svelte';
+	import { historyStore } from '$lib/stores/history';
+	import { formatTokenAmountFull, truncateAddress, solscanAddress } from '$lib/utils/format';
+	import { DECIMALS } from '$lib/solana/constants';
+	import HeroTeaser from '../components/landing/HeroTeaser.svelte';
 	import ContractAddress from '../components/ContractAddress.svelte';
-	import CountdownTimer from '../components/CountdownTimer.svelte';
-	import TimerDecayBar from '../components/TimerDecayBar.svelte';
-	import PrizePoolCard from '../components/PrizePoolCard.svelte';
-	import WalletSafeNotice from '../components/WalletSafeNotice.svelte';
-	import HowItWorks from '../components/HowItWorks.svelte';
-	import LiveFeed from '../components/LiveFeed.svelte';
-	import PastRounds from '../components/PastRounds.svelte';
 	import Footer from '../components/Footer.svelte';
-	import StickyCTA from '../components/StickyCTA.svelte';
-	import Toast from '../components/Toast.svelte';
-	import ConfettiRain from '../components/ConfettiRain.svelte';
-	import RoundEndScreen from '../components/RoundEndScreen.svelte';
-	import RoundOverBanner from '../components/RoundOverBanner.svelte';
-	import ErrorBanner from '../components/ErrorBanner.svelte';
-	import AudioUnlockPrompt from '../components/AudioUnlockPrompt.svelte';
-	import DethroneAlert from '../components/DethroneAlert.svelte';
-	import EndgameFlash from '../components/EndgameFlash.svelte';
-	import WalletProfile from '../components/WalletProfile.svelte';
+	import Navbar from '../components/Navbar.svelte';
 
-	let showRoundEnd = $state(false);
-	let showConfetti = $state(false);
-
-	// Frozen snapshot of the round outcome at the moment the timer expired,
-	// so the end-screen keeps showing the right numbers even after we reset.
-	let endSnapshot = $state({
-		round: 0,
-		winner: '',
-		winnerPayout: 0,
-		seedCut: 0,
-		totalEntries: 0,
-		userWon: false,
-	});
-
+	// Lazy-load the history once so the landing has real numbers in
+	// the teaser and the winners list. The layout gate skips this on
+	// the live wiring path; here we trigger it explicitly with a
+	// one-shot REST call (history.load is REST, not WebSocket).
 	onMount(() => {
-		clockStore.start();
+		historyStore.load().catch(() => {});
 	});
 
-	// Per-round bookkeeping for the end-of-round modal. Two separate
-	// counters so we can tell apart "watched the countdown for round N"
-	// from "already showed + dismissed the end screen for round N".
-	//
-	// sawTickingDownForRound: the round number where we actually saw
-	// $secondsLeft > 0 at least once in this session. Prevents showing
-	// the celebration to someone who refreshes into an already-expired
-	// round, and prevents a stale value from leaking across rounds.
-	//
-	// lastShownRound: the round number whose end screen we already
-	// opened in this session. Without this, closing the modal would
-	// immediately reopen it because $isActive stays true until the
-	// cranker settles on-chain, and the effect reruns on every close.
-	// Session bookkeeping for the end-of-round modal.
-	//
-	// sawTickingDownForRound: the round number where we saw the clock
-	// ticking down at least once in this session. Guards against
-	// showing the celebration modal to someone who refreshed the page
-	// into an already-settled round — they didn't play, the
-	// RoundOverBanner above the fold is enough.
-	//
-	// lastShownRound: the round number whose end screen we already
-	// opened + dismissed. Without this, the effect would re-open the
-	// modal the instant the user closes it.
-	let sawTickingDownForRound = $state(0);
-	let lastShownRound = $state(0);
-
-	// Track "the user watched this round tick down".
-	$effect(() => {
-		if ($isActive && $secondsLeft > 0 && $round > 0) {
-			sawTickingDownForRound = $round;
-		}
-	});
-
-	// Reveal the end screen when the canonical `RoundWon` event lands
-	// over the WS log subscription for the round we've been watching.
-	//
-	// Using `latestSettlement` (decoded from the chain event log) as
-	// the trigger — not a local 5s timer — guarantees every client
-	// shows the exact same winner and payout. The previous design read
-	// a snapshot of live stores at `t=local_zero + 5s`, which created
-	// a race: different clients saw different WS orderings and thus
-	// different "winners". `latestSettlement` is frozen data from the
-	// chain log, identical for everyone.
-	$effect(() => {
-		const settlement = $latestSettlement;
-		if (!settlement) return;
-		if (settlement.round !== sawTickingDownForRound) return;
-		if (lastShownRound === settlement.round) return;
-		if (showRoundEnd) return;
-
-		const pk = $publicKey;
-		const userWon = !!(pk && pk.toBase58() === settlement.winner);
-
-		endSnapshot = {
-			round: settlement.round,
-			winner: settlement.winner,
-			winnerPayout: settlement.winnerPayout,
-			seedCut: settlement.seedAmount,
-			totalEntries: settlement.totalEntries,
-			userWon,
-		};
-
-		showRoundEnd = true;
-		lastShownRound = settlement.round;
-		if (userWon) showConfetti = true;
-		track('round_end_screen_shown', {
-			round: settlement.round,
-			user_won: userWon,
-		});
-	});
-
-	onDestroy(() => {
-		clockStore.stop();
-	});
+	let recent3 = $derived($historyStore.rounds.slice(0, 3));
 </script>
 
-<div class="app">
-	<ErrorBanner />
+<div class="page">
 	<Navbar />
 	<main>
-		<HeroTagline />
-		<LifetimeStats />
-		<ContractAddress />
-		<CountdownTimer />
-		<TimerDecayBar />
-		<RoundOverBanner hidden={showRoundEnd} />
-		<PrizePoolCard />
-		<WalletSafeNotice />
-		<HowItWorks />
-		<LiveFeed />
-		<PastRounds />
+		<HeroTeaser />
+
+		<section class="how">
+			<h2 class="how-title">How it works</h2>
+			<ol class="how-steps">
+				<li><span class="how-num">1</span><span>Pay 1,000 $CATCOIN to plant your flag.</span></li>
+				<li><span class="how-num">2</span><span>Each entry resets a shrinking timer (5 min down to 5 sec).</span></li>
+				<li><span class="how-num">3</span><span>Last cat when the timer hits zero wins 90% of the pot.</span></li>
+			</ol>
+		</section>
+
+		<section class="winners">
+			<h2 class="winners-title">Last winners</h2>
+			{#if recent3.length === 0}
+				<div class="winners-empty">Loading recent rounds...</div>
+			{:else}
+				<ul class="winners-list">
+					{#each recent3 as r}
+						<li class="winner-row">
+							<div class="w-left">
+								<span class="w-round mono">R#{r.round}</span>
+								<a class="w-addr mono" href={solscanAddress(r.winner)} target="_blank" rel="noopener noreferrer">
+									{truncateAddress(r.winner)}
+								</a>
+							</div>
+							<span class="w-payout mono">{formatTokenAmountFull(r.winnerPayout, DECIMALS)} $CATCOIN</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+
+		<section class="contract">
+			<ContractAddress />
+		</section>
+
 		<Footer />
 	</main>
-	<StickyCTA />
-	<AudioUnlockPrompt />
-	<DethroneAlert />
-	<EndgameFlash />
-	<WalletProfile />
-	<Toast />
-	<ConfettiRain active={showConfetti} />
-	<RoundEndScreen
-		visible={showRoundEnd}
-		round={endSnapshot.round}
-		winner={endSnapshot.winner}
-		winnerPayout={endSnapshot.winnerPayout}
-		seedCut={endSnapshot.seedCut}
-		totalEntries={endSnapshot.totalEntries}
-		userWon={endSnapshot.userWon}
-		onNext={() => {
-			track('round_end_screen_dismissed', { round: endSnapshot.round });
-			showRoundEnd = false;
-			showConfetti = false;
-		}}
-	/>
 </div>
 
 <style>
-	.app {
+	.page {
 		min-height: 100vh;
 		max-width: 100vw;
 		overflow-x: hidden;
+		background:
+			radial-gradient(ellipse at 50% 20%, rgba(250, 204, 21, 0.06), transparent 60%),
+			radial-gradient(ellipse at 80% 80%, rgba(103, 232, 249, 0.04), transparent 60%),
+			var(--bg);
+	}
+	main { padding-bottom: 40px; }
+
+	.how {
+		max-width: 560px;
+		margin: 16px auto 32px;
+		padding: 0 24px;
+	}
+	.how-title {
+		font-size: 22px;
+		font-weight: 700;
+		text-align: center;
+		margin-bottom: 16px;
+	}
+	.how-steps {
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 0;
+	}
+	.how-steps li {
+		display: flex;
+		gap: 14px;
+		align-items: center;
+		padding: 14px 16px;
+		background: var(--surface);
+		border: 1px solid var(--surface-border);
+		border-radius: var(--radius-sm);
+	}
+	.how-num {
+		width: 28px; height: 28px;
+		flex-shrink: 0;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border-radius: 50%;
+		background: var(--accent-gold);
+		color: #000;
+		font-weight: 800;
+		font-size: 14px;
 	}
 
-	main {
-		padding-bottom: 20px;
+	.winners {
+		max-width: 560px;
+		margin: 0 auto 32px;
+		padding: 0 24px;
+	}
+	.winners-title {
+		font-size: 22px;
+		font-weight: 700;
+		text-align: center;
+		margin-bottom: 16px;
+	}
+	.winners-empty {
+		text-align: center;
+		color: var(--text-muted);
+		font-size: 13px;
+		padding: 16px;
+	}
+	.winners-list {
+		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		padding: 0;
+	}
+	.winner-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		padding: 12px 14px;
+		background: var(--surface);
+		border: 1px solid var(--surface-border);
+		border-radius: var(--radius-sm);
+	}
+	.w-left { display: flex; gap: 12px; align-items: center; }
+	.w-round { color: var(--accent-gold); font-weight: 700; }
+	.w-addr { color: var(--text-secondary); text-decoration: none; }
+	.w-addr:hover { color: var(--text-primary); text-decoration: underline; }
+	.w-payout { color: var(--accent-gold); font-weight: 700; }
+
+	.contract {
+		max-width: 560px;
+		margin: 0 auto 24px;
+		padding: 0 24px;
+		text-align: center;
 	}
 </style>

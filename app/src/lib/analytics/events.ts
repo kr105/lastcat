@@ -24,6 +24,8 @@ export type AnalyticsEvent =
 	| "contract_address_copied"
 	| "footer_link_click"
 	| "share_clicked"
+	// Landing
+	| "landing_play_click"
 	// Meta
 	| "round_end_screen_shown"
 	| "round_end_screen_dismissed"
