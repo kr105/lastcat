@@ -16,6 +16,18 @@
 		goto('/arena');
 	}
 
+	// Skip the heavy video when the user has Save-Data on (cellular,
+	// metered connection) or prefers reduced motion. Both cases fall
+	// back to the static poster image. Mobile network browsers and
+	// accessibility users get a leaner, calmer page.
+	let useMotion = $state(true);
+	$effect(() => {
+		const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+		const saveData = conn?.saveData === true;
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		useMotion = !saveData && !reduce;
+	});
+
 	const embers = [
 		{ x: 8, y: 18, drift: 22, rise: 61, size: 2.4, duration: 8.4, delay: -1.2, alpha: 0.42 },
 		{ x: 15, y: 12, drift: -18, rise: 54, size: 1.8, duration: 10.2, delay: -6.8, alpha: 0.32 },
@@ -63,18 +75,24 @@
 		<img class="rubble" src="/rubble.png" alt="" aria-hidden="true" />
 
 		<div class="champion-rig">
-			<video
-				class="champion"
-				autoplay
-				muted
-				loop
-				playsinline
-				poster="/hero-cat-flag.webp"
-				aria-hidden="true"
-			>
-				<source src="/hero-cat-flag.webm" type="video/webm" />
-				<img class="champion-fallback" src="/hero-cat-flag.png" alt="" />
-			</video>
+			{#if useMotion}
+				<video
+					class="champion"
+					autoplay
+					muted
+					loop
+					playsinline
+					preload="metadata"
+					poster="/hero-cat-flag.webp"
+					aria-hidden="true"
+				>
+					<source media="(max-width: 768px)" src="/hero-cat-flag-mobile.webm" type="video/webm" />
+					<source src="/hero-cat-flag.webm" type="video/webm" />
+					<img class="champion-fallback" src="/hero-cat-flag.png" alt="" />
+				</video>
+			{:else}
+				<img class="champion" src="/hero-cat-flag.webp" alt="" aria-hidden="true" />
+			{/if}
 		</div>
 
 		<div class="title-overlay" aria-hidden="true">
