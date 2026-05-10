@@ -33,6 +33,34 @@
 	// a different view via the parent, not this component.
 	let visible = $derived($isActive);
 	let critical = $derived($timerUrgency === 'critical' && $secondsLeft > 0);
+
+	// Track the previous leader to detect a transition. When the
+	// connected user WAS the leader and is no longer, fire a 600ms
+	// dethrone flash on the throne.
+	let prevLeader = $state('');
+	let dethroned = $state(false);
+	let dethroneTimer: ReturnType<typeof setTimeout> | null = null;
+
+	$effect(() => {
+		const cur = leaderKey;
+		const me = $publicKey?.toBase58() ?? '';
+		if (prevLeader && prevLeader === me && cur && cur !== me) {
+			dethroned = true;
+			if (dethroneTimer) clearTimeout(dethroneTimer);
+			dethroneTimer = setTimeout(() => { dethroned = false; }, 600);
+		}
+		prevLeader = cur;
+	});
+	$effect(() => () => { if (dethroneTimer) clearTimeout(dethroneTimer); });
+
+	// Brief scale pulse when the leader changes to anyone (not just on
+	// dethrone). 220ms, ease-out.
+	let plantPulse = $state(0);
+	$effect(() => {
+		const cur = leaderKey;
+		if (!cur) return;
+		plantPulse = plantPulse + 1;
+	});
 </script>
 
 {#if visible}
@@ -40,13 +68,15 @@
 	<div class="halo" aria-hidden="true"></div>
 	<div class="crown" aria-hidden="true">👑</div>
 
-	<div class="avatar-wrap">
-		{#if hasLeader}
-			<PubkeyAvatar pubkey={leaderKey} size={96} />
-		{:else}
-			<div class="silhouette"></div>
-		{/if}
-	</div>
+	{#key plantPulse}
+		<div class="avatar-wrap planting" class:dethroned>
+			{#if hasLeader}
+				<PubkeyAvatar pubkey={leaderKey} size={96} />
+			{:else}
+				<div class="silhouette"></div>
+			{/if}
+		</div>
+	{/key}
 
 	<div class="label">
 		{#if isYou}
@@ -160,5 +190,21 @@
 	}
 	.throne-critical .avatar-wrap {
 		animation: shake 0.3s ease-in-out infinite;
+	}
+	.avatar-wrap.planting {
+		animation: plant-pulse 0.22s ease-out;
+	}
+	.avatar-wrap.dethroned {
+		animation: dethrone-flash 0.6s ease-out;
+	}
+	@keyframes plant-pulse {
+		0%   { transform: scale(1); }
+		50%  { transform: scale(1.08); }
+		100% { transform: scale(1); }
+	}
+	@keyframes dethrone-flash {
+		0%   { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.6); }
+		30%  { box-shadow: 0 0 28px 6px rgba(248, 113, 113, 0.7); }
+		100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0); }
 	}
 </style>

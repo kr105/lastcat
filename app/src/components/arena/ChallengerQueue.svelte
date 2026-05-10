@@ -6,6 +6,7 @@
 	import { playEntryChime } from '$lib/utils/tick';
 	import { truncateAddress } from '$lib/utils/format';
 	import PubkeyAvatar from '../PubkeyAvatar.svelte';
+	import { fly } from 'svelte/transition';
 
 	// Streak detection. Mirrors the logic in LiveFeed.svelte: count
 	// consecutive entries by the same player starting from the most
@@ -70,6 +71,8 @@
 					onclick={() => profileStore.show(entry.player)}
 					title={truncateAddress(entry.player)}
 					aria-label={truncateAddress(entry.player)}
+					in:fly|global={{ y: 24, duration: mounted && i === 0 ? 280 : 0, opacity: 0 }}
+					out:fly|global={{ y: 12, duration: 200, opacity: 0 }}
 				>
 					<PubkeyAvatar pubkey={entry.player} size={32} />
 				</button>
