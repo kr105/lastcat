@@ -75,9 +75,11 @@
 	main { padding-bottom: 40px; }
 
 	.how {
+		width: 100%;
 		max-width: 560px;
 		margin: 16px auto 32px;
 		padding: 0 24px;
+		box-sizing: border-box;
 	}
 	.how-title {
 		font-size: 22px;
@@ -115,9 +117,11 @@
 	}
 
 	.winners {
+		width: 100%;
 		max-width: 560px;
 		margin: 0 auto 32px;
 		padding: 0 24px;
+		box-sizing: border-box;
 	}
 	.winners-title {
 		font-size: 22px;
@@ -154,9 +158,11 @@
 	.w-payout { color: var(--accent-gold); font-weight: 700; }
 
 	.contract {
+		width: 100%;
 		max-width: 560px;
 		margin: 0 auto 24px;
 		padding: 0 24px;
+		box-sizing: border-box;
 		text-align: center;
 	}
 </style>
