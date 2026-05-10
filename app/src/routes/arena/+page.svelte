@@ -22,6 +22,8 @@
 	import DethroneAlert from '../../components/DethroneAlert.svelte';
 	import EndgameFlash from '../../components/EndgameFlash.svelte';
 	import WalletProfile from '../../components/WalletProfile.svelte';
+	import SideRailLeft from '../../components/arena/SideRailLeft.svelte';
+	import SideRailRight from '../../components/arena/SideRailRight.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -76,7 +78,7 @@
 	</header>
 
 	<div class="arena-stage">
-		<aside class="arena-rail left"><span>left rail (desktop)</span></aside>
+		<aside class="arena-rail left"><SideRailLeft /></aside>
 
 		<div class="arena-scene">
 			<Hill />
@@ -102,7 +104,7 @@
 			<div class="timer-slot"><ArenaTimer /></div>
 		</div>
 
-		<aside class="arena-rail right"><span>right rail (desktop)</span></aside>
+		<aside class="arena-rail right"><SideRailRight /></aside>
 	</div>
 
 	<footer class="arena-cta"><StickyCTA /></footer>
