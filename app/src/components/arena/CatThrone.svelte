@@ -73,7 +73,7 @@
 			{#if hasLeader}
 				<PubkeyAvatar pubkey={leaderKey} size={96} />
 			{:else}
-				<div class="silhouette"></div>
+				<img class="empty-cat" src="/catlogo.jpg" alt="Catcoin logo" />
 			{/if}
 		</div>
 	{/key}
@@ -145,12 +145,13 @@
 		box-shadow: none;
 	}
 
-	.silhouette {
+	.empty-cat {
 		width: 96px;
 		height: 96px;
 		border-radius: 50%;
-		background: var(--surface);
-		border: 2px dashed rgba(103, 232, 249, 0.6);
+		object-fit: cover;
+		opacity: 0.85;
+		filter: grayscale(0.2);
 	}
 
 	.label {

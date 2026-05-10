@@ -20,26 +20,11 @@
 </script>
 
 <section class="hero">
-	<div class="scene">
-		<div class="halo"></div>
-		<div class="flag">
-			<div class="flag-label mono">{teaserLabel}</div>
-			<div class="flag-value mono">{lastPayout > 0 ? formatTokenAmountFull(lastPayout, DECIMALS) : '...'}</div>
-			<div class="flag-token mono">$CATCOIN</div>
-		</div>
-		<div class="pole" aria-hidden="true"></div>
-		<div class="cat" aria-hidden="true">
-			<div class="crown">👑</div>
-			<div class="coin"></div>
-		</div>
-		<div class="hill" aria-hidden="true"></div>
-	</div>
+	<img class="hero-img" src="/og.jpg" alt="Last Cat Standing. Be the last. Win the pot." />
 
-	<h1>Be the last one standing.<br/><span class="gold">Win the entire pot.</span></h1>
-	<p class="sub">
-		Pay 1,000 $CATCOIN to plant your flag. Each entry resets a shrinking timer.
-		When it hits zero, the last cat wins 90% of the pot.
-	</p>
+	{#if lastPayout > 0}
+		<div class="last-pot mono">LAST POT: <span class="text-gold">{formatTokenAmountFull(lastPayout, DECIMALS)}</span> $CATCOIN</div>
+	{/if}
 
 	<button class="cta" onclick={playNow}>Play now &rarr;</button>
 </section>
@@ -47,107 +32,45 @@
 <style>
 	.hero {
 		text-align: center;
-		padding: 48px 24px 32px;
-		max-width: 600px;
+		padding: 32px 24px 32px;
+		max-width: 880px;
 		margin: 0 auto;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 18px;
+		gap: 22px;
 	}
-	.scene {
-		position: relative;
-		width: 280px;
-		height: 320px;
-		margin-bottom: 8px;
-	}
-	.halo {
-		position: absolute;
-		top: 50%; left: 50%;
-		transform: translate(-50%, -50%);
-		width: 280px; height: 280px;
-		border-radius: 50%;
-		background: radial-gradient(circle, rgba(250, 204, 21, 0.18), transparent 60%);
-		pointer-events: none;
-	}
-	.flag {
-		position: absolute;
-		top: 12px; left: 50%;
-		transform: translateX(-50%);
-		width: 180px;
-		padding: 14px 12px;
-		background: var(--surface);
-		border: 1px solid rgba(250, 204, 21, 0.5);
+	.hero-img {
+		width: 100%;
+		max-width: 880px;
+		height: auto;
 		border-radius: var(--radius);
-		text-align: center;
-		box-shadow: 0 0 24px rgba(250, 204, 21, 0.18);
+		border: 1px solid var(--surface-border);
+		box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45), 0 0 60px rgba(250, 204, 21, 0.08);
 	}
-	.flag-label { font-size: 10px; letter-spacing: 1.5px; color: var(--text-muted); }
-	.flag-value { font-size: 32px; font-weight: 800; color: var(--accent-gold); margin-top: 4px; }
-	.flag-token { font-size: 10px; color: var(--text-secondary); margin-top: 2px; letter-spacing: 1px; }
-	.pole {
-		position: absolute;
-		top: 130px; left: 50%;
-		transform: translateX(-50%);
-		width: 2px; height: 60px;
-		background: linear-gradient(to bottom, rgba(250, 204, 21, 0.55), rgba(103, 232, 249, 0.35));
-	}
-	.cat {
-		position: absolute;
-		top: 195px; left: 50%;
-		transform: translateX(-50%);
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-	}
-	.crown { font-size: 18px; filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.55)); }
-	.coin {
-		width: 64px; height: 64px;
-		border-radius: 50%;
-		background: radial-gradient(circle at 30% 30%, #fafafa, #c8c8d0 50%, #6b6b73 100%);
-		border: 2px solid rgba(250, 204, 21, 0.6);
-		box-shadow: 0 0 22px rgba(250, 204, 21, 0.25);
-	}
-	.hill {
-		position: absolute;
-		bottom: 0; left: 50%;
-		transform: translateX(-50%);
-		width: 0; height: 0;
-		border-left: 130px solid transparent;
-		border-right: 130px solid transparent;
-		border-bottom: 80px solid rgba(103, 232, 249, 0.10);
-		pointer-events: none;
-	}
-
-	h1 {
-		font-size: 36px;
-		font-weight: 800;
-		line-height: 1.05;
-		color: var(--text-primary);
-	}
-	.gold { color: var(--accent-gold); }
-	.sub {
+	.last-pot {
+		font-size: 13px;
 		color: var(--text-secondary);
-		font-size: 16px;
-		line-height: 1.5;
-		max-width: 480px;
+		letter-spacing: 1.2px;
+		text-transform: uppercase;
 	}
+	.last-pot .text-gold { color: var(--accent-gold); font-weight: 800; }
 	.cta {
-		padding: 16px 32px;
+		padding: 16px 36px;
 		border-radius: var(--radius);
 		background: linear-gradient(135deg, var(--accent-gold), #f59e0b);
 		color: #000;
-		font-size: 17px;
-		font-weight: 700;
-		min-width: 220px;
+		font-size: 18px;
+		font-weight: 800;
+		letter-spacing: 0.5px;
+		min-width: 240px;
 		transition: filter 0.2s, transform 0.2s;
+		box-shadow: 0 6px 20px rgba(250, 204, 21, 0.25);
 	}
 	.cta:hover { filter: brightness(1.1); transform: translateY(-1px); }
 
 	@media (max-width: 640px) {
-		.hero { padding: 32px 16px 24px; }
-		h1 { font-size: 28px; }
-		.sub { font-size: 14px; }
+		.hero { padding: 20px 12px 24px; gap: 18px; }
+		.cta { font-size: 16px; padding: 14px 28px; }
 	}
 </style>

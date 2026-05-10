@@ -104,13 +104,15 @@
 <style>
 	.flag {
 		position: relative;
-		padding: 18px 16px 14px;
+		padding: 18px 28px 14px 16px;
 		background: var(--surface);
 		border: 1px solid rgba(250, 204, 21, 0.45);
-		border-radius: var(--radius);
+		border-top-left-radius: var(--radius);
+		border-bottom-left-radius: var(--radius);
 		text-align: center;
 		box-shadow: 0 0 24px rgba(250, 204, 21, 0.14);
 		overflow: hidden;
+		clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%);
 	}
 	.flag-waiting {
 		border-color: rgba(103, 232, 249, 0.4);
