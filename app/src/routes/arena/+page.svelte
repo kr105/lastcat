@@ -16,6 +16,12 @@
 	import StickyCTA from '../../components/StickyCTA.svelte';
 	import ConfettiRain from '../../components/ConfettiRain.svelte';
 	import RoundEndScreen from '../../components/RoundEndScreen.svelte';
+	import Toast from '../../components/Toast.svelte';
+	import ErrorBanner from '../../components/ErrorBanner.svelte';
+	import AudioUnlockPrompt from '../../components/AudioUnlockPrompt.svelte';
+	import DethroneAlert from '../../components/DethroneAlert.svelte';
+	import EndgameFlash from '../../components/EndgameFlash.svelte';
+	import WalletProfile from '../../components/WalletProfile.svelte';
 
 	onMount(() => {
 		clockStore.start();
@@ -64,6 +70,7 @@
 </script>
 
 <div class="arena">
+	<ErrorBanner />
 	<header class="arena-top">
 		<ArenaTopStrip />
 	</header>
@@ -116,6 +123,11 @@
 		showConfetti = false;
 	}}
 />
+<AudioUnlockPrompt />
+<DethroneAlert />
+<EndgameFlash />
+<WalletProfile />
+<Toast />
 
 <style>
 	.arena {
