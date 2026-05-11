@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { recentFeed, feedLoading } from '$lib/stores/feed';
 	import { isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
@@ -7,6 +8,15 @@
 	import { truncateAddress } from '$lib/utils/format';
 	import PubkeyAvatar from '../PubkeyAvatar.svelte';
 	import { fly } from 'svelte/transition';
+
+	let simMode = $derived(page.url.searchParams.get('sim') === '1');
+	let simYouKey = $state<string>('');
+	$effect(() => {
+		if (!simMode) return;
+		import('$lib/dev/simulate').then(({ SIM_YOU_KEY }) => {
+			simYouKey = SIM_YOU_KEY;
+		});
+	});
 
 	// Streak detection. Mirrors the logic in LiveFeed.svelte: count
 	// consecutive entries by the same player starting from the most
@@ -43,6 +53,7 @@
 	let visible = $derived($isActive);
 
 	function isYou(addr: string): boolean {
+		if (simMode) return addr === simYouKey;
 		return $publicKey?.toBase58() === addr;
 	}
 </script>

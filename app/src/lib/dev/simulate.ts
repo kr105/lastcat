@@ -31,31 +31,99 @@ const FAKE_PLAYERS = [
 	'So11111111111111111111111111111111111111112',
 ];
 
-function fakeSig(seed: number): string {
-	// 88 char fake signature. The store dedupes on signature, so we
-	// just need stable distinct strings.
-	return ('SIM' + seed.toString(36).padStart(85, '0')).slice(0, 88);
+// The pubkey used when the human clicks Enter in sim mode. Derived
+// from a stable 32-byte buffer so the value is guaranteed valid and
+// reproducible across reloads. Distinct from the FAKE_PLAYERS list
+// so the cat throne flips between "you" and the bots cleanly.
+const SIM_YOU_BYTES = new Uint8Array(32).fill(42);
+SIM_YOU_BYTES[0] = 0x59; // 'Y' for "you"; cosmetic
+export const SIM_YOU_PUBKEY = new PublicKey(SIM_YOU_BYTES);
+export const SIM_YOU_KEY = SIM_YOU_PUBKEY.toBase58();
+
+interface SimState {
+	round: number;
+	entryCount: number;
+	pot: number;
+	seed: number;
+	sigCounter: number;
+	botCursor: number;
+}
+
+let state: SimState = {
+	round: 12,
+	entryCount: 47,
+	pot: display(14500),
+	seed: display(1250),
+	sigCounter: 0,
+	botCursor: 0,
+};
+
+function fakeSig(prefix: string): string {
+	state.sigCounter += 1;
+	return (prefix + state.sigCounter.toString(36).padStart(85, '0')).slice(0, 88);
+}
+
+function pushEntry(player: string): void {
+	const t = Math.floor(Date.now() / 1000);
+	state.entryCount += 1;
+	state.pot += display(1000);
+
+	gameStore.setGameState({
+		lastBuyer: new PublicKey(player),
+		deadline: t + 90,
+		potAmount: state.pot,
+		seedAmount: state.seed,
+		entryCount: state.entryCount,
+		round: state.round,
+		isActive: true,
+	});
+	gameStore.setVaultBalance(state.pot);
+	feedStore.addEntry({
+		player,
+		round: state.round,
+		entryCount: state.entryCount,
+		potAmount: state.pot,
+		timerReset: 28,
+		timestamp: t,
+		txSignature: fakeSig(player === SIM_YOU_KEY ? 'YOU' : 'SIM'),
+	});
+}
+
+/**
+ * Triggered by the StickyCTA click handler in sim mode. Pushes a
+ * synthetic entry from the "you" pseudo-wallet. The cat throne flips
+ * to the SIM_YOU pubkey, the queue gets a new head, the deadline
+ * resets, and the entry count and pot both bump. No transaction, no
+ * wallet adapter call.
+ */
+export function triggerSimEntryAsYou(): void {
+	pushEntry(SIM_YOU_KEY);
 }
 
 export function startSimulator(): () => void {
 	const now = Math.floor(Date.now() / 1000);
-	const deadline = now + 180; // 3 minutes left
-	const round = 12;
-	const entryCount = 47;
-	const potAmount = display(14500);
-	const seedAmount = display(1250);
+
+	// Reset module state so reloading the page is deterministic.
+	state = {
+		round: 12,
+		entryCount: 47,
+		pot: display(14500),
+		seed: display(1250),
+		sigCounter: 0,
+		botCursor: 0,
+	};
 
 	gameStore.setGameState({
 		lastBuyer: new PublicKey(FAKE_PLAYERS[0]),
-		deadline,
-		potAmount,
-		seedAmount,
-		entryCount,
-		round,
+		deadline: now + 180,
+		potAmount: state.pot,
+		seedAmount: state.seed,
+		entryCount: state.entryCount,
+		round: state.round,
 		isActive: true,
 	});
-	gameStore.setVaultBalance(potAmount);
-	gameStore.setSeedVaultBalance(seedAmount);
+	gameStore.setVaultBalance(state.pot);
+	gameStore.setSeedVaultBalance(state.seed);
 	gameStore.setLoading(false);
 
 	// Seed the feed with 8 recent entries. Most recent first matches
@@ -63,47 +131,21 @@ export function startSimulator(): () => void {
 	feedStore.setEntries(
 		Array.from({ length: 8 }, (_, i) => ({
 			player: FAKE_PLAYERS[i % FAKE_PLAYERS.length],
-			round,
-			entryCount: entryCount - i,
-			potAmount: potAmount - i * display(1000),
+			round: state.round,
+			entryCount: state.entryCount - i,
+			potAmount: state.pot - i * display(1000),
 			timerReset: 30 + i * 2,
 			timestamp: now - i * 12,
-			txSignature: fakeSig(i),
+			txSignature: fakeSig('SEED'),
 		}))
 	);
 
-	// Inject a new entry every 18 seconds so the timer keeps resetting
-	// and the queue keeps refreshing visually. Resets the deadline
-	// each time so the round never actually expires while you're
-	// looking at it.
-	let counter = 100;
+	// Every 18 seconds a bot enters, rotating through the fake players.
+	// The user's manual entries (via StickyCTA) interleave with these,
+	// so dethrones happen both ways.
 	const tick = setInterval(() => {
-		const t = Math.floor(Date.now() / 1000);
-		const playerIdx = counter % FAKE_PLAYERS.length;
-		const player = FAKE_PLAYERS[playerIdx];
-		const newEntryCount = entryCount + (counter - 99);
-		const newPot = potAmount + (counter - 99) * display(1000);
-
-		gameStore.setGameState({
-			lastBuyer: new PublicKey(player),
-			deadline: t + 90, // reset 90s from now
-			potAmount: newPot,
-			seedAmount,
-			entryCount: newEntryCount,
-			round,
-			isActive: true,
-		});
-		gameStore.setVaultBalance(newPot);
-		feedStore.addEntry({
-			player,
-			round,
-			entryCount: newEntryCount,
-			potAmount: newPot,
-			timerReset: 28,
-			timestamp: t,
-			txSignature: fakeSig(counter),
-		});
-		counter++;
+		state.botCursor = (state.botCursor + 1) % FAKE_PLAYERS.length;
+		pushEntry(FAKE_PLAYERS[state.botCursor]);
 	}, 18000);
 
 	return () => clearInterval(tick);

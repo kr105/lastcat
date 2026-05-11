@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
 	import { isActive, entryCount, winnerAmount, round } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
@@ -14,6 +15,11 @@
 
 	let confirming = $state(false);
 
+	// Sim mode: `?sim=1` on /arena bypasses wallet + balance checks and
+	// routes the click handler to the dev simulator. No real
+	// transaction, no signature, no wallet popup.
+	let simMode = $derived(page.url.searchParams.get('sim') === '1');
+
 	// Entry fee in raw token units. Mirrors the on-chain min_buy
 	// (1000 * 10^DECIMALS), defined once at initialize_game.
 	const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
@@ -22,7 +28,7 @@
 	// connecting while the RPC call is in flight.
 	let balanceKnown = $derived($balanceStore.lastUpdated > 0);
 	let insufficientFunds = $derived(
-		$isConnected && balanceKnown && $playerBalanceRaw < ENTRY_FEE_RAW
+		!simMode && $isConnected && balanceKnown && $playerBalanceRaw < ENTRY_FEE_RAW
 	);
 
 	// Show the CTA whenever the chain says the round is active. We
@@ -40,7 +46,7 @@
 	let roundLive = $derived($isActive);
 
 	let ctaState: CTAState = $derived.by(() => {
-		if (!$isConnected) return 'not-connected';
+		if (!simMode && !$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
 		if (insufficientFunds) return 'enter'; // visually still gold; copy + click handler differ
 		// Treat the 15-seconds-left band AND the post-zero waiting
@@ -93,6 +99,20 @@
 			window.open(TRADE_LINKS.pumpfun, '_blank', 'noopener');
 			return;
 		}
+
+		// Sim mode shortcut: no wallet, no chain, no signature. Push a
+		// synthetic entry into the dev simulator and surface a toast.
+		if (simMode) {
+			const { triggerSimEntryAsYou } = await import('$lib/dev/simulate');
+			triggerSimEntryAsYou();
+			toastStore.show({
+				type: 'success',
+				text: '👑 Entry submitted! (sim)',
+				duration: 2500,
+			});
+			return;
+		}
+
 		const pk = $publicKey;
 		if (!pk) return;
 

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { timerUrgency, secondsLeft } from '$lib/stores/clock';
@@ -16,8 +17,26 @@
 		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
 	);
 	let leaderKey = $derived(hasLeader ? $lastBuyer!.toBase58() : '');
+	// Sim mode: the human's clicks come through as SIM_YOU_KEY. Treat
+	// the leader as "you" when it matches that pseudo-pubkey, without
+	// needing the real wallet store to be connected.
+	let simMode = $derived(page.url.searchParams.get('sim') === '1');
+	let simYouKey = $state<string>('');
+	$effect(() => {
+		if (!simMode) return;
+		import('$lib/dev/simulate').then(({ SIM_YOU_KEY }) => {
+			simYouKey = SIM_YOU_KEY;
+		});
+	});
+
 	let isYou = $derived(
-		hasLeader && $publicKey ? $publicKey.equals($lastBuyer!) : false
+		hasLeader
+			? simMode
+				? leaderKey === simYouKey
+				: $publicKey
+					? $publicKey.equals($lastBuyer!)
+					: false
+			: false
 	);
 
 	// Count *your* entries this round. Re-derived from the recentFeed
