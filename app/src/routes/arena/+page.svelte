@@ -300,19 +300,11 @@
 		gap: 8px;
 		padding: 16px 14px;
 		position: relative;
-		background: linear-gradient(
-			180deg,
-			rgba(8, 9, 16, 0.5) 0%,
-			rgba(8, 9, 16, 0.35) 45%,
-			rgba(8, 9, 16, 0.6) 100%
-		);
-		backdrop-filter: blur(6px) saturate(110%);
-		-webkit-backdrop-filter: blur(6px) saturate(110%);
+		background:
+			linear-gradient(180deg, rgba(6, 7, 12, 0.88) 0%, rgba(6, 7, 12, 0.92) 100%);
 		border-radius: var(--radius);
-		border: 1px solid rgba(255, 255, 255, 0.06);
-		box-shadow:
-			0 8px 32px rgba(0, 0, 0, 0.45),
-			inset 0 1px 0 rgba(255, 255, 255, 0.04);
+		border: 1px solid rgba(255, 255, 255, 0.05);
+		box-shadow: 0 10px 36px rgba(0, 0, 0, 0.55);
 	}
 	.arena-rail {
 		flex: 0 0 200px;
