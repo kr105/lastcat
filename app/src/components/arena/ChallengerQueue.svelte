@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { recentFeed, feedLoading } from '$lib/stores/feed';
-	import { isActive } from '$lib/stores/game';
+	import { isActive, entryCount } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { profileStore } from '$lib/stores/profile';
 	import { playEntryChime } from '$lib/utils/tick';
@@ -60,6 +60,12 @@
 
 {#if visible}
 <div class="queue-wrap">
+	<div class="queue-header mono">
+		<span class="dot" aria-hidden="true"></span>
+		<span class="label">CHALLENGERS</span>
+		<span class="count">{$entryCount} {$entryCount === 1 ? 'entry' : 'entries'}</span>
+	</div>
+
 	{#if streak}
 		<div class="streak mono">
 			🔥 <span>{truncateAddress(streak.player)} ON A STREAK · {streak.count} IN A ROW</span>
@@ -85,7 +91,7 @@
 					in:fly|global={{ y: 24, duration: mounted && i === 0 ? 280 : 0, opacity: 0 }}
 					out:fly|global={{ y: 12, duration: 200, opacity: 0 }}
 				>
-					<PubkeyAvatar pubkey={entry.player} size={32} />
+					<PubkeyAvatar pubkey={entry.player} size={40} />
 				</button>
 			{/each}
 		</div>
@@ -102,6 +108,29 @@
 		gap: 8px;
 		width: 100%;
 		min-height: 60px;
+	}
+	.queue-header {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: 10px;
+		font-weight: 700;
+		letter-spacing: 1.5px;
+		color: var(--text-muted);
+		text-transform: uppercase;
+	}
+	.queue-header .label { color: var(--text-secondary); }
+	.queue-header .count { color: var(--accent-cyan); font-weight: 600; letter-spacing: 0.6px; text-transform: none; }
+	.queue-header .dot {
+		width: 7px; height: 7px;
+		border-radius: 50%;
+		background: var(--success-green);
+		box-shadow: 0 0 8px currentColor;
+		animation: queue-dot-pulse 1.8s ease-in-out infinite;
+	}
+	@keyframes queue-dot-pulse {
+		0%, 100% { opacity: 1; }
+		50% { opacity: 0.5; }
 	}
 	.streak {
 		font-size: 10px;
@@ -128,20 +157,26 @@
 		width: 100%;
 	}
 	.seat {
-		background: transparent;
-		border: 2px solid transparent;
+		background: rgba(15, 18, 30, 0.55);
+		border: 2px solid rgba(255, 255, 255, 0.22);
 		border-radius: 50%;
 		padding: 0;
 		cursor: pointer;
-		/* Most-recent (rank 0) sits highest. The next two are slightly
-		   below, the older ones lower still. Caps at the 7th visible
-		   slot per task spec. */
-		transform: translateY(calc(var(--rank) * 4px));
-		transition: transform 0.2s ease-out, border-color 0.2s;
+		/* Most-recent (rank 0) sits highest. The next ranks step
+		   downward. The default border + dark backing ring make the
+		   colorful identicons readable against the cinematic bg. */
+		transform: translateY(calc(var(--rank) * 5px));
+		transition: transform 0.2s ease-out, border-color 0.2s, box-shadow 0.2s;
+		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 	}
-	.seat:hover { border-color: var(--accent-cyan); }
-	.seat-you { border-color: var(--accent-gold); }
-	.seat-streak { border-color: rgba(249, 115, 22, 0.7); }
+	.seat:hover { border-color: var(--accent-cyan); box-shadow: 0 0 14px rgba(103, 232, 249, 0.45); }
+	.seat-you {
+		border-color: var(--accent-gold);
+		box-shadow:
+			0 0 0 1px rgba(250, 204, 21, 0.4),
+			0 0 16px rgba(250, 204, 21, 0.45);
+	}
+	.seat-streak { border-color: rgba(249, 115, 22, 0.7); box-shadow: 0 0 12px rgba(249, 115, 22, 0.4); }
 
 	.empty {
 		font-size: 11px;
