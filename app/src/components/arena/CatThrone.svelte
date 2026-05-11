@@ -187,22 +187,34 @@
 		filter: grayscale(0.2);
 	}
 
+	/* Fixed-height label slot so the swap between "YOU ARE THE LAST
+	   CAT" + entries (two lines, gold + muted) and the address +
+	   "current king" (two lines, cyan + muted, different font sizes)
+	   does not push the timer / queue / CTA below it up and down on
+	   every entry. */
 	.label {
+		min-height: 38px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
 		text-align: center;
 		position: relative;
 		z-index: 1;
+		gap: 2px;
 	}
 	.you {
 		color: var(--accent-gold);
 		font-weight: 800;
 		font-size: 12px;
 		letter-spacing: 2px;
+		line-height: 1.1;
 	}
 	.sub {
 		font-size: 11px;
 		color: var(--text-muted);
 		letter-spacing: 0.6px;
-		margin-top: 2px;
+		line-height: 1.1;
 	}
 	.sub.muted { color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; }
 	.addr {
@@ -210,12 +222,14 @@
 		font-size: 13px;
 		font-weight: 600;
 		text-decoration: none;
+		line-height: 1.1;
 	}
 	.addr:hover { text-decoration: underline; }
 	.empty {
 		color: var(--text-muted);
 		font-style: italic;
 		font-size: 12px;
+		line-height: 1.1;
 	}
 
 	@keyframes throne-pulse {
