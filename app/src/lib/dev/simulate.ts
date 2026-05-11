@@ -17,6 +17,25 @@ import { feedStore } from '$lib/stores/feed';
 const DECIMALS = 6;
 const display = (n: number) => n * 10 ** DECIMALS;
 
+// Sim timer model. Mirrors the on-chain decay shape (5% per entry,
+// 5s floor) but with a shorter base so a single round fits in a
+// reasonable testing window. The real chain starts each round at
+// 300s; the sim starts at 60s.
+const SIM_BASE_RESET = 60;
+const SIM_DECAY_BPS = 500;
+const SIM_FLOOR = 5;
+const SIM_BOT_INTERVAL_MS = 10000;
+
+function simResetFor(entriesSinceStart: number): number {
+	if (entriesSinceStart >= 150) return SIM_FLOOR;
+	let r = SIM_BASE_RESET;
+	for (let i = 0; i < entriesSinceStart; i++) {
+		r = Math.floor((r * (10000 - SIM_DECAY_BPS)) / 10000);
+		if (r <= SIM_FLOOR) return SIM_FLOOR;
+	}
+	return Math.max(SIM_FLOOR, r);
+}
+
 // A handful of valid-looking base58 pubkeys for fake players. These
 // are real keypairs that nobody controls; using them avoids triggering
 // any wallet adapter heuristics that could surface a real account.
@@ -47,6 +66,10 @@ interface SimState {
 	seed: number;
 	sigCounter: number;
 	botCursor: number;
+	// Separate from entryCount: counts how many entries the sim has
+	// processed since the page loaded. Drives the timer decay so the
+	// reset starts at SIM_BASE_RESET and shrinks per entry.
+	entriesSinceStart: number;
 }
 
 let state: SimState = {
@@ -56,6 +79,7 @@ let state: SimState = {
 	seed: display(1250),
 	sigCounter: 0,
 	botCursor: 0,
+	entriesSinceStart: 0,
 };
 
 function fakeSig(prefix: string): string {
@@ -70,11 +94,13 @@ function fakeSig(prefix: string): string {
 function pushEntry(player: string): void {
 	const t = Math.floor(Date.now() / 1000);
 	state.entryCount += 1;
+	state.entriesSinceStart += 1;
 	state.pot += display(1000);
+	const reset = simResetFor(state.entriesSinceStart);
 
 	gameStore.setGameState({
 		lastBuyer: new PublicKey(player),
-		deadline: t + 90,
+		deadline: t + reset,
 		potAmount: state.pot,
 		seedAmount: state.seed,
 		entryCount: state.entryCount,
@@ -87,7 +113,7 @@ function pushEntry(player: string): void {
 		round: state.round,
 		entryCount: state.entryCount,
 		potAmount: state.pot,
-		timerReset: 28,
+		timerReset: reset,
 		timestamp: t,
 		txSignature: fakeSig(player === SIM_YOU_KEY ? 'YOU' : 'SIM'),
 	});
@@ -115,11 +141,12 @@ export function startSimulator(): () => void {
 		seed: display(1250),
 		sigCounter: 0,
 		botCursor: 0,
+		entriesSinceStart: 0,
 	};
 
 	gameStore.setGameState({
 		lastBuyer: new PublicKey(FAKE_PLAYERS[0]),
-		deadline: now + 180,
+		deadline: now + simResetFor(0),
 		potAmount: state.pot,
 		seedAmount: state.seed,
 		entryCount: state.entryCount,
@@ -144,13 +171,16 @@ export function startSimulator(): () => void {
 		}))
 	);
 
-	// Every 18 seconds a bot enters, rotating through the fake players.
-	// The user's manual entries (via StickyCTA) interleave with these,
-	// so dethrones happen both ways.
+	// A bot enters every SIM_BOT_INTERVAL_MS, rotating through the
+	// fake players. The user's manual entries (via StickyCTA)
+	// interleave with these, so dethrones happen both ways. As the
+	// reset decays toward the floor, the bot interval may exceed the
+	// remaining time; the round then naturally expires and the UI
+	// flips to the settled state for testing.
 	const tick = setInterval(() => {
 		state.botCursor = (state.botCursor + 1) % FAKE_PLAYERS.length;
 		pushEntry(FAKE_PLAYERS[state.botCursor]);
-	}, 18000);
+	}, SIM_BOT_INTERVAL_MS);
 
 	return () => clearInterval(tick);
 }
