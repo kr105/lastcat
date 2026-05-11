@@ -1,13 +1,12 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
-	import { isActive, entryCount, winnerAmount, round } from '$lib/stores/game';
+	import { isActive, entryCount, round } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
 	import { balanceStore, playerBalance, playerBalanceRaw } from '$lib/stores/balance';
 	import { track } from '$lib/analytics/events';
 	import { toastStore } from '$lib/stores/toast';
-	import { calcTimeExtension } from '$lib/utils/timer';
-	import { formatTokenAmountFull, formatTimerReset } from '$lib/utils/format';
+	import { formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS, ENTRY_FEE_DISPLAY, TRADE_LINKS } from '$lib/solana/constants';
 	import { sendEnterRound } from '$lib/solana/actions';
 	import { translateTxError } from '$lib/utils/txError';
@@ -57,28 +56,9 @@
 		return 'enter';
 	});
 
-	let subInfo: string = $derived.by(() => {
-		if (ctaState === 'not-connected') return '';
-		if (ctaState === 'confirming') return 'Waiting for confirmation...';
-		if (ctaState === 'enter' || ctaState === 'enter-critical') {
-			const reset = calcTimeExtension($entryCount + 1);
-			return `Pay ${ENTRY_FEE_DISPLAY} · Reset ${formatTimerReset(reset)} · Win ${formatTokenAmountFull($winnerAmount, DECIMALS)}`;
-		}
-		return '';
-	});
-
-	// Secondary "odds" line. If you enter now, the next contender has
-	// exactly this many seconds to dethrone you before you collect the
-	// pot. With the 5s floor on a high-entry round this becomes a
-	// hairtrigger window, which is the point.
-	let oddsInfo: string = $derived.by(() => {
-		if (ctaState !== 'enter' && ctaState !== 'enter-critical') return '';
-		const reset = calcTimeExtension($entryCount + 1);
-		if (reset <= 5) {
-			return `Enter now and the next cat has only ${reset}s to reply`;
-		}
-		return `Enter now and the next cat has ${formatTimerReset(reset)} to reply`;
-	});
+	let confirmingHint: string = $derived(
+		ctaState === 'confirming' ? 'Waiting for confirmation...' : ''
+	);
 
 	async function handleClick() {
 		if (ctaState === 'not-connected') {
@@ -168,11 +148,8 @@
 
 {#if roundLive}
 <div class="sticky-cta">
-	{#if subInfo}
-		<div class="cta-subinfo">{subInfo}</div>
-	{/if}
-	{#if oddsInfo}
-		<div class="cta-odds" class:cta-odds-critical={ctaState === 'enter-critical'}>{oddsInfo}</div>
+	{#if confirmingHint}
+		<div class="cta-subinfo">{confirmingHint}</div>
 	{/if}
 	{#if $isConnected && balanceKnown}
 		<div
@@ -228,19 +205,6 @@
 		color: var(--text-muted);
 		margin-bottom: 4px;
 		font-family: var(--font-mono);
-	}
-
-	.cta-odds {
-		font-size: 11px;
-		color: var(--accent-cyan);
-		margin-bottom: 8px;
-		font-family: var(--font-mono);
-		letter-spacing: 0.4px;
-	}
-
-	.cta-odds-critical {
-		color: var(--critical-red);
-		font-weight: 700;
 	}
 
 	.cta-balance {
