@@ -7,7 +7,7 @@ interface FeedState {
 	entries: FeedEntry[];
 	// True until the bootstrap backfill has completed (success OR error).
 	// Without this, the feed component can't distinguish "we haven't
-	// asked the backend yet" from "the backend confirmed zero entries" —
+	// asked the backend yet" from "the backend confirmed zero entries".
 	// and flashes the "Waiting for the first cat to enter…" empty state
 	// for a split second while the HTTP call is in flight.
 	loading: boolean;
@@ -38,7 +38,7 @@ function createFeedStore() {
 		},
 
 		// Called by the bootstrap path when the backfill either fails or
-		// the API returns an empty list — flips `loading` off without
+		// the API returns an empty list. flips `loading` off without
 		// touching the entries array.
 		finishLoading: () => {
 			update((s) => ({ ...s, loading: false }));
@@ -55,7 +55,7 @@ export const recentFeed = derived(feedStore, ($f) => $f.entries.slice(0, 6));
 export const feedLoading = derived(feedStore, ($f) => $f.loading);
 // Number of distinct players in the feed buffer. Used by the timer
 // pill so "1 player" isn't shown as "14 players" when the same wallet
-// bought 14 keys. Capped by MAX_FEED_SIZE — for rounds with more
+// bought 14 keys. Capped by MAX_FEED_SIZE. for rounds with more
 // than 50 entries this undercounts slightly, which is an acceptable
 // trade-off until we expose a dedicated /api/rounds/:round endpoint
 // for the in-flight round.

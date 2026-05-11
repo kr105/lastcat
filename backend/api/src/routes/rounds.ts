@@ -1,5 +1,5 @@
 /**
- * /api/rounds — settled round history + per-round detail + entries.
+ * /api/rounds. settled round history + per-round detail + entries.
  *
  * Active rounds are NOT exposed here. The frontend reads the current
  * round directly from Solana (gameStore + feedStore); this endpoint is

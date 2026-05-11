@@ -875,7 +875,7 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
               false,
               TOKEN_2022_PROGRAM_ID);
 
-      // Cranker (not winner) claims — permissionless
+      // Cranker (not winner) claims. permissionless
       await program.methods
         .claimPot()
         .accountsStrict({

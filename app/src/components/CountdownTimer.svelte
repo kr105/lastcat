@@ -13,7 +13,7 @@
 
 	let displayTime = $derived(formatTimer($secondsLeft));
 	let waiting = $derived($isActive && $deadline === 0);
-	// Show the timer block whenever the round is active — either ticking
+	// Show the timer block whenever the round is active. either ticking
 	// down (`secondsLeft > 0`), waiting for the first entry
 	// (`deadline === 0`, which makes `secondsLeft === -1`), or in the
 	// post-zero grace window where we're holding off the round-end

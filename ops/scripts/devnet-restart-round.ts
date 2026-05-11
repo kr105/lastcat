@@ -80,7 +80,7 @@ function makeResilientFetch(primary: string) {
         try {
           const res = await fetch(url, init);
           if (res.status >= 500 || res.status === 429) {
-            // Transient — back off and retry on the same target.
+            // Transient. back off and retry on the same target.
             await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
             continue;
           }
@@ -90,7 +90,7 @@ function makeResilientFetch(primary: string) {
           await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
         }
       }
-      // All attempts on this target failed — try the next one.
+      // All attempts on this target failed. try the next one.
     }
     throw lastErr ?? new Error("All RPC endpoints exhausted");
   };
@@ -168,7 +168,7 @@ async function main() {
   console.log(`  min_buy:    ${game.minBuy.toString()}`);
 
   if (game.isActive) {
-    console.log("\n✓ round already active — nothing to do");
+    console.log("\n✓ round already active. nothing to do");
     return;
   }
 

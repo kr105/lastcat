@@ -36,7 +36,7 @@
 		'A wild cat outlasted you.',
 		'You blinked. They pounced.',
 	];
-	// Re-roll the flavor line each time the modal opens — a plain $derived
+	// Re-roll the flavor line each time the modal opens. a plain $derived
 	// with no reactive deps would lock in on first mount and never change.
 	let randomLoserLine = $state(loserLines[0]);
 
@@ -48,7 +48,7 @@
 	// that reaches us through the onLogs subscription → settlementStore.
 	// We watch that store for a matching round number and flip to
 	// "confirmed". The "stuck" phase is the fallback when no settlement
-	// arrives within STUCK_THRESHOLD_MS — surfaced as "cranker offline?"
+	// arrives within STUCK_THRESHOLD_MS. surfaced as "cranker offline?"
 	// so the user knows why the screen is hanging.
 	let payoutPhase = $state<'processing' | 'confirmed' | 'stuck'>('processing');
 	let stuckTimer: ReturnType<typeof setTimeout> | null = null;

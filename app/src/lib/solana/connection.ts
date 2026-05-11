@@ -19,12 +19,12 @@ export function getConnection(): Connection {
 	_conn = new Connection(RPC_URL, {
 		commitment: 'confirmed',
 		wsEndpoint: WS_URL,
-		// Longer confirmation tolerance — devnet RPCs can be flaky.
+		// Longer confirmation tolerance. devnet RPCs can be flaky.
 		confirmTransactionInitialTimeout: 60_000,
 		// Wrap fetch with retry + (on devnet) public-devnet fallback so
 		// transient 5xx bursts from Helius don't surface as "Connection
 		// problem" in the UI. WS subscriptions use a separate transport
-		// and aren't affected — web3.js manages that reconnect itself.
+		// and aren't affected. web3.js manages that reconnect itself.
 		fetch: makeResilientFetch(RPC_URL, CLUSTER === 'devnet' ? 'devnet' : 'mainnet')
 	});
 	return _conn;

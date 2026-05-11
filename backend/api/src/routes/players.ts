@@ -1,5 +1,5 @@
 /**
- * /api/players/:pubkey — per-player profile for Hall of Cats detail pages.
+ * /api/players/:pubkey. per-player profile for Hall of Cats detail pages.
  *
  * Joins `player_stats` (materialized view) with the 5 most recent settled
  * rounds the player participated in. Used by future /players/[pk] routes
@@ -26,8 +26,8 @@ interface StatsRow {
 }
 
 // Solana public keys are base58-encoded, 32-44 chars. We don't want the
-// regex to be too strict — accept anything that base58-decodes to 32 bytes
-// at the consumer side — but reject obvious garbage up-front.
+// regex to be too strict. accept anything that base58-decodes to 32 bytes
+// at the consumer side. but reject obvious garbage up-front.
 const PUBKEY_LIKE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
 players.get("/:pubkey", async (c) => {

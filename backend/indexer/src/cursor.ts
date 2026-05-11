@@ -2,12 +2,12 @@
  * Persistent indexer cursor.
  *
  * One row per cluster. The cursor stores the *oldest* fully-processed
- * signature we know about — on startup the backfill loop walks backwards
+ * signature we know about. on startup the backfill loop walks backwards
  * from "latest confirmed" until it reaches this signature (or runs out of
  * history), then flips over to the live subscription.
  *
  * Because writes happen inside a transaction alongside the event inserts,
- * the cursor always reflects committed DB state — a crashed indexer can
+ * the cursor always reflects committed DB state. a crashed indexer can
  * restart without duplicating or missing events.
  */
 
@@ -30,7 +30,7 @@ interface CursorRow {
 
 /**
  * Load the cursor for the given cluster, or return a fresh empty cursor
- * if this is the first run. Does NOT insert an empty row — the first
+ * if this is the first run. Does NOT insert an empty row. the first
  * insert happens implicitly on `save()`.
  */
 export async function load(client: PgClient, cluster: Cluster): Promise<Cursor> {
@@ -59,7 +59,7 @@ export async function load(client: PgClient, cluster: Cluster): Promise<Cursor> 
 
 /**
  * Persist the cursor. Upserts on (cluster). Callers should pass the
- * highest signature+slot they have successfully processed — after this
+ * highest signature+slot they have successfully processed. after this
  * commit, the indexer treats everything up to and including this point
  * as durably indexed.
  */

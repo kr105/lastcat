@@ -17,7 +17,7 @@ export async function connect(databaseUrl: string): Promise<PgClient> {
   const client = new Client({
     connectionString: databaseUrl,
     // Neon requires SSL, which the connection string already sets with
-    // sslmode=require — pg picks that up automatically.
+    // sslmode=require. pg picks that up automatically.
     application_name: "lastcat-indexer",
   });
   await client.connect();

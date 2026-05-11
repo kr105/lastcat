@@ -1,8 +1,8 @@
 /**
- * Last Cat Standing — public read-only HTTP API.
+ * Last Cat Standing. public read-only HTTP API.
  *
  * Runs on Cloudflare Workers via Hono, but the same module runs
- * unmodified on Node/Bun/Deno/Vercel Functions — Hono abstracts the
+ * unmodified on Node/Bun/Deno/Vercel Functions. Hono abstracts the
  * runtime. Portability is explicit here: if we have to leave Cloudflare
  * tomorrow, the entry shim changes, not the routes.
  *
@@ -28,7 +28,7 @@ interface Env {
 
 const app = new Hono<Env>();
 
-// Permissive CORS — the frontend is a static site on a different origin
+// Permissive CORS. the frontend is a static site on a different origin
 // (Cloudflare Pages) and hits this API directly from the browser. The
 // API has no credentials and no auth, so reflecting the origin is safe.
 app.use(

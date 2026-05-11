@@ -28,10 +28,10 @@
 	let justEndedRound = $derived($round > 0 ? $round - 1 : 0);
 
 	// Settled-round data sources, in priority order:
-	//   1. `latestSettlement` — decoded directly from the `RoundWon`
+	//   1. `latestSettlement`. decoded directly from the `RoundWon`
 	//      event log via the WS subscription. Arrives within ~1-2s of
 	//      claim_pot confirming, and is identical on every client.
-	//   2. `historyStore` row — the indexer's Postgres write, exposed
+	//   2. `historyStore` row. the indexer's Postgres write, exposed
 	//      via /api/rounds. Slightly slower (indexer has to flush) but
 	//      survives a page refresh where the in-memory WS store
 	//      doesn't.
@@ -179,7 +179,7 @@
 		{:else}
 			<!--
 				Neither the in-memory RoundWon event nor the indexer
-				Postgres row is available yet. Rare — usually means a
+				Postgres row is available yet. Rare. usually means a
 				page refresh mid-settle combined with indexer lag. Show
 				a compact placeholder instead of stale zeros from the
 				reset GameState.

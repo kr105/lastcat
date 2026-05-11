@@ -4,9 +4,9 @@
  * Watches the game state on a short poll interval and runs the two
  * operator-gated instructions that move the game forward:
  *
- *   1. `claim_pot` — once a round's deadline has passed (plus a small
+ *   1. `claim_pot`. once a round's deadline has passed (plus a small
  *      grace window), split the pot 90/5/5 and pay the winner.
- *   2. `start_round` — once the previous round has been claimed, bump
+ *   2. `start_round`. once the previous round has been claimed, bump
  *      to the next round so the game loop continues. Skipped with a
  *      warning if the seed vault is below `min_buy`.
  *
@@ -34,7 +34,7 @@ import {
 } from "@solana/web3.js";
 import bs58 from "bs58";
 
-// Anchor's ESM build doesn't re-export BN at the root — access via
+// Anchor's ESM build doesn't re-export BN at the root. access via
 // the namespace. Typed loosely (`any` on the Anchor side) because the
 // constructor signature we need is plain numeric.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,7 +113,7 @@ export interface CrankerHandle {
 
 /**
  * Load the operator hot key from whichever source the caller
- * configured. Path takes precedence if both are set — only devs should
+ * configured. Path takes precedence if both are set. only devs should
  * be pointing at a path on disk, and a dev who set both almost
  * certainly wants the path variant.
  */
@@ -178,7 +178,7 @@ export async function startCranker(
     preflightCommitment: "confirmed",
   });
 
-  // The IDL is a frozen copy checked in under src/idl.json — see
+  // The IDL is a frozen copy checked in under src/idl.json. see
   // package.json's sync-idl script. Anchor's generic types can't
   // follow a dynamically-loaded IDL, so we widen to `any` at the
   // single creation site rather than sprinkling casts through every
@@ -205,7 +205,7 @@ export async function startCranker(
     };
   };
 
-  // Derived PDAs. Computed once — the game state address never moves.
+  // Derived PDAs. Computed once. the game state address never moves.
   const [gameStatePDA] = PublicKey.findProgramAddressSync(
     [Buffer.from("game"), tokenMint.toBuffer()],
     programId,
@@ -288,7 +288,7 @@ export async function startCranker(
       if (lastSeedTooLowFor !== fp) {
         const nextRound = BigInt(prevRound) + 1n;
         log(
-          `cranker: seed ${seed} < min_buy ${minBuy}, cranker is NOT starting round ${nextRound} — top up the seed vault manually`,
+          `cranker: seed ${seed} < min_buy ${minBuy}, cranker is NOT starting round ${nextRound}. top up the seed vault manually`,
         );
         lastSeedTooLowFor = fp;
       }
@@ -324,7 +324,7 @@ export async function startCranker(
   }
 
   async function tick(): Promise<void> {
-    // Respect the cooldown no matter what — if we just fired, give the
+    // Respect the cooldown no matter what. if we just fired, give the
     // chain a chance to reflect the new state before we read it again.
     if (Date.now() - lastFiredAt < MIN_ACTION_INTERVAL_MS) return;
 
@@ -344,7 +344,7 @@ export async function startCranker(
 
     if (game.isActive) {
       // Round is running. Claim only once the deadline (+ grace) has
-      // passed. `deadline === 0` means "waiting for first entry" — not
+      // passed. `deadline === 0` means "waiting for first entry". not
       // our problem.
       if (deadlineSec > 0 && deadlineSec + graceSec <= now) {
         await runClaimPot(game);
@@ -359,7 +359,7 @@ export async function startCranker(
       const fp = `round:${game.round.toString()}`;
       if (lastManualWaitFor !== fp) {
         log(
-          `cranker: round ${game.round.toString()} settled, auto-start disabled — waiting for manual start_round`,
+          `cranker: round ${game.round.toString()} settled, auto-start disabled. waiting for manual start_round`,
         );
         lastManualWaitFor = fp;
       }

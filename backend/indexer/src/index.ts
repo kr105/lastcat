@@ -2,9 +2,9 @@
  * Indexer entrypoint.
  *
  * Startup sequence:
- *   1. Load .env (local dev only — Railway injects env vars directly)
+ *   1. Load .env (local dev only. Railway injects env vars directly)
  *   2. Load config (fail fast on missing env)
- *   3. Connect to Postgres (direct connection — not pooled)
+ *   3. Connect to Postgres (direct connection. not pooled)
  *   4. Build Telegram notifier (no-op if disabled)
  *   5. Run backfill up to the current tip
  *   6. Start live subscription (wired to the Telegram notifier)
@@ -14,7 +14,7 @@
  *  10. Handle SIGINT/SIGTERM gracefully
  *
  * The settlement cranker runs as a background loop inside this same
- * process — see cranker.ts for the rationale. The scheduler runs
+ * process. see cranker.ts for the rationale. The scheduler runs
  * likewise: same operator hot key, same connection.
  */
 
@@ -45,7 +45,7 @@ async function main(): Promise<void> {
   const conn = new Connection(cfg.rpcUrl, {
     commitment: "confirmed",
     wsEndpoint: cfg.rpcWsUrl,
-    // Devnet RPC is flaky — wrap fetch with retry + public-devnet
+    // Devnet RPC is flaky. wrap fetch with retry + public-devnet
     // fallback so transient 5xx bursts don't drop backfill/reconcile
     // calls. WS is a separate transport; Solana's client handles its
     // own reconnect there.
@@ -116,7 +116,7 @@ async function main(): Promise<void> {
         log,
       });
     } catch (err) {
-      // Don't crash the indexer if the cranker fails to start — the
+      // Don't crash the indexer if the cranker fails to start. the
       // indexer is still valuable on its own and we'd rather surface
       // the error via logs than kill the whole service.
       log(
@@ -165,7 +165,7 @@ async function main(): Promise<void> {
 
   // 7. Shutdown
   const shutdown = async (signal: string) => {
-    log(`${signal} received — shutting down`);
+    log(`${signal} received. shutting down`);
     clearInterval(reconcileTimer);
     clearInterval(statsTimer);
     cranker?.stop();
@@ -177,7 +177,7 @@ async function main(): Promise<void> {
   process.on("SIGINT", () => void shutdown("SIGINT"));
   process.on("SIGTERM", () => void shutdown("SIGTERM"));
 
-  log("indexer online — ctrl-c to stop");
+  log("indexer online. ctrl-c to stop");
 }
 
 main().catch((err) => {

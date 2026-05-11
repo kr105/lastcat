@@ -20,7 +20,7 @@
  *   recent enough to matter (bounded age window) so restarts do not
  *   flood the channel with historical activity.
  *
- * We intentionally do NOT advance the cursor from here — that would risk
+ * We intentionally do NOT advance the cursor from here. that would risk
  * rolling the cursor forward past a gap we haven't actually filled. The
  * cursor is only moved by backfill or live.
  */
@@ -34,7 +34,7 @@ import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
 import type { Announcer } from "./announcer.js";
 
-const SWEEP_LIMIT = 100; // last 100 signatures — covers ~minutes of activity
+const SWEEP_LIMIT = 100; // last 100 signatures. covers ~minutes of activity
 
 export async function runReconcileOnce(
   conn: Connection,

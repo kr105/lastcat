@@ -3,7 +3,7 @@
  * frontend exposes.
  *
  * The frontend deliberately bundles only the user-permissible
- * instructions — `enter_round` is the only one wired today. Everything
+ * instructions. `enter_round` is the only one wired today. Everything
  * operator-gated (claim_pot, start_round, rotate_operators) lives in
  * the off-chain bot cranker and is never built or signed here. See
  * memory feedback_settlement_bot_only for the rationale.
@@ -129,7 +129,7 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	tx.recentBlockhash = blockhash;
 
 	// The wallet adapter handles signing + broadcasting in one call.
-	// We don't await confirmation here — the live `onAccountChange`
+	// We don't await confirmation here. the live `onAccountChange`
 	// subscription will surface the new state as soon as the program
 	// commits, so the UI updates with the same path as any other entry.
 	return walletStore.signAndSendTransaction(tx);

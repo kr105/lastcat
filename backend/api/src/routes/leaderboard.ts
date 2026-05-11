@@ -1,5 +1,5 @@
 /**
- * /api/leaderboard — Hall of Cats ranking.
+ * /api/leaderboard. Hall of Cats ranking.
  *
  * `by=wins`  → ordered by rounds_won DESC (then by total_won_cat as tiebreak)
  * `by=cat`   → ordered by total_won_cat DESC (then by rounds_won as tiebreak)

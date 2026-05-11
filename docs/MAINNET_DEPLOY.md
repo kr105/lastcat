@@ -210,12 +210,12 @@ Healthy startup sequence:
 ```
 starting indexer for cluster=mainnet
 postgres: connected
-cursor at startup: ... (or "empty — first run")
+cursor at startup: ... (or "empty. first run")
 backfill: N signatures to scan
 backfill done: scanned=N, events=N, cursor=...
 live: subscribed to onLogs(9MNaoNo2…) id=0
 cranker: disabled (set ENABLE_SETTLEMENT_BOT=true to enable)
-indexer online — ctrl-c to stop
+indexer online. ctrl-c to stop
 ```
 
 ### 7. Deploy the frontend

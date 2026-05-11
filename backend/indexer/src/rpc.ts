@@ -9,7 +9,7 @@
  *   2. Falls back to a secondary endpoint (public devnet by default)
  *      if the primary keeps failing
  *
- * The same pattern is used by ops/scripts/devnet-restart-round.ts — if
+ * The same pattern is used by ops/scripts/devnet-restart-round.ts. if
  * you change behavior here, audit that script too.
  *
  * Usage:
@@ -51,7 +51,7 @@ export function makeResilientFetch(
         try {
           const res = await fetch(url, init);
           if (res.status >= 500 || res.status === 429) {
-            // Transient — back off and retry on the same target. Drain
+            // Transient. back off and retry on the same target. Drain
             // the body so the underlying connection can be reused.
             await res.body?.cancel().catch(() => {});
             await sleep(BACKOFF_BASE_MS * 2 ** attempt);
@@ -63,7 +63,7 @@ export function makeResilientFetch(
           await sleep(BACKOFF_BASE_MS * 2 ** attempt);
         }
       }
-      // All attempts on this target failed — try the next one.
+      // All attempts on this target failed. try the next one.
     }
 
     throw lastErr ?? new Error("All RPC endpoints exhausted");

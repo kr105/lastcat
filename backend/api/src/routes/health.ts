@@ -1,5 +1,5 @@
 /**
- * /api/health — indexer + DB liveness.
+ * /api/health. indexer + DB liveness.
  *
  * Surfaces the indexer cursor's age for the current cluster so we (or a
  * monitoring cron) can alert when the indexer falls behind. This is the

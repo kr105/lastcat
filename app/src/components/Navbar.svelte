@@ -204,7 +204,7 @@
 	}
 
 	/* Centered disclaimer pill. Absolutely positioned so the left and
-	   right clusters keep their natural flex widths — otherwise a long
+	   right clusters keep their natural flex widths. otherwise a long
 	   wallet pill would shove it off-center. */
 	.navbar-center {
 		position: absolute;
@@ -403,7 +403,7 @@
 		}
 		/* On phones the wallet button hugs the right and the logo hugs
 		   the left, leaving almost nothing for a centered element.
-		   Hide the BETA cluster entirely — the hero tagline below the
+		   Hide the BETA cluster entirely. the hero tagline below the
 		   navbar is a better place for it on mobile anyway. */
 		.navbar-center {
 			display: none;

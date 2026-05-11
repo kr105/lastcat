@@ -5,7 +5,7 @@ import { API_BASE, DECIMALS } from '$lib/solana/constants';
 /**
  * Store for the history of finished rounds.
  *
- * On-chain there is NO persistent record of past rounds — only the current
+ * On-chain there is NO persistent record of past rounds. only the current
  * GameState lives in account storage. The indexer service (see
  * backend/indexer) watches RoundWon events and populates a Postgres table,
  * which the Hono API (backend/api) exposes as GET /api/rounds.
@@ -118,7 +118,7 @@ function createHistoryStore() {
 		 *
 		 * Returns null only for 404 (round doesn't exist). Network and
 		 * non-404 HTTP errors throw so the caller can distinguish "not found"
-		 * from "backend unreachable" — SvelteKit's load() maps a throw to
+		 * from "backend unreachable". SvelteKit's load() maps a throw to
 		 * the error page automatically.
 		 */
 		async fetchOne(roundNumber: number): Promise<PastRound | null> {

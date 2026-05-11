@@ -9,7 +9,7 @@
  *   - The layout is fully determined by the #[derive(InitSpace)] in
  *     programs/last-cat-standing/src/lib.rs. If that file changes in a
  *     way that shifts the layout, this file has to be updated in the
- *     same commit — the discriminators below will detect any mismatch
+ *     same commit. the discriminators below will detect any mismatch
  *     by failing fast at runtime.
  *
  * Canonical source of truth:
@@ -161,7 +161,7 @@ function matchesDiscriminator(buf: Buffer, disc: Uint8Array): boolean {
  */
 export function decodeGameState(data: Buffer): DecodedGameState {
 	if (!matchesDiscriminator(data, GAME_STATE_DISCRIMINATOR)) {
-		throw new Error('GameState discriminator mismatch — wrong account?');
+		throw new Error('GameState discriminator mismatch. wrong account?');
 	}
 	const body = data.subarray(8);
 	const r = new Reader(body);

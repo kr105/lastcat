@@ -52,6 +52,6 @@ export function track(event: AnalyticsEvent, props?: EventProps): void {
 	try {
 		ph.capture(event, props);
 	} catch {
-		// ad-blocker, network error, etc. — swallow.
+		// ad-blocker, network error, etc.. swallow.
 	}
 }

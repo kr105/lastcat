@@ -7,7 +7,7 @@ import { writable } from 'svelte/store';
  * "processing" to "confirmed" when the cranker's `claim_pot` lands
  * on-chain for the round that just ended. Without this store the
  * screen falls back to a 10 s timeout that shows a "cranker offline"
- * warning — see RoundEndScreen.svelte for the detection logic.
+ * warning. see RoundEndScreen.svelte for the detection logic.
  */
 
 export interface SettlementRecord {
@@ -29,7 +29,7 @@ export const settlementStore = {
 
 	/**
 	 * Record a RoundWon event. Called from the WS log subscription in
-	 * `subscription.ts`. Later events overwrite earlier ones — the only
+	 * `subscription.ts`. Later events overwrite earlier ones. the only
 	 * caller that reads this store is the RoundEndScreen, which cares
 	 * about the most-recent settlement for the round it's currently
 	 * displaying.

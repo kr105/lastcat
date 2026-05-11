@@ -29,20 +29,20 @@ export interface FeedEntry {
 export interface PastRound {
   round: number;
   winner: string;                  // base58 pubkey
-  winnerPayout: number;            // lamports — 90% of final pot
-  seedAmount: number;              // lamports — seed_vault balance after settle
-  finalPot: number;                // lamports — total pot when claim_pot ran
+  winnerPayout: number;            // lamports. 90% of final pot
+  seedAmount: number;              // lamports. seed_vault balance after settle
+  finalPot: number;                // lamports. total pot when claim_pot ran
   totalEntries: number;
   uniquePlayers: number;           // distinct buyer addresses this round
-  startedAt: number;               // unix seconds — RoundStarted block time
-  endedAt: number;                 // unix seconds — claim_pot block time
+  startedAt: number;               // unix seconds. RoundStarted block time
+  endedAt: number;                 // unix seconds. claim_pot block time
   durationSec: number;             // endedAt - startedAt
   claimTxSignature: string;        // claim_pot tx (the payout)
   winningEntryTxSignature: string; // last KeyPurchased tx (the winning entry)
 }
 
 // Sticky CTA states. Operator-gated actions (start_round, claim_pot, etc.)
-// are intentionally absent — those live in the bot cranker, never the
+// are intentionally absent. those live in the bot cranker, never the
 // frontend. See feedback_settlement_bot_only memory for the rationale.
 export type CTAState =
   | "not-connected"

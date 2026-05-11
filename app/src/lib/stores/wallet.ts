@@ -47,7 +47,7 @@ function getWin(): SolanaWindow | null {
 }
 
 // localStorage key used to remember that the user *explicitly* clicked
-// Disconnect. Phantom's trust model is "permanent until revoked" — if
+// Disconnect. Phantom's trust model is "permanent until revoked". if
 // we don't record the intent locally, autoConnect will silently bring
 // the session back on the next page load, which isn't what the user
 // asked for. All Solana dApps implement this flag for the same reason.
@@ -57,7 +57,7 @@ function markManuallyDisconnected(): void {
 	try {
 		localStorage.setItem(MANUAL_DISCONNECT_KEY, '1');
 	} catch {
-		// Private mode / storage quota errors — ignore; worst case
+		// Private mode / storage quota errors. ignore; worst case
 		// autoConnect re-runs next load, same as before the flag existed.
 	}
 }
@@ -124,7 +124,7 @@ function openInPhantom(): void {
 	window.location.href = `https://phantom.app/ul/browse/${encoded}?ref=${encoded}`;
 }
 
-// Store state at page load — we haven't yet attempted autoConnect so
+// Store state at page load. we haven't yet attempted autoConnect so
 // `booting` is true, which keeps the navbar showing a spinner instead
 // of flashing "Connect Wallet".
 const initial: WalletState = {
@@ -143,7 +143,7 @@ const disconnected: WalletState = { ...initial, booting: false };
 
 // Active adapter reference. Stored at module scope (rather than inside
 // the writable state) because Transaction-signing methods aren't part
-// of the serializable UI state — keeping them out of the store keeps
+// of the serializable UI state. keeping them out of the store keeps
 // `subscribe` shallow-comparable and avoids accidental reactivity on a
 // non-reactive object.
 let activeAdapter: InjectedAdapter | null = null;
@@ -174,7 +174,7 @@ function createWalletStore() {
 			booting: false,
 		});
 
-		// Analytics — fire a single connected event per session transition.
+		// Analytics. fire a single connected event per session transition.
 		// Dynamic import so this store stays SSR-safe and doesn't pull
 		// posthog-js into the hot path. Failures swallowed inside track().
 		void import('$lib/analytics/events').then(({ track }) => {
@@ -231,7 +231,7 @@ function createWalletStore() {
 	/**
 	 * Shared connect path. `onlyIfTrusted=true` is used on page load to
 	 * silently reconnect a previously-approved site without showing the
-	 * Phantom popup — matches the behavior of every other Solana dApp.
+	 * Phantom popup. matches the behavior of every other Solana dApp.
 	 * The interactive button path calls with the default (false).
 	 */
 	async function connectInner(onlyIfTrusted: boolean): Promise<void> {
@@ -239,7 +239,7 @@ function createWalletStore() {
 		if (!win) return;
 
 		// If the user explicitly clicked Disconnect last session, don't
-		// silently reconnect on page load — honor the intent. The
+		// silently reconnect on page load. honor the intent. The
 		// interactive Connect path (`onlyIfTrusted=false`) clears the
 		// flag below before running, so clicking Connect always works.
 		if (onlyIfTrusted && wasManuallyDisconnected()) {
@@ -247,7 +247,7 @@ function createWalletStore() {
 			return;
 		}
 
-		// Interactive connect implies the user wants in — drop the
+		// Interactive connect implies the user wants in. drop the
 		// manual-disconnect flag so a subsequent refresh autoConnects.
 		if (!onlyIfTrusted) {
 			clearManualDisconnect();
@@ -358,7 +358,7 @@ function createWalletStore() {
 				console.warn('Wallet disconnect error:', err);
 			}
 			// Persist the intent so the next page load doesn't
-			// silently reconnect — Phantom's trust is forever, so this
+			// silently reconnect. Phantom's trust is forever, so this
 			// flag is the only way for the dApp to remember that the
 			// user meant to log out.
 			markManuallyDisconnected();

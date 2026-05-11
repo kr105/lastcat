@@ -7,6 +7,6 @@ if (typeof globalThis.Buffer === 'undefined') {
 	(globalThis as unknown as { Buffer: typeof Buffer }).Buffer = Buffer;
 }
 
-// Disable SSR — @solana/web3.js depends on Node APIs (Buffer, crypto)
+// Disable SSR. @solana/web3.js depends on Node APIs (Buffer, crypto)
 export const ssr = false;
 export const prerender = true;

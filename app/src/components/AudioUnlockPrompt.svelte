@@ -6,7 +6,7 @@
 
 	let dismissed = $state(false);
 	// Only nudge the user to unmute when there's actually a live countdown
-	// to listen to — i.e. round is active and hasn't expired yet.
+	// to listen to. i.e. round is active and hasn't expired yet.
 	let roundLive = $derived($isActive && $secondsLeft > 0);
 	let visible = $derived(!$audioUnlocked && !dismissed && roundLive);
 

@@ -1,7 +1,7 @@
 # @lastcat/api
 
 Read-only HTTP API for Last Cat Standing. Hono app, deployed to
-Cloudflare Workers — one Worker per cluster (devnet/mainnet), each
+Cloudflare Workers. one Worker per cluster (devnet/mainnet), each
 pointing at a different Neon branch.
 
 Portable by construction: the same Hono file runs unmodified on Node,

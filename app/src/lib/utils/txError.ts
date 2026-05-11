@@ -32,7 +32,7 @@ export interface TranslatedTxError {
 function looksLikeInsufficientTokens(msg: string): boolean {
 	// Plain-text form from the Token program's simulation logs
 	if (/insufficient funds/i.test(msg)) return true;
-	// Hex form: "custom program error: 0x1" — the leading word boundary
+	// Hex form: "custom program error: 0x1". the leading word boundary
 	// stops us from matching 0x10, 0x11, etc.
 	if (/custom program error:\s*0x1\b/i.test(msg)) return true;
 	return false;
@@ -59,7 +59,7 @@ export function translateTxError(err: unknown): TranslatedTxError {
 	// shifting if the enum is ever reordered.
 	if (/RoundExpired/i.test(msg)) {
 		return {
-			message: 'This round just ended — waiting for the next one to start.',
+			message: 'This round just ended. waiting for the next one to start.',
 			userCancelled: false,
 		};
 	}
@@ -87,11 +87,11 @@ export function translateTxError(err: unknown): TranslatedTxError {
 	// Blockhash expired mid-send; usually a transient devnet issue.
 	if (/blockhash|block height exceeded/i.test(msg)) {
 		return {
-			message: 'Network was busy — try again.',
+			message: 'Network was busy. try again.',
 			userCancelled: false,
 		};
 	}
 
-	// Unknown failure — surface the raw message so we can debug.
+	// Unknown failure. surface the raw message so we can debug.
 	return { message: `Entry failed: ${msg}`, userCancelled: false };
 }

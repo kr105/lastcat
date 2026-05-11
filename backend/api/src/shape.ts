@@ -3,13 +3,13 @@
  *
  * The API's job is to present the frontend types defined in
  * app/src/lib/types.ts verbatim. Postgres returns numeric() as strings
- * by default (via the HTTP driver), which is exactly what we want —
+ * by default (via the HTTP driver), which is exactly what we want.
  * no u64 truncation risk, no BN dance. But we have to convert those
  * strings to JS `number` for the exact fields the frontend types
  * declare as numbers, and leave the big-amount fields as strings
  * (even though the current frontend types say `number`, the spec
  * explicitly says "numeric fields serialize as strings" to avoid
- * precision loss — the frontend consumers will adapt).
+ * precision loss. the frontend consumers will adapt).
  *
  * Timestamps: the frontend types use unix seconds as `number`. Postgres
  * returns `timestamptz` as ISO strings; we convert to unix seconds here.
@@ -55,7 +55,7 @@ function toUnix(iso: string | null): number {
 /**
  * Convert a settled rounds row into the public PastRound shape.
  *
- * Active rounds should never reach this mapper — the caller is expected
+ * Active rounds should never reach this mapper. the caller is expected
  * to filter by `status = 'settled'`. We still defensively coerce nulls
  * to safe defaults so the API doesn't 500 on a half-populated row.
  */

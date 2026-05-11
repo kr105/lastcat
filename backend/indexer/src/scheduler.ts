@@ -26,7 +26,7 @@
  *   - The cranker may be configured with autoStartRound=true for
  *     devnet or quick-loop testing. On mainnet we expect
  *     autoStartRound=false and the scheduler to drive start_round.
- *     This scheduler does NOT settle rounds — that's still the
+ *     This scheduler does NOT settle rounds. that's still the
  *     cranker's job.
  */
 

@@ -27,7 +27,7 @@ import type {
 export interface TxMeta {
   signature: string;
   slot: bigint;
-  blockTime: Date; // unix → Date; required — we refuse to write without it
+  blockTime: Date; // unix → Date; required. we refuse to write without it
 }
 
 /**
@@ -57,7 +57,7 @@ async function ensureRoundShell(
   round: bigint,
 ): Promise<void> {
   // Guarantees a rounds row exists for FK targets in `entries`. Safe to
-  // call multiple times — subsequent events enrich the row.
+  // call multiple times. subsequent events enrich the row.
   await client.query(
     `INSERT INTO rounds (round, status)
        VALUES ($1, 'active')
@@ -127,7 +127,7 @@ async function applyRoundWon(
   // once here so /api/rounds/:id doesn't have to compute it.
   const finalPot = event.winnerPayout + event.seedAmount;
 
-  // Derive unique_players from the entries table. Ok to do inline — a
+  // Derive unique_players from the entries table. Ok to do inline. a
   // single round is small (tens to hundreds of entries), index-backed.
   const uniqRes = await client.query<{ n: string }>(
     `SELECT COUNT(DISTINCT player)::bigint AS n

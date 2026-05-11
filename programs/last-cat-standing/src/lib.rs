@@ -213,7 +213,7 @@ pub mod last_cat_standing {
 
         // NOTE: we intentionally do NOT require the vault to be empty here.
         // The vault is a PDA-owned SPL account, so anyone can transfer tokens
-        // directly to it — a 1-unit donation could otherwise permanently brick
+        // directly to it. a 1-unit donation could otherwise permanently brick
         // start_round. Any stray balance is simply absorbed into the new pot.
         ctx.accounts.seed_vault.reload()?;
         require!(
@@ -329,7 +329,7 @@ pub mod last_cat_standing {
         require!(game.deadline > 0, GameError::NoEntriesYet);
         require!(game.deadline < now, GameError::RoundNotExpired);
 
-        // Read live vault balance — source of truth
+        // Read live vault balance. source of truth
         ctx.accounts.vault.reload()?;
         let vault_balance = ctx.accounts.vault.amount;
         require!(vault_balance > 0, GameError::EmptyVault);
@@ -760,7 +760,7 @@ pub struct RoundStarted {
 
 #[error_code]
 pub enum GameError {
-    #[msg("Invalid mint — must be the official $CATCOIN mint")]
+    #[msg("Invalid mint. must be the official $CATCOIN mint")]
     InvalidMint,
     #[msg("Unauthorized initializer")]
     UnauthorizedInitializer,
@@ -776,11 +776,11 @@ pub enum GameError {
     RoundExpired,
     #[msg("Round has not expired yet")]
     RoundNotExpired,
-    #[msg("No entries yet — deadline not set")]
+    #[msg("No entries yet. deadline not set")]
     NoEntriesYet,
     #[msg("Insufficient seed to start round")]
     InsufficientSeedToStart,
-    #[msg("Invalid amount — must be > 0")]
+    #[msg("Invalid amount. must be > 0")]
     InvalidAmount,
     #[msg("Invalid token account owner")]
     InvalidTokenAccountOwner,

@@ -101,11 +101,11 @@ async function main() {
   console.log(`last_buyer=${(gameState.lastBuyer as PublicKey).toBase58()}`);
 
   if (!gameState.isActive) {
-    console.log("\n✓ round is not active — nothing to claim");
+    console.log("\n✓ round is not active. nothing to claim");
     return;
   }
   if (deadline === 0 || deadline >= now) {
-    console.log("\n✓ deadline has not passed yet — refusing to claim");
+    console.log("\n✓ deadline has not passed yet. refusing to claim");
     return;
   }
 

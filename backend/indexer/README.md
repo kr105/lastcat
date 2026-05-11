@@ -43,7 +43,7 @@ structs change:
 1. `cd <repo root>`
 2. `anchor build` (regenerates `target/idl/last_cat_standing.json`)
 3. `cd backend/indexer && npm run sync-idl`
-4. `npx tsx src/events.test.ts` — the tests will fail loudly if the shape
+4. `npx tsx src/events.test.ts`. the tests will fail loudly if the shape
    drifted in a way the decoder can't handle.
 5. Commit the updated `src/idl.json` alongside the program changes.
 
@@ -55,10 +55,10 @@ devnet round-trip.
 
 See `.env.example` for the full list. Required:
 
-- `CLUSTER` — `devnet` | `mainnet`
+- `CLUSTER`. `devnet` | `mainnet`
 - `HELIUS_RPC_URL`, `HELIUS_RPC_WS_URL`
 - `PROGRAM_ID`, `TOKEN_MINT`
-- `DATABASE_URL` — **direct** (non-pooled) Neon connection string for this
+- `DATABASE_URL`. **direct** (non-pooled) Neon connection string for this
   cluster's branch
 
 Optional:

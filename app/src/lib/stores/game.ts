@@ -60,7 +60,7 @@ export const isActive = derived(
 );
 // True once we've received at least one GameState from the chain.
 // Components that render end-of-round states (RoundOverBanner,
-// RoundEndScreen) must gate on this — otherwise the initial loading
+// RoundEndScreen) must gate on this. otherwise the initial loading
 // snapshot (isActive=false, round=0, pot=0) trips the "settled"
 // branch and shows "ROUND 0 OVER" before we ever fetched data.
 export const hasGameState = derived(

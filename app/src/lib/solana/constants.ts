@@ -38,7 +38,7 @@ export const DECAY_RATE_BPS = 500;
 export const WINNER_FEE_BPS = 9000; // 90% to winner
 export const SEED_FEE_BPS = 1000; // 10% rolls into next round
 
-// RPC endpoints — default to mainnet-beta, override via env for devnet
+// RPC endpoints. default to mainnet-beta, override via env for devnet
 // or a private provider (Helius / Triton / QuickNode).
 export const RPC_URL = env.VITE_RPC_URL ?? 'https://api.mainnet-beta.solana.com';
 export const WS_URL = env.VITE_RPC_WS_URL ?? 'wss://api.mainnet-beta.solana.com';
@@ -47,7 +47,7 @@ export const WS_URL = env.VITE_RPC_WS_URL ?? 'wss://api.mainnet-beta.solana.com'
 // Empty string means "skip API calls" (history store falls back to mock).
 export const API_BASE = env.VITE_API_BASE ?? '';
 
-// Block explorer — defaults to solscan.
+// Block explorer. defaults to solscan.
 export const SOLSCAN_BASE = 'https://solscan.io';
 
 // Countdown urgency thresholds (in whole seconds remaining)

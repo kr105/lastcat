@@ -14,7 +14,7 @@ import type { TxMeta } from "./writer.js";
 
 /**
  * A transaction we've fully fetched + decoded and are ready to persist.
- * `events` may be empty — for example the `initialize_game` or
+ * `events` may be empty. for example the `initialize_game` or
  * `rotate_operators` instructions don't emit any of the indexed events.
  */
 export interface FetchedTx {
@@ -28,7 +28,7 @@ export interface FetchedTx {
  * Returns null when:
  *   - The transaction cannot be fetched (RPC returned null)
  *   - `block_time` is missing (Solana guarantees it for confirmed slots,
- *     but pathological RPC responses sometimes omit it — we refuse to
+ *     but pathological RPC responses sometimes omit it. we refuse to
  *     index anything without a block time because the UI depends on it)
  *   - The transaction failed on-chain (we don't index reverted state)
  */
@@ -37,7 +37,7 @@ export async function fetchAndDecode(
   info: ConfirmedSignatureInfo,
 ): Promise<FetchedTx | null> {
   // Failed txs emit no valid events. `ConfirmedSignatureInfo.err` is
-  // non-null when the tx reverted — skip immediately.
+  // non-null when the tx reverted. skip immediately.
   if (info.err !== null) return null;
 
   const tx = await conn.getTransaction(info.signature, {
@@ -71,7 +71,7 @@ export async function fetchAndDecode(
  * chronological order (oldest → newest).
  *
  * If `untilSig` is null, walks all the way back to the genesis of this
- * program. That's only expected once — on cold start of a fresh cluster.
+ * program. That's only expected once. on cold start of a fresh cluster.
  */
 export async function listSignaturesSince(
   conn: Connection,
