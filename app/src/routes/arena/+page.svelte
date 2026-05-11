@@ -10,7 +10,6 @@
 	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
 	import Flag from '../../components/arena/Flag.svelte';
 	import CatThrone from '../../components/arena/CatThrone.svelte';
-	import Hill from '../../components/arena/Hill.svelte';
 	import ChallengerQueue from '../../components/arena/ChallengerQueue.svelte';
 	import ArenaTimer from '../../components/arena/ArenaTimer.svelte';
 	import StickyCTA from '../../components/StickyCTA.svelte';
@@ -69,10 +68,70 @@
 		if (userWon) showConfetti = true;
 		track('round_end_screen_shown', { round: settlement.round, user_won: userWon });
 	});
+
+	// Same Save-Data / prefers-reduced-motion gate as the landing.
+	// When either is on, we skip the bg pan, the embers, and the
+	// rubble drift so the page stays calm and bandwidth-light. The
+	// game HUD on top is unaffected.
+	let useMotion = $state(true);
+	$effect(() => {
+		const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+		const saveData = conn?.saveData === true;
+		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		useMotion = !saveData && !reduce;
+	});
+
+	const embers = [
+		{ x: 6, y: 12, drift: 24, rise: 58, size: 2.4, duration: 8.4, delay: -1.2, alpha: 0.4 },
+		{ x: 13, y: 8, drift: -20, rise: 64, size: 1.8, duration: 10.2, delay: -6.8, alpha: 0.3 },
+		{ x: 22, y: 18, drift: 32, rise: 52, size: 3.2, duration: 9.1, delay: -3.7, alpha: 0.5 },
+		{ x: 30, y: 6, drift: -26, rise: 70, size: 2, duration: 11.4, delay: -8.1, alpha: 0.34 },
+		{ x: 39, y: 14, drift: 14, rise: 55, size: 2.6, duration: 8.9, delay: -5.2, alpha: 0.44 },
+		{ x: 48, y: 4, drift: -32, rise: 66, size: 1.7, duration: 12.1, delay: -9.5, alpha: 0.28 },
+		{ x: 56, y: 16, drift: 26, rise: 60, size: 2.9, duration: 9.6, delay: -2.8, alpha: 0.48 },
+		{ x: 65, y: 10, drift: -18, rise: 72, size: 2.1, duration: 10.8, delay: -7.4, alpha: 0.32 },
+		{ x: 74, y: 20, drift: 34, rise: 56, size: 3.4, duration: 8.1, delay: -4.6, alpha: 0.54 },
+		{ x: 83, y: 12, drift: -28, rise: 68, size: 1.9, duration: 11.2, delay: -10.3, alpha: 0.3 },
+		{ x: 92, y: 18, drift: 20, rise: 62, size: 2.5, duration: 9.8, delay: -0.8, alpha: 0.42 }
+	].map((ember) => ({
+		...ember,
+		midDrift: Math.round(ember.drift * 0.42),
+		midRise: Math.round(ember.rise * 0.54)
+	}));
 </script>
 
 <div class="arena">
+	<!-- Cinematic backdrop. Same vocabulary as the landing teaser:
+	     battlefield plate panning slowly, vignette, embers rising,
+	     rubble silhouette as the foreground horizon. The game HUD
+	     (top strip, scene column, rails, CTA) lives on top. -->
+	<div class="backdrop" aria-hidden="true">
+		<img class="bg-plate" src="/bg-plate.jpg" alt="" class:still={!useMotion} />
+		<div class="vignette"></div>
+		{#if useMotion}
+			<div class="embers">
+				{#each embers as ember}
+					<span
+						class="ember"
+						style:--x="{ember.x}%"
+						style:--y="{ember.y}%"
+						style:--drift="{ember.drift}px"
+						style:--rise="-{ember.rise}vh"
+						style:--mid-drift="{ember.midDrift}px"
+						style:--mid-rise="-{ember.midRise}vh"
+						style:--size="{ember.size}px"
+						style:--duration="{ember.duration}s"
+						style:--delay="{ember.delay}s"
+						style:--alpha={ember.alpha}
+					></span>
+				{/each}
+			</div>
+		{/if}
+		<img class="rubble" src="/rubble.png" alt="" class:still={!useMotion} />
+	</div>
+
 	<ErrorBanner />
+
 	<header class="arena-top">
 		<ArenaTopStrip />
 	</header>
@@ -81,7 +140,6 @@
 		<aside class="arena-rail left"><SideRailLeft /></aside>
 
 		<div class="arena-scene">
-			<Hill />
 			<div class="flag-slot"><Flag winBurst={showConfetti} /></div>
 			<div class="pole-slot" aria-hidden="true">
 				<span class="pole"></span>
@@ -136,40 +194,101 @@
 		min-height: 100vh;
 		display: flex;
 		flex-direction: column;
-		background:
-			radial-gradient(ellipse at 50% 20%, rgba(250, 204, 21, 0.06), transparent 60%),
-			radial-gradient(ellipse at 80% 80%, rgba(103, 232, 249, 0.04), transparent 60%),
-			var(--bg);
+		background: var(--bg);
 		position: relative;
+		overflow: hidden;
+		isolation: isolate;
 	}
-	.arena::before {
-		content: '';
+
+	/* Backdrop holds the cinematic layers. Each layer is absolute and
+	   the parent fills the viewport via inset: 0. */
+	.backdrop {
 		position: absolute;
 		inset: 0;
-		background-image: radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-		background-size: 32px 32px;
 		pointer-events: none;
 		z-index: 0;
 	}
 
+	.bg-plate {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: center;
+		opacity: 0.85;
+		transform-origin: 50% 52%;
+		animation: bg-drift 36s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+		will-change: transform;
+	}
+	.bg-plate.still { animation: none; }
+
+	.vignette {
+		position: absolute;
+		inset: 0;
+		background:
+			radial-gradient(ellipse at 50% 40%, rgba(0, 0, 0, 0) 18%, rgba(0, 0, 0, 0.45) 70%, rgba(5, 5, 8, 0.88) 100%),
+			linear-gradient(to top, rgba(5, 5, 8, 0.6), transparent 32%),
+			linear-gradient(to bottom, rgba(5, 5, 8, 0.55), transparent 24%);
+	}
+
+	.embers {
+		position: absolute;
+		inset: 0;
+	}
+	.ember {
+		position: absolute;
+		bottom: var(--y);
+		left: var(--x);
+		width: var(--size);
+		height: var(--size);
+		border-radius: 50%;
+		background: rgba(255, 181, 71, var(--alpha));
+		box-shadow:
+			0 0 5px rgba(255, 138, 0, 0.6),
+			0 0 16px rgba(255, 92, 0, 0.32);
+		opacity: 0;
+		animation: ember-rise var(--duration) cubic-bezier(0.18, 0.55, 0.25, 1) infinite;
+		animation-delay: var(--delay);
+		filter: blur(0.2px);
+		will-change: transform, opacity;
+	}
+
+	.rubble {
+		position: absolute;
+		left: -2%;
+		bottom: -2%;
+		width: 104%;
+		height: auto;
+		max-height: 42%;
+		object-fit: contain;
+		object-position: bottom;
+		z-index: 1;
+		filter:
+			drop-shadow(0 -6px 18px rgba(0, 0, 0, 0.6))
+			contrast(1.05);
+		animation: rubble-drift 36s cubic-bezier(0.45, 0, 0.2, 1) infinite;
+		will-change: transform;
+	}
+	.rubble.still { animation: none; }
+
+	/* HUD layers above the backdrop. */
 	.arena-top {
 		flex: 0 0 56px;
 		display: flex;
 		align-items: center;
 		padding: 0 16px;
 		position: relative;
-		z-index: 1;
+		z-index: 5;
 	}
-
 	.arena-stage {
 		flex: 1;
 		display: flex;
 		gap: 16px;
 		padding: 0 16px;
 		position: relative;
-		z-index: 1;
+		z-index: 5;
 	}
-
 	.arena-scene {
 		flex: 1;
 		max-width: 480px;
@@ -181,19 +300,16 @@
 		gap: 8px;
 		padding: 8px 0;
 		position: relative;
-		overflow: hidden;
 	}
-
 	.arena-rail {
 		flex: 0 0 200px;
 		display: none;
 	}
-
 	.arena-cta {
 		flex: 0 0 auto;
 		padding: 12px 16px 20px;
 		position: relative;
-		z-index: 1;
+		z-index: 5;
 	}
 
 	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }
@@ -225,12 +341,13 @@
 		gap: 8px;
 		padding: 8px 14px;
 		border-radius: 999px;
-		background: rgba(103, 232, 249, 0.06);
-		border: 1px dashed rgba(103, 232, 249, 0.3);
+		background: rgba(15, 18, 30, 0.72);
+		border: 1px dashed rgba(103, 232, 249, 0.4);
 		color: var(--accent-cyan);
 		font-size: 11px;
 		letter-spacing: 1px;
 		text-transform: uppercase;
+		backdrop-filter: blur(4px);
 	}
 	.dot {
 		width: 7px; height: 7px;
@@ -238,5 +355,27 @@
 		background: var(--accent-cyan);
 		box-shadow: 0 0 10px currentColor;
 		animation: pulse 1.4s ease-in-out infinite;
+	}
+
+	/* Keyframes. */
+	@keyframes bg-drift {
+		0%, 100% { transform: scale(1.08) translate3d(-1.2%, -0.4%, 0); }
+		42%      { transform: scale(1.1) translate3d(1%, 0.5%, 0); }
+		72%      { transform: scale(1.09) translate3d(0.25%, -0.25%, 0); }
+	}
+	@keyframes rubble-drift {
+		0%, 100% { transform: scale(1.015) translate3d(0.4%, 0, 0); }
+		42%      { transform: scale(1.025) translate3d(-0.8%, 0.2%, 0); }
+		72%      { transform: scale(1.018) translate3d(-0.2%, 0, 0); }
+	}
+	@keyframes ember-rise {
+		0%   { transform: translate3d(0, 0, 0) scale(0.75); opacity: 0; }
+		12%  { opacity: var(--alpha); }
+		55%  { transform: translate3d(var(--mid-drift), var(--mid-rise), 0) scale(1); opacity: var(--alpha); }
+		100% { transform: translate3d(var(--drift), var(--rise), 0) scale(0.35); opacity: 0; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.bg-plate, .rubble, .ember { animation: none !important; }
 	}
 </style>
