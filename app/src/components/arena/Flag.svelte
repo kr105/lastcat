@@ -171,7 +171,6 @@
 
 	@media (max-width: 480px) {
 		.value { font-size: 44px; }
-		.value .token { font-size: 12px; margin-left: 6px; }
 	}
 	@media (max-width: 360px) {
 		.value { font-size: 38px; }
