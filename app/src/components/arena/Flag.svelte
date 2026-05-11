@@ -77,15 +77,16 @@
 </script>
 
 {#if active}
-<div class="flag" class:flag-waiting={waiting} class:flag-critical={critical} class:flag-burst={winBurst}>
-	<div class="halo" aria-hidden="true"></div>
+<!-- Active state: no card, no border, just the pot screaming. The
+     value is the headline visual of the arena. -->
+<div class="pot" class:pot-waiting={waiting} class:pot-critical={critical} class:pot-burst={winBurst}>
 	<div class="label mono">{label}</div>
-	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}</div>
-	<div class="token mono">$CATCOIN</div>
+	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}<span class="token">$CATCOIN</span></div>
 </div>
 {:else if settled}
-<div class="flag flag-settled">
-	<div class="halo" aria-hidden="true"></div>
+<!-- Settled state keeps a card because it carries multiple lines
+     (winner address, payout, seed, entries) that need a frame. -->
+<div class="settled">
 	<div class="label mono">ROUND {justEndedRound} OVER</div>
 	{#if settledView}
 		<div class="winner-line">
@@ -102,75 +103,95 @@
 {/if}
 
 <style>
-	.flag {
+	/* Active pot. Big naked number on the dark panel. No card, no
+	   border. The label is tiny, the value is the headline, the
+	   token suffix sits inline so the eye never leaves the number. */
+	.pot {
 		position: relative;
-		padding: 18px 28px 14px 16px;
-		background: var(--surface);
-		border: 1px solid rgba(250, 204, 21, 0.45);
-		border-top-left-radius: var(--radius);
-		border-bottom-left-radius: var(--radius);
 		text-align: center;
-		box-shadow: 0 0 24px rgba(250, 204, 21, 0.14);
-		overflow: hidden;
-		clip-path: polygon(0 0, 100% 0, 92% 50%, 100% 100%, 0 100%);
-	}
-	.flag-waiting {
-		border-color: rgba(103, 232, 249, 0.4);
-		box-shadow: 0 0 24px rgba(103, 232, 249, 0.10);
-	}
-	.halo {
-		position: absolute;
-		top: 50%; left: 50%;
-		transform: translate(-50%, -50%);
-		width: 120%;
-		height: 200%;
-		background: radial-gradient(ellipse at center, rgba(250, 204, 21, 0.12), transparent 60%);
-		pointer-events: none;
-	}
-	.flag-waiting .halo {
-		background: radial-gradient(ellipse at center, rgba(103, 232, 249, 0.10), transparent 60%);
+		padding: 6px 12px;
 	}
 	.label {
 		font-size: 11px;
 		font-weight: 700;
-		letter-spacing: 2px;
+		letter-spacing: 2.5px;
 		color: var(--text-muted);
-		position: relative;
+		text-transform: uppercase;
 	}
 	.value {
-		font-size: 44px;
+		font-size: 56px;
 		font-weight: 800;
 		color: var(--accent-gold);
-		line-height: 1.05;
-		margin-top: 6px;
-		position: relative;
-		letter-spacing: -0.5px;
+		line-height: 1;
+		margin-top: 8px;
+		letter-spacing: -1px;
+		text-shadow:
+			0 0 32px rgba(250, 204, 21, 0.32),
+			0 4px 12px rgba(0, 0, 0, 0.5);
+		transition: color 0.3s, text-shadow 0.3s;
 	}
-	.flag-waiting .value { color: var(--accent-cyan); }
-	.token {
-		font-size: 11px;
+	.value .token {
+		font-size: 14px;
+		font-weight: 700;
 		color: var(--text-secondary);
-		letter-spacing: 1px;
-		margin-top: 4px;
-		position: relative;
+		margin-left: 8px;
+		letter-spacing: 0.8px;
+		vertical-align: middle;
+		text-shadow: none;
+	}
+	.pot-waiting .value {
+		color: var(--accent-cyan);
+		text-shadow:
+			0 0 32px rgba(103, 232, 249, 0.32),
+			0 4px 12px rgba(0, 0, 0, 0.5);
+	}
+	.pot-critical .value {
+		color: var(--critical-red);
+		text-shadow:
+			0 0 38px rgba(248, 113, 113, 0.48),
+			0 4px 12px rgba(0, 0, 0, 0.6);
+		animation: pot-pulse 1s ease-in-out infinite;
+	}
+	@keyframes pot-pulse {
+		0%, 100% { transform: scale(1); }
+		50%      { transform: scale(1.025); }
+	}
+	.pot-burst {
+		animation: pot-burst 0.6s ease-out;
+	}
+	@keyframes pot-burst {
+		0%   { transform: scale(1); }
+		40%  { transform: scale(1.14); }
+		100% { transform: scale(1); }
+	}
+
+	@media (max-width: 480px) {
+		.value { font-size: 44px; }
+		.value .token { font-size: 12px; margin-left: 6px; }
 	}
 	@media (max-width: 360px) {
-		.value { font-size: 36px; }
+		.value { font-size: 38px; }
 	}
-	.flag-critical {
-		border-color: rgba(248, 113, 113, 0.55);
-		box-shadow: 0 0 32px rgba(248, 113, 113, 0.22);
-		animation: pulse 1s ease-in-out infinite;
-	}
-	.flag-critical .value { color: var(--critical-red); }
 
-	.flag-settled {
-		border-color: rgba(250, 204, 21, 0.45);
+	/* Settled state. Card kept because it carries 4 lines of info. */
+	.settled {
+		position: relative;
+		padding: 16px 18px 14px;
+		background: rgba(15, 18, 30, 0.6);
+		border: 1px solid rgba(250, 204, 21, 0.4);
+		border-radius: var(--radius);
+		text-align: center;
+		box-shadow: 0 0 24px rgba(250, 204, 21, 0.12);
+	}
+	.settled .label {
+		font-size: 11px;
+		font-weight: 700;
+		letter-spacing: 2px;
+		color: var(--text-muted);
 	}
 	.winner-line {
 		margin-top: 4px;
 		font-size: 14px;
-		position: relative;
 	}
 	.winner-addr {
 		color: var(--text-secondary);
@@ -182,21 +203,11 @@
 		font-weight: 800;
 		color: var(--accent-gold);
 		margin-top: 4px;
-		position: relative;
 	}
 	.meta {
 		font-size: 11px;
 		color: var(--text-muted);
 		letter-spacing: 1px;
 		margin-top: 6px;
-		position: relative;
-	}
-	.flag-burst {
-		animation: flag-burst 0.6s ease-out;
-	}
-	@keyframes flag-burst {
-		0%   { transform: scale(1); box-shadow: 0 0 24px rgba(250, 204, 21, 0.14); }
-		40%  { transform: scale(1.12); box-shadow: 0 0 64px rgba(250, 204, 21, 0.55); }
-		100% { transform: scale(1); box-shadow: 0 0 24px rgba(250, 204, 21, 0.14); }
 	}
 </style>
