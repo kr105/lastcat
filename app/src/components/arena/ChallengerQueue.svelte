@@ -82,6 +82,7 @@
 				<button
 					type="button"
 					class="seat"
+					class:head={i === 0}
 					class:seat-you={isYou(entry.player)}
 					class:seat-streak={streak && entry.player === streak.player && i < streak.count}
 					style="--rank: {i};"
@@ -162,21 +163,43 @@
 		border-radius: 50%;
 		padding: 0;
 		cursor: pointer;
-		/* Most-recent (rank 0) sits highest. The next ranks step
-		   downward. The default border + dark backing ring make the
-		   colorful identicons readable against the cinematic bg. */
-		transform: translateY(calc(var(--rank) * 5px));
-		transition: transform 0.2s ease-out, border-color 0.2s, box-shadow 0.2s;
+		/* Older entries fade slightly so the visual weight follows the
+		   chronology (newest on the left is the most threatening). No
+		   vertical stagger; flat row reads cleaner on the painted bg. */
+		opacity: calc(1 - var(--rank) * 0.08);
+		transition: transform 0.2s ease-out, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
 	}
-	.seat:hover { border-color: var(--accent-cyan); box-shadow: 0 0 14px rgba(103, 232, 249, 0.45); }
+	.seat:hover {
+		border-color: var(--accent-cyan);
+		box-shadow: 0 0 14px rgba(103, 232, 249, 0.45);
+		opacity: 1;
+		transform: translateY(-2px);
+	}
+	/* Rank 0 is the current king. Slight scale-up + cyan accent so
+	   it stands out without slanting the rest of the row. */
+	.seat.head {
+		border-color: rgba(103, 232, 249, 0.5);
+		box-shadow:
+			0 0 0 1px rgba(103, 232, 249, 0.25),
+			0 0 16px rgba(103, 232, 249, 0.35);
+		transform: scale(1.08);
+		opacity: 1;
+	}
 	.seat-you {
 		border-color: var(--accent-gold);
 		box-shadow:
 			0 0 0 1px rgba(250, 204, 21, 0.4),
 			0 0 16px rgba(250, 204, 21, 0.45);
+		opacity: 1;
 	}
-	.seat-streak { border-color: rgba(249, 115, 22, 0.7); box-shadow: 0 0 12px rgba(249, 115, 22, 0.4); }
+	.seat.head.seat-you {
+		transform: scale(1.08);
+		box-shadow:
+			0 0 0 2px rgba(250, 204, 21, 0.55),
+			0 0 22px rgba(250, 204, 21, 0.6);
+	}
+	.seat-streak { border-color: rgba(249, 115, 22, 0.7); box-shadow: 0 0 12px rgba(249, 115, 22, 0.4); opacity: 1; }
 
 	.empty {
 		font-size: 11px;
