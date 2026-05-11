@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { timerUrgency, secondsLeft } from '$lib/stores/clock';
@@ -36,8 +37,10 @@
 
 	// Track the previous leader to detect a transition. When the
 	// connected user WAS the leader and is no longer, fire a 600ms
-	// dethrone flash on the throne.
-	let prevLeader = $state('');
+	// dethrone flash on the throne. prevLeader is intentionally a
+	// plain let (not $state): reading + writing it inside the effect
+	// would create a reactive loop. Same for dethroneTimer.
+	let prevLeader = '';
 	let dethroned = $state(false);
 	let dethroneTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -54,12 +57,15 @@
 	$effect(() => () => { if (dethroneTimer) clearTimeout(dethroneTimer); });
 
 	// Brief scale pulse when the leader changes to anyone (not just on
-	// dethrone). 220ms, ease-out.
+	// dethrone). 220ms, ease-out. untrack the write so the read of
+	// plantPulse below does not re-trigger this effect.
 	let plantPulse = $state(0);
 	$effect(() => {
 		const cur = leaderKey;
 		if (!cur) return;
-		plantPulse = plantPulse + 1;
+		untrack(() => {
+			plantPulse = plantPulse + 1;
+		});
 	});
 </script>
 

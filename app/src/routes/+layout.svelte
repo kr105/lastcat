@@ -6,6 +6,7 @@
 
 	let { children } = $props();
 	let liveHandle: LiveHandle | null = null;
+	let simCleanup: (() => void) | null = null;
 
 	// `/` is a static teaser. It must not open a WebSocket, run the
 	// indexer history load on cold visit, or poll wallet balances. Only
@@ -15,6 +16,14 @@
 	// budget on every casual visitor.
 	function pathNeedsLive(path: string): boolean {
 		return path.startsWith('/arena') || path.startsWith('/live');
+	}
+
+	// Dev-only simulator. `?sim=1` on /arena replaces the live
+	// subscription with a fake active round that keeps refreshing
+	// every 18 seconds. Used to visually exercise the active-round
+	// HUD when mainnet is settled.
+	function isSimMode(url: URL): boolean {
+		return url.searchParams.get('sim') === '1';
 	}
 
 	onMount(async () => {
@@ -34,6 +43,13 @@
 		});
 
 		if (!pathNeedsLive(page.url.pathname)) return;
+
+		if (isSimMode(page.url)) {
+			const { startSimulator } = await import('$lib/dev/simulate');
+			simCleanup = startSimulator();
+			console.info('[arena] simulator mode active. Live wiring skipped.');
+			return;
+		}
 
 		const [
 			{ bootstrapLive },
@@ -58,6 +74,7 @@
 
 	onDestroy(() => {
 		void liveHandle?.teardown();
+		simCleanup?.();
 	});
 </script>
 
