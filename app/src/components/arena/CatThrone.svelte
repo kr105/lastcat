@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
@@ -76,15 +75,26 @@
 	$effect(() => () => { if (dethroneTimer) clearTimeout(dethroneTimer); });
 
 	// Brief scale pulse when the leader changes to anyone (not just on
-	// dethrone). 220ms, ease-out. untrack the write so the read of
-	// plantPulse below does not re-trigger this effect.
-	let plantPulse = $state(0);
+	// dethrone). Web Animations API so the avatar element keeps its
+	// identity (no DOM remount); the previous {#key} approach
+	// destroyed and recreated the PubkeyAvatar on every entry which
+	// produced a visible blink. The avatar prop change is handled by
+	// PubkeyAvatar internally, the bounce plays on top.
+	let wrapEl: HTMLDivElement | undefined = $state();
+	let lastPulseKey = '';
 	$effect(() => {
 		const cur = leaderKey;
-		if (!cur) return;
-		untrack(() => {
-			plantPulse = plantPulse + 1;
-		});
+		if (!cur || !wrapEl) return;
+		if (cur === lastPulseKey) return;
+		lastPulseKey = cur;
+		wrapEl.animate(
+			[
+				{ transform: 'scale(1)' },
+				{ transform: 'scale(1.08)' },
+				{ transform: 'scale(1)' }
+			],
+			{ duration: 280, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
+		);
 	});
 </script>
 
@@ -93,15 +103,13 @@
 	<div class="halo" aria-hidden="true"></div>
 	<div class="crown" aria-hidden="true">👑</div>
 
-	{#key plantPulse}
-		<div class="avatar-wrap planting" class:dethroned>
-			{#if hasLeader}
-				<PubkeyAvatar pubkey={leaderKey} size={96} />
-			{:else}
-				<img class="empty-cat" src="/catlogo.jpg" alt="Catcoin logo" />
-			{/if}
-		</div>
-	{/key}
+	<div class="avatar-wrap" class:dethroned bind:this={wrapEl}>
+		{#if hasLeader}
+			<PubkeyAvatar pubkey={leaderKey} size={96} />
+		{:else}
+			<img class="empty-cat" src="/catlogo.jpg" alt="Catcoin logo" />
+		{/if}
+	</div>
 
 	<div class="label">
 		{#if isYou}
@@ -217,16 +225,8 @@
 	.throne-critical .avatar-wrap {
 		animation: shake 0.3s ease-in-out infinite;
 	}
-	.avatar-wrap.planting {
-		animation: plant-pulse 0.22s ease-out;
-	}
 	.avatar-wrap.dethroned {
 		animation: dethrone-flash 0.6s ease-out;
-	}
-	@keyframes plant-pulse {
-		0%   { transform: scale(1); }
-		50%  { transform: scale(1.08); }
-		100% { transform: scale(1); }
 	}
 	@keyframes dethrone-flash {
 		0%   { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.6); }
