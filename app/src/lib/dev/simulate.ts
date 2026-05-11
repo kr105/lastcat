@@ -60,7 +60,11 @@ let state: SimState = {
 
 function fakeSig(prefix: string): string {
 	state.sigCounter += 1;
-	return (prefix + state.sigCounter.toString(36).padStart(85, '0')).slice(0, 88);
+	// The unique counter has to live at the front of the string,
+	// otherwise the padding rolls the differentiator past the
+	// 88-char slice and every signature collapses to the same value.
+	const tag = `${prefix}${state.sigCounter.toString(36)}`;
+	return (tag + '0'.repeat(88 - tag.length)).slice(0, 88);
 }
 
 function pushEntry(player: string): void {
