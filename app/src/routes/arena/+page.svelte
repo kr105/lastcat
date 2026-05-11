@@ -141,9 +141,6 @@
 
 		<div class="arena-scene">
 			<div class="flag-slot"><Flag winBurst={showConfetti} /></div>
-			<div class="pole-slot" aria-hidden="true">
-				<span class="pole"></span>
-			</div>
 			<div class="cat-slot"><CatThrone /></div>
 			<div class="queue-slot">
 				{#if $isActive}
@@ -318,21 +315,7 @@
 	}
 
 	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }
-	.pole-slot {
-		flex: 0 0 50px;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		position: relative;
-		z-index: 1;
-	}
-	.pole {
-		display: block;
-		width: 2px;
-		height: 100%;
-		background: linear-gradient(to bottom, rgba(250, 204, 21, 0.55), rgba(103, 232, 249, 0.35));
-	}
-	.cat-slot { flex: 0 0 120px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
+	.cat-slot { flex: 0 0 140px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 	.queue-slot { flex: 0 0 80px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 	.timer-slot { flex: 0 0 100px; display: flex; align-items: center; justify-content: center; position: relative; z-index: 1; }
 
