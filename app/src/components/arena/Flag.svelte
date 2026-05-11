@@ -77,11 +77,12 @@
 </script>
 
 {#if active}
-<!-- Active state: no card, no border, just the pot screaming. The
-     value is the headline visual of the arena. -->
+<!-- Active state: no card, no border, just the pot screaming. Three
+     centered stacked lines: tiny label, huge value, small token. -->
 <div class="pot" class:pot-waiting={waiting} class:pot-critical={critical} class:pot-burst={winBurst}>
 	<div class="label mono">{label}</div>
-	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}<span class="token">$CATCOIN</span></div>
+	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}</div>
+	<div class="token mono">$CATCOIN</div>
 </div>
 {:else if settled}
 <!-- Settled state keeps a card because it carries multiple lines
@@ -104,12 +105,19 @@
 
 <style>
 	/* Active pot. Big naked number on the dark panel. No card, no
-	   border. The label is tiny, the value is the headline, the
-	   token suffix sits inline so the eye never leaves the number. */
+	   border. Three stacked lines, each centered: tiny label, huge
+	   value, small token. The whole .pot is a flex column so the
+	   children center horizontally regardless of their own widths. */
 	.pot {
 		position: relative;
-		text-align: center;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		width: 100%;
 		padding: 6px 12px;
+		text-align: center;
 	}
 	.label {
 		font-size: 11px;
@@ -123,21 +131,17 @@
 		font-weight: 800;
 		color: var(--accent-gold);
 		line-height: 1;
-		margin-top: 8px;
 		letter-spacing: -1px;
 		text-shadow:
 			0 0 32px rgba(250, 204, 21, 0.32),
 			0 4px 12px rgba(0, 0, 0, 0.5);
 		transition: color 0.3s, text-shadow 0.3s;
 	}
-	.value .token {
-		font-size: 14px;
+	.token {
+		font-size: 12px;
 		font-weight: 700;
 		color: var(--text-secondary);
-		margin-left: 8px;
-		letter-spacing: 0.8px;
-		vertical-align: middle;
-		text-shadow: none;
+		letter-spacing: 1.5px;
 	}
 	.pot-waiting .value {
 		color: var(--accent-cyan);
