@@ -103,9 +103,10 @@ const roundWonLayout = borsh.struct([
   borsh.publicKey("winner"),
   borsh.u64("round"),
   borsh.u64("winner_payout"),
-  borsh.u64("burned"),
   borsh.u64("seed_amount"),
   borsh.u64("total_entries"),
+  borsh.u64("final_pot"),
+  borsh.u64("seed_cut"),
 ]);
 
 // ── KeyPurchased ───────────────────────────────────────────────────────────
@@ -157,14 +158,15 @@ section("RoundStarted round-trip (3-field shape after IDL refresh)", () => {
 
 section("RoundWon round-trip including near-u64::MAX payout", () => {
   const winner = new PublicKey("FGDe3SYWcRNHVtqZ84guoUmP5EJesXpJeQitNv5FQKK5");
-  const bigPayout = new BN("18446744073709551610"); // u64::MAX - 5
+  const bigPayout = new BN("18446744073709551515"); // u64::MAX - 100
   const payload = encodeEvent("RoundWon", roundWonLayout as AnyLayout, {
     winner,
     round: new BN(3),
     winner_payout: bigPayout,
-    burned: new BN("50000000000"),
-    seed_amount: new BN("50000000000"),
+    seed_amount: new BN(50),
     total_entries: new BN(128),
+    final_pot: new BN("18446744073709551565"),
+    seed_cut: new BN(50),
   });
   const decoded = decodeEventBase64(payload);
   assert(decoded?.kind === "RoundWon", "decoded.kind === RoundWon");
@@ -172,10 +174,11 @@ section("RoundWon round-trip including near-u64::MAX payout", () => {
   const ev = decoded as RoundWonEvent;
   assertEq(ev.winner.toBase58(), winner.toBase58(), "winner");
   assertEq(ev.round, 3n, "round");
-  assertEq(ev.winnerPayout, 18_446_744_073_709_551_610n, "winnerPayout (near u64::MAX)");
-  assertEq(ev.burned, 50_000_000_000n, "burned");
-  assertEq(ev.seedAmount, 50_000_000_000n, "seedAmount");
+  assertEq(ev.winnerPayout, 18_446_744_073_709_551_515n, "winnerPayout (near u64::MAX)");
+  assertEq(ev.seedAmount, 50n, "seedAmount");
   assertEq(ev.totalEntries, 128n, "totalEntries");
+  assertEq(ev.finalPot, 18_446_744_073_709_551_565n, "finalPot");
+  assertEq(ev.seedCut, 50n, "seedCut");
 });
 
 // ── Garbage input ──────────────────────────────────────────────────────────
@@ -202,9 +205,10 @@ section("decodeEventsFromLogs skips non-event lines", () => {
     winner: new PublicKey("HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav"),
     round: new BN(1),
     winner_payout: new BN("900000000"),
-    burned: new BN("50000000"),
     seed_amount: new BN("50000000"),
     total_entries: new BN(1),
+    final_pot: new BN("1000000000"),
+    seed_cut: new BN("100000000"),
   });
 
   const logs = [

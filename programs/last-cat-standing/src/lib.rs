@@ -3,6 +3,11 @@ use anchor_lang::solana_program::program_option::COption;
 use anchor_spl::{
     associated_token::AssociatedToken,
     token_interface::{
+        spl_token_2022::{
+            self,
+            extension::{BaseStateWithExtensions, ExtensionType, StateWithExtensions},
+            state::Mint as SplToken2022Mint,
+        },
         self, Mint, TokenAccount, TokenInterface, TransferChecked,
     },
 };
@@ -84,6 +89,38 @@ fn is_current_operator(game: &GameState, key: &Pubkey) -> bool {
         || *key == game.operator_tertiary
 }
 
+fn validate_mint_extensions(mint_info: &AccountInfo) -> Result<()> {
+    if *mint_info.owner != spl_token_2022::ID {
+        return Ok(());
+    }
+
+    let mint_data = mint_info.try_borrow_data()?;
+    let mint_with_extensions = StateWithExtensions::<SplToken2022Mint>::unpack(&mint_data)?;
+
+    for extension in mint_with_extensions.get_extension_types()? {
+        require!(
+            is_allowed_mint_extension(extension),
+            GameError::UnsupportedMintExtension
+        );
+    }
+
+    Ok(())
+}
+
+fn is_allowed_mint_extension(extension: ExtensionType) -> bool {
+    matches!(
+        extension,
+        // Metadata/group extensions do not alter transfer semantics or let
+        // an external authority move/freeze/fee game funds.
+        ExtensionType::MetadataPointer
+            | ExtensionType::TokenMetadata
+            | ExtensionType::GroupPointer
+            | ExtensionType::GroupMemberPointer
+            | ExtensionType::TokenGroup
+            | ExtensionType::TokenGroupMember
+    )
+}
+
 // ── Timer decay ─────────────────────────────────────────────────────────────
 
 /// Computes the countdown timer reset for the given entry count.
@@ -123,6 +160,7 @@ pub mod last_cat_standing {
             mint.decimals <= MAX_MINT_DECIMALS,
             GameError::UnsupportedMintDecimals
         );
+        validate_mint_extensions(&mint.to_account_info())?;
 
         game.token_mint = mint.key();
         game.vault = ctx.accounts.vault.key();
@@ -400,6 +438,8 @@ pub mod last_cat_standing {
             winner_payout: winner_cut,
             seed_amount: ctx.accounts.seed_vault.amount,
             total_entries: game.entry_count,
+            final_pot: vault_balance,
+            seed_cut,
         });
 
         // Reset state for next round
@@ -747,6 +787,8 @@ pub struct RoundWon {
     pub winner_payout: u64,
     pub seed_amount: u64,
     pub total_entries: u64,
+    pub final_pot: u64,
+    pub seed_cut: u64,
 }
 
 #[event]
@@ -806,4 +848,6 @@ pub enum GameError {
     InvalidOperator,
     #[msg("Operator cosigners must be two different current operators")]
     OperatorCosignersMustDiffer,
+    #[msg("Token-2022 mint has unsupported transfer-affecting extensions")]
+    UnsupportedMintExtension,
 }

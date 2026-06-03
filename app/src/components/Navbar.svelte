@@ -75,7 +75,7 @@
 		const text = encodeURIComponent(
 			`The Last Cat Standing game is live! Round #${$round} with ${$entryCount} entries. Can you be the last one standing? 🐱👑`
 		);
-		window.open(`https://x.com/intent/tweet?text=${text}`, '_blank');
+		window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener');
 	}
 </script>
 

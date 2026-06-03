@@ -14,7 +14,7 @@ import {
   TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
   getAccount,
-} from "@solana/spl-token";
+} from "../../lib/token2022";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
@@ -98,7 +98,9 @@ async function main() {
     TOKEN_2022_PROGRAM_ID,
   );
   console.log(`player balance: ${ata.amount.toString()} (raw, 6 decimals)`);
-  if (ata.amount === 0n) throw new Error("player has no $CATCOIN to deposit");
+  if (ata.amount === BigInt(0)) {
+    throw new Error("player has no $CATCOIN to deposit");
+  }
 
   const seedBefore = await getAccount(
     connection,

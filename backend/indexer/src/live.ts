@@ -28,7 +28,7 @@ import type { Connection, PublicKey } from "@solana/web3.js";
 import type { PgClient } from "./db.js";
 import { inTx } from "./db.js";
 import type { Cluster } from "./config.js";
-import { save as saveCursor } from "./cursor.js";
+import { touch as touchCursor } from "./cursor.js";
 import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
 import type { Announcer } from "./announcer.js";
@@ -66,7 +66,7 @@ export async function startLive(
           for (const event of fetched.events) {
             await applyEvent(c, event, fetched.meta);
           }
-          await saveCursor(c, cluster, fetched.meta.signature, fetched.meta.slot);
+          await touchCursor(c, cluster);
         });
 
         if (fetched.events.length > 0) {

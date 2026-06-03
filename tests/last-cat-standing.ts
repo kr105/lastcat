@@ -20,7 +20,7 @@ import {
   getAccount,
   getMint,
   getAssociatedTokenAddressSync,
-} from "@solana/spl-token";
+} from "../lib/token2022";
 import { expect } from "chai";
 import * as fs from "fs";
 import * as path from "path";

@@ -274,22 +274,6 @@
 		animation: pulse 2s ease-in-out infinite;
 	}
 
-	.spinner {
-		display: inline-block;
-		width: 12px;
-		height: 12px;
-		border: 2px solid currentColor;
-		border-top-color: transparent;
-		border-radius: 50%;
-		animation: spin 0.9s linear infinite;
-		vertical-align: -2px;
-		margin-right: 6px;
-	}
-
-	@keyframes spin {
-		to { transform: rotate(360deg); }
-	}
-
 	@media (max-width: 640px) {
 		.sticky-cta {
 			padding: 10px 14px 16px;

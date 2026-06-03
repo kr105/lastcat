@@ -82,6 +82,8 @@ export interface RoundWonEvent {
 	winnerPayout: bigint;
 	seedAmount: bigint;
 	totalEntries: bigint;
+	finalPot: bigint;
+	seedCut: bigint;
 }
 
 export type DecodedEvent = KeyPurchasedEvent | RoundStartedEvent | RoundWonEvent;
@@ -137,6 +139,10 @@ class Reader {
 	skip(n: number) {
 		this.need(n);
 		this.offset += n;
+	}
+
+	remaining(): number {
+		return this.buf.length - this.offset;
 	}
 }
 
@@ -215,13 +221,24 @@ function decodeRoundStarted(body: Buffer): RoundStartedEvent {
 
 function decodeRoundWon(body: Buffer): RoundWonEvent {
 	const r = new Reader(body);
+	const winner = r.pubkey();
+	const round = r.u64();
+	const winnerPayout = r.u64();
+	const seedAmount = r.u64();
+	const totalEntries = r.u64();
+	const hasExtendedFields = r.remaining() >= 16;
+	const finalPot = hasExtendedFields ? r.u64() : winnerPayout + seedAmount;
+	const seedCut = hasExtendedFields ? r.u64() : seedAmount;
+
 	return {
 		kind: 'RoundWon',
-		winner: r.pubkey(),
-		round: r.u64(),
-		winnerPayout: r.u64(),
-		seedAmount: r.u64(),
-		totalEntries: r.u64()
+		winner,
+		round,
+		winnerPayout,
+		seedAmount,
+		totalEntries,
+		finalPot,
+		seedCut
 	};
 }
 

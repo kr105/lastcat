@@ -166,6 +166,8 @@ function settleRound(): void {
 		winner,
 		winnerPayout,
 		seedAmount: seedCut,
+		finalPot: state.pot,
+		seedCut,
 		totalEntries,
 		txSignature: fakeSig('STL'),
 		observedAt: Date.now(),

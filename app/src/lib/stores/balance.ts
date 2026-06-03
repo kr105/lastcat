@@ -1,10 +1,5 @@
 import { writable, derived } from 'svelte/store';
 import { PublicKey } from '@solana/web3.js';
-import {
-	getAssociatedTokenAddressSync,
-	TOKEN_PROGRAM_ID as TOKEN_PROGRAM_ID_CLASSIC,
-	TOKEN_2022_PROGRAM_ID as TOKEN_PROGRAM_ID_2022,
-} from '@solana/spl-token';
 import { getConnection } from '$lib/solana/connection';
 import { TOKEN_MINT, DECIMALS } from '$lib/solana/constants';
 import { publicKey } from './wallet';
@@ -27,6 +22,16 @@ const initial: BalanceState = {
 
 const POLL_MS = 15_000;
 
+const TOKEN_PROGRAM_ID_CLASSIC = new PublicKey(
+	'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+);
+const TOKEN_PROGRAM_ID_2022 = new PublicKey(
+	'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
+);
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
+	'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+);
+
 let cachedTokenProgramId: PublicKey | null = null;
 
 async function resolveTokenProgramId(): Promise<PublicKey> {
@@ -44,6 +49,18 @@ async function resolveTokenProgramId(): Promise<PublicKey> {
 	return cachedTokenProgramId;
 }
 
+function getAssociatedTokenAddress(
+	mint: PublicKey,
+	owner: PublicKey,
+	tokenProgramId: PublicKey
+): PublicKey {
+	const [ata] = PublicKey.findProgramAddressSync(
+		[owner.toBuffer(), tokenProgramId.toBuffer(), mint.toBuffer()],
+		ASSOCIATED_TOKEN_PROGRAM_ID
+	);
+	return ata;
+}
+
 function createBalanceStore() {
 	const { subscribe, set, update } = writable<BalanceState>(initial);
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -59,12 +76,7 @@ function createBalanceStore() {
 			try {
 				const conn = getConnection();
 				const programId = await resolveTokenProgramId();
-				const ata = getAssociatedTokenAddressSync(
-					TOKEN_MINT,
-					owner,
-					false,
-					programId
-				);
+				const ata = getAssociatedTokenAddress(TOKEN_MINT, owner, programId);
 				const info = await conn.getAccountInfo(ata, 'confirmed');
 				if (!info) {
 					// No ATA = zero balance. Not an error: just means the

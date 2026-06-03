@@ -122,11 +122,6 @@ async function applyRoundWon(
 ): Promise<void> {
   await ensureRoundShell(client, event.round);
 
-  // final_pot = winner_payout + seed_amount (matches on-chain split:
-  // 90% to winner, 10% rolls into next round's seed). We derive it
-  // once here so /api/rounds/:id doesn't have to compute it.
-  const finalPot = event.winnerPayout + event.seedAmount;
-
   // Derive unique_players from the entries table. Ok to do inline. a
   // single round is small (tens to hundreds of entries), index-backed.
   const uniqRes = await client.query<{ n: string }>(
@@ -169,7 +164,7 @@ async function applyRoundWon(
       event.winner.toBase58(),
       event.winnerPayout.toString(),
       event.seedAmount.toString(),
-      finalPot.toString(),
+      event.finalPot.toString(),
       Number(event.totalEntries),
       uniquePlayers,
       tx.blockTime,

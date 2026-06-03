@@ -45,6 +45,7 @@
 		winner: string;
 		winnerPayout: number;
 		seedAmount: number;
+		seedCut: number;
 		totalEntries: number;
 	}
 
@@ -57,6 +58,7 @@
 					winner: ls.winner,
 					winnerPayout: ls.winnerPayout,
 					seedAmount: ls.seedAmount,
+					seedCut: ls.seedCut,
 					totalEntries: ls.totalEntries,
 				};
 			}
@@ -67,6 +69,7 @@
 					winner: h.winner,
 					winnerPayout: h.winnerPayout,
 					seedAmount: h.seedAmount,
+					seedCut: Math.max(0, h.finalPot - h.winnerPayout),
 					totalEntries: h.totalEntries,
 				};
 			}
@@ -169,7 +172,7 @@
 			<div class="breakdown">
 				<div class="breakdown-row">
 					<span>🌱 Next round seed (10%)</span>
-					<span class="mono">{formatTokenAmountFull(settledView.seedAmount, DECIMALS)} $CATCOIN</span>
+					<span class="mono">{formatTokenAmountFull(settledView.seedCut, DECIMALS)} $CATCOIN</span>
 				</div>
 				<div class="breakdown-row muted">
 					<span>Total entries</span>

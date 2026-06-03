@@ -61,6 +61,8 @@ export interface RoundWonEvent {
   winnerPayout: bigint;
   seedAmount: bigint;
   totalEntries: bigint;
+  finalPot: bigint;
+  seedCut: bigint;
 }
 
 export type DecodedEvent =
@@ -178,22 +180,35 @@ function normalize(raw: RawDecoded): DecodedEvent | null {
     }
     case "RoundWon": {
       const d = raw.data;
+      const winnerPayout = toBigInt(
+        d.winnerPayout ?? d.winner_payout,
+        "RoundWon.winnerPayout",
+      );
+      const seedAmount = toBigInt(
+        d.seedAmount ?? d.seed_amount,
+        "RoundWon.seedAmount",
+      );
       return {
         kind: "RoundWon",
         winner: toPubkey(d.winner, "RoundWon.winner"),
         round: toBigInt(d.round, "RoundWon.round"),
-        winnerPayout: toBigInt(
-          d.winnerPayout ?? d.winner_payout,
-          "RoundWon.winnerPayout",
-        ),
-        seedAmount: toBigInt(
-          d.seedAmount ?? d.seed_amount,
-          "RoundWon.seedAmount",
-        ),
+        winnerPayout,
+        seedAmount,
         totalEntries: toBigInt(
           d.totalEntries ?? d.total_entries,
           "RoundWon.totalEntries",
         ),
+        // finalPot/seedCut were appended to the event after launch. If
+        // an old tx is decoded through an old IDL during a migration, keep
+        // the decoder tolerant; new txs use the exact on-chain value.
+        finalPot:
+          d.finalPot !== undefined || d.final_pot !== undefined
+            ? toBigInt(d.finalPot ?? d.final_pot, "RoundWon.finalPot")
+            : winnerPayout + seedAmount,
+        seedCut:
+          d.seedCut !== undefined || d.seed_cut !== undefined
+            ? toBigInt(d.seedCut ?? d.seed_cut, "RoundWon.seedCut")
+            : seedAmount,
       };
     }
     default:

@@ -68,7 +68,7 @@ health.get("/", async (c) => {
         cluster,
         apiVersion: c.env.API_VERSION,
         dbOk: false,
-        error: err instanceof Error ? err.message : String(err),
+        error: "database unavailable",
       },
       503,
     );

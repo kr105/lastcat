@@ -59,7 +59,7 @@
 			round: settlement.round,
 			winner: settlement.winner,
 			winnerPayout: settlement.winnerPayout,
-			seedCut: settlement.seedAmount,
+			seedCut: settlement.seedCut,
 			totalEntries: settlement.totalEntries,
 			userWon,
 		};

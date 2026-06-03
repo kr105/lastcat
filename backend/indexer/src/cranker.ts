@@ -5,7 +5,7 @@
  * operator-gated instructions that move the game forward:
  *
  *   1. `claim_pot`. once a round's deadline has passed (plus a small
- *      grace window), split the pot 90/5/5 and pay the winner.
+ *      grace window), split the pot 90/10 and pay the winner.
  *   2. `start_round`. once the previous round has been claimed, bump
  *      to the next round so the game loop continues. Skipped with a
  *      warning if the seed vault is below `min_buy`.
@@ -33,6 +33,8 @@ import {
   PublicKey,
 } from "@solana/web3.js";
 import bs58 from "bs58";
+import type { Cluster } from "./config.js";
+import type { PgClient } from "./db.js";
 
 // Anchor's ESM build doesn't re-export BN at the root. access via
 // the namespace. Typed loosely (`any` on the Anchor side) because the
@@ -92,6 +94,8 @@ function getAssociatedTokenAddress(
 
 export interface CrankerOptions {
   conn: Connection;
+  db: PgClient;
+  cluster: Cluster;
   programId: PublicKey;
   tokenMint: PublicKey;
   operatorHotKeyPath: string | null;
@@ -151,6 +155,8 @@ export async function startCranker(
 ): Promise<CrankerHandle> {
   const {
     conn,
+    db,
+    cluster,
     programId,
     tokenMint,
     operatorHotKeyPath,
@@ -237,10 +243,18 @@ export async function startCranker(
   }): Promise<void> {
     const winner = game.lastBuyer;
     const winnerAta = getAssociatedTokenAddress(tokenMint, winner, tokenProgramId);
+    const round = game.round.toString();
 
     log(
-      `cranker: claim_pot round=${game.round.toString()} winner=${winner.toBase58()}`,
+      `cranker: claim_pot round=${round} winner=${winner.toBase58()}`,
     );
+
+    const reserved = await reserveSettlementAttempt(db, cluster, round);
+    if (!reserved) {
+      lastFiredAt = Date.now();
+      log(`cranker: claim_pot skipped round=${round}; settlement attempt already exists`);
+      return;
+    }
 
     try {
       const tx = await program.methods
@@ -259,11 +273,13 @@ export async function startCranker(
         })
         .rpc();
       lastFiredAt = Date.now();
+      await updateSettlementAttempt(db, cluster, round, "confirmed", tx);
       log(`cranker: claim_pot ok ${tx}`);
     } catch (err) {
       lastFiredAt = Date.now();
+      await updateSettlementAttempt(db, cluster, round, "failed", null).catch(() => {});
       log(
-        `cranker: claim_pot FAILED round=${game.round.toString()}: ${
+        `cranker: claim_pot FAILED round=${round}: ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
@@ -398,4 +414,35 @@ export async function startCranker(
       running = false;
     },
   };
+}
+
+async function reserveSettlementAttempt(
+  db: PgClient,
+  cluster: Cluster,
+  round: string,
+): Promise<boolean> {
+  const res = await db.query(
+    `INSERT INTO settlement_attempts (cluster, round, status, updated_at)
+       VALUES ($1, $2, 'sent', now())
+       ON CONFLICT (cluster, round) DO NOTHING`,
+    [cluster, round],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+async function updateSettlementAttempt(
+  db: PgClient,
+  cluster: Cluster,
+  round: string,
+  status: "confirmed" | "failed",
+  txSignature: string | null,
+): Promise<void> {
+  await db.query(
+    `UPDATE settlement_attempts
+        SET status = $3,
+            tx_signature = COALESCE($4, tx_signature),
+            updated_at = now()
+      WHERE cluster = $1 AND round = $2`,
+    [cluster, round, status, txSignature],
+  );
 }

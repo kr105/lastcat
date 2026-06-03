@@ -106,6 +106,8 @@ async function main(): Promise<void> {
     try {
       cranker = await startCranker({
         conn,
+        db: client,
+        cluster: cfg.cluster,
         programId: cfg.programId,
         tokenMint: cfg.tokenMint,
         operatorHotKeyPath: cfg.operatorHotKeyPath,

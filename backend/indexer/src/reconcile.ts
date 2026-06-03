@@ -21,15 +21,14 @@
  *   flood the channel with historical activity.
  *
  * We intentionally do NOT advance the cursor from here. that would risk
- * rolling the cursor forward past a gap we haven't actually filled. The
- * cursor is only moved by backfill or live.
+ * rolling the restart cursor forward past a gap we have not actually
+ * filled. The cursor is only moved by the ordered backfill path.
  */
 
 import type { Connection, PublicKey } from "@solana/web3.js";
 import type { PgClient } from "./db.js";
 import { inTx } from "./db.js";
 import type { Cluster } from "./config.js";
-import { load as loadCursor } from "./cursor.js";
 import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
 import type { Announcer } from "./announcer.js";
@@ -52,25 +51,11 @@ export async function runReconcileOnce(
   // round's opening event through reconcile.
   const chronological = [...sigs].reverse();
 
-  // Load the cursor to skip anything older than the last fully-processed
-  // signature. Reconcile's job is to catch live-path gaps, which by
-  // definition are at or after the cursor; pre-cursor signatures are
-  // either already indexed (by backfill) or intentionally excluded (e.g.
-  // pre-migration history from an abandoned game state sharing the same
-  // program id). Either way, re-importing them is wrong.
-  const cursor = await loadCursor(client, cluster);
-  const cursorSlot = cursor.lastSlot ?? 0n;
-
   let scanned = 0;
   let applied = 0;
-  let skipped = 0;
 
   for (const info of chronological) {
     scanned++;
-    if (info.slot !== undefined && BigInt(info.slot) < cursorSlot) {
-      skipped++;
-      continue;
-    }
     const fetched = await fetchAndDecode(conn, info);
     if (!fetched || fetched.events.length === 0) continue;
 
@@ -91,8 +76,8 @@ export async function runReconcileOnce(
     );
   }
 
-  if (applied > 0 || skipped > 0) {
-    log(`reconcile: scanned=${scanned}, reapplied=${applied}, skipped_pre_cursor=${skipped}`);
+  if (applied > 0) {
+    log(`reconcile: scanned=${scanned}, reapplied=${applied}`);
   }
-  return { scanned, applied, skipped };
+  return { scanned, applied, skipped: 0 };
 }

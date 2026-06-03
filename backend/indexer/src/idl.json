@@ -701,7 +701,7 @@
     {
       "code": 6000,
       "name": "InvalidMint",
-      "msg": "Invalid mint — must be the official $CATCOIN mint"
+      "msg": "Invalid mint. must be the official $CATCOIN mint"
     },
     {
       "code": 6001,
@@ -741,7 +741,7 @@
     {
       "code": 6008,
       "name": "NoEntriesYet",
-      "msg": "No entries yet — deadline not set"
+      "msg": "No entries yet. deadline not set"
     },
     {
       "code": 6009,
@@ -751,7 +751,7 @@
     {
       "code": 6010,
       "name": "InvalidAmount",
-      "msg": "Invalid amount — must be > 0"
+      "msg": "Invalid amount. must be > 0"
     },
     {
       "code": 6011,
@@ -812,6 +812,11 @@
       "code": 6022,
       "name": "OperatorCosignersMustDiffer",
       "msg": "Operator cosigners must be two different current operators"
+    },
+    {
+      "code": 6023,
+      "name": "UnsupportedMintExtension",
+      "msg": "Token-2022 mint has unsupported transfer-affecting extensions"
     }
   ],
   "types": [
@@ -970,6 +975,14 @@
           },
           {
             "name": "total_entries",
+            "type": "u64"
+          },
+          {
+            "name": "final_pot",
+            "type": "u64"
+          },
+          {
+            "name": "seed_cut",
             "type": "u64"
           }
         ]

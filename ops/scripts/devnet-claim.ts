@@ -21,7 +21,7 @@ import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   TOKEN_2022_PROGRAM_ID,
   getAssociatedTokenAddressSync,
-} from "@solana/spl-token";
+} from "../../lib/token2022";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";

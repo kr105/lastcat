@@ -108,16 +108,41 @@ rounds.get("/:round/entries", async (c) => {
     return c.json({ error: "invalid round" }, 400);
   }
 
+  const limit = Math.min(
+    Math.max(Number.parseInt(c.req.query("limit") ?? "50", 10) || 50, 1),
+    200,
+  );
+  const beforeRaw = c.req.query("before");
+  let beforeCursor: number | null = null;
+  if (beforeRaw) {
+    const parsedBefore = Number.parseInt(beforeRaw, 10);
+    if (!Number.isFinite(parsedBefore) || parsedBefore < 1) {
+      return c.json({ error: "invalid before cursor" }, 400);
+    }
+    beforeCursor = parsedBefore;
+  }
+
   const sql = getSql(c.env.DATABASE_URL);
-  const rows = (await sql`
-    SELECT tx_signature, round, player, entry_index, pot_amount, timer_reset, block_time
-      FROM entries
-      WHERE round = ${round}
-      ORDER BY entry_index ASC
-  `) as unknown as EntryRow[];
+  const rows =
+    beforeCursor !== null
+      ? ((await sql`
+          SELECT tx_signature, round, player, entry_index, pot_amount, timer_reset, block_time
+            FROM entries
+            WHERE round = ${round}
+              AND entry_index < ${beforeCursor}
+            ORDER BY entry_index DESC
+            LIMIT ${limit}
+        `) as unknown as EntryRow[])
+      : ((await sql`
+          SELECT tx_signature, round, player, entry_index, pot_amount, timer_reset, block_time
+            FROM entries
+            WHERE round = ${round}
+            ORDER BY entry_index DESC
+            LIMIT ${limit}
+        `) as unknown as EntryRow[]);
 
   c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
-  return c.json(rows.map(toFeedEntry));
+  return c.json(rows.reverse().map(toFeedEntry));
 });
 
 export default rounds;

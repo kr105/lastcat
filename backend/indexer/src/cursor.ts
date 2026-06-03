@@ -1,10 +1,11 @@
 /**
  * Persistent indexer cursor.
  *
- * One row per cluster. The cursor stores the *oldest* fully-processed
- * signature we know about. on startup the backfill loop walks backwards
- * from "latest confirmed" until it reaches this signature (or runs out of
- * history), then flips over to the live subscription.
+ * One row per cluster. The cursor stores the newest signature that the
+ * ordered backfill path has fully processed. Live WebSocket processing
+ * deliberately does not move this high-water mark: logs can arrive out of
+ * order, and advancing a restart cursor from live traffic can permanently
+ * hide an older missed transaction.
  *
  * Because writes happen inside a transaction alongside the event inserts,
  * the cursor always reflects committed DB state. a crashed indexer can
@@ -77,5 +78,23 @@ export async function save(
              last_slot      = EXCLUDED.last_slot,
              updated_at     = EXCLUDED.updated_at`,
     [cluster, lastSignature, lastSlot.toString()],
+  );
+}
+
+/**
+ * Heartbeat the cursor row without moving the backfill high-water mark.
+ * /api/health uses updated_at as the liveness signal, while last_signature
+ * remains a conservative restart point.
+ */
+export async function touch(
+  client: PgClient,
+  cluster: Cluster,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO indexer_cursor (cluster, updated_at)
+       VALUES ($1, now())
+       ON CONFLICT (cluster) DO UPDATE
+         SET updated_at = EXCLUDED.updated_at`,
+    [cluster],
   );
 }

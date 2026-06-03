@@ -152,9 +152,9 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 	//    best-effort HTTP call fails.
 	if (API_BASE && bootstrapRound !== null) {
 		try {
-			const res = await fetch(
-				`${API_BASE}/api/rounds/${bootstrapRound}/entries`
-			);
+				const res = await fetch(
+					`${API_BASE}/api/rounds/${bootstrapRound}/entries?limit=50`
+				);
 			if (res.ok) {
 				// API returns amounts as strings (u64-safe). coerce at the
 				// boundary so the store can keep using `number`.
@@ -251,6 +251,8 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 						winner: ev.winner.toBase58(),
 						winnerPayout: Number(ev.winnerPayout),
 						seedAmount: Number(ev.seedAmount),
+						finalPot: Number(ev.finalPot),
+						seedCut: Number(ev.seedCut),
 						totalEntries: Number(ev.totalEntries),
 						txSignature: logs.signature,
 						observedAt: Date.now()

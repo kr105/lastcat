@@ -28,7 +28,6 @@ import {
 	TransactionInstruction
 } from '@solana/web3.js';
 import { Buffer } from 'buffer';
-import { getAssociatedTokenAddressSync } from '@solana/spl-token';
 import {
 	PROGRAM_ID,
 	TOKEN_MINT,
@@ -52,6 +51,21 @@ const TOKEN_PROGRAM_ID_CLASSIC = new PublicKey(
 const TOKEN_PROGRAM_ID_2022 = new PublicKey(
 	'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'
 );
+const ASSOCIATED_TOKEN_PROGRAM_ID = new PublicKey(
+	'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL'
+);
+
+function getAssociatedTokenAddress(
+	mint: PublicKey,
+	owner: PublicKey,
+	tokenProgramId: PublicKey
+): PublicKey {
+	const [ata] = PublicKey.findProgramAddressSync(
+		[owner.toBuffer(), tokenProgramId.toBuffer(), mint.toBuffer()],
+		ASSOCIATED_TOKEN_PROGRAM_ID
+	);
+	return ata;
+}
 
 // Cache across the session. The mint never switches at runtime; a
 // single lookup is enough for the whole tab lifetime.
@@ -103,10 +117,9 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	// the same (mint, owner). We pick whichever program actually owns
 	// the mint so the derived address matches reality.
 	const tokenProgramId = await resolveTokenProgramId();
-	const playerAta = getAssociatedTokenAddressSync(
+	const playerAta = getAssociatedTokenAddress(
 		TOKEN_MINT,
 		player,
-		false,
 		tokenProgramId
 	);
 

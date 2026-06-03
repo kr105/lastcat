@@ -38,7 +38,7 @@ import {
   getAssociatedTokenAddressSync,
   getAccount,
   createTransferCheckedInstruction,
-} from "@solana/spl-token";
+} from "../../lib/token2022";
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
@@ -101,7 +101,9 @@ async function main() {
     TOKEN_2022_PROGRAM_ID,
   );
   console.log(`payer balance: ${ataBefore.amount.toString()} (raw, 6 decimals)`);
-  if (ataBefore.amount === 0n) throw new Error("payer ATA has no $CATCOIN");
+  if (ataBefore.amount === BigInt(0)) {
+    throw new Error("payer ATA has no $CATCOIN");
+  }
 
   const vaultBefore = await getAccount(
     connection,

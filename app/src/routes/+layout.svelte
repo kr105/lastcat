@@ -1,12 +1,11 @@
 <script lang="ts">
 	import '../app.css';
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { LiveHandle } from '$lib/solana/subscription';
 
 	let { children } = $props();
-	let liveHandle: LiveHandle | null = null;
-	let simCleanup: (() => void) | null = null;
+	let bufferReady: Promise<void> | null = null;
 
 	// `/` is a static teaser. It must not open a WebSocket, run the
 	// indexer history load on cold visit, or poll wallet balances. Only
@@ -26,14 +25,18 @@
 		return url.searchParams.get('sim') === '1';
 	}
 
-	onMount(async () => {
-		// Buffer polyfill for Solana libs. Must run before any Solana
-		// connection is created, hence the await.
-		if (typeof globalThis.Buffer === 'undefined') {
+	function ensureBuffer(): Promise<void> {
+		bufferReady ??= (async () => {
+			// Buffer polyfill for Solana libs. Must run before any Solana
+			// connection is created.
+			if ('Buffer' in globalThis) return;
 			const { Buffer } = await import('buffer');
 			(globalThis as unknown as { Buffer: typeof Buffer }).Buffer = Buffer;
-		}
+		})();
+		return bufferReady;
+	}
 
+	onMount(() => {
 		// Analytics always boots. PostHog is cheap and the funnel
 		// numbers from `/` matter as much as the ones from `/arena`.
 		import('$lib/analytics/init').then(({ initAnalytics }) => {
@@ -41,40 +44,61 @@
 				console.warn('initAnalytics failed:', err);
 			});
 		});
-
-		if (!pathNeedsLive(page.url.pathname)) return;
-
-		if (isSimMode(page.url)) {
-			const { startSimulator } = await import('$lib/dev/simulate');
-			simCleanup = startSimulator();
-			console.info('[arena] simulator mode active. Live wiring skipped.');
-			return;
-		}
-
-		const [
-			{ bootstrapLive },
-			{ historyStore },
-			{ walletStore }
-		] = await Promise.all([
-			import('$lib/solana/subscription'),
-			import('$lib/stores/history'),
-			import('$lib/stores/wallet')
-		]);
-
-		walletStore.autoConnect().catch(() => {});
-		historyStore.load().catch(() => {});
-		bootstrapLive()
-			.then((h) => {
-				liveHandle = h;
-			})
-			.catch((err) => {
-				console.error('bootstrapLive failed:', err);
-			});
 	});
 
-	onDestroy(() => {
-		void liveHandle?.teardown();
-		simCleanup?.();
+	$effect(() => {
+		const url = page.url;
+		const pathname = url.pathname;
+
+		if (!pathNeedsLive(pathname)) return;
+
+		let cancelled = false;
+		let routeLiveHandle: LiveHandle | null = null;
+		let routeSimCleanup: (() => void) | null = null;
+
+		if (isSimMode(url)) {
+			import('$lib/dev/simulate')
+				.then(({ startSimulator }) => {
+					if (cancelled) return;
+					routeSimCleanup = startSimulator();
+					console.info('[arena] simulator mode active. Live wiring skipped.');
+				})
+				.catch((err) => {
+					if (!cancelled) console.error('simulator bootstrap failed:', err);
+				});
+		} else {
+			(async () => {
+				await ensureBuffer();
+				const [
+					{ bootstrapLive },
+					{ historyStore },
+					{ walletStore }
+				] = await Promise.all([
+					import('$lib/solana/subscription'),
+					import('$lib/stores/history'),
+					import('$lib/stores/wallet')
+				]);
+
+				if (cancelled) return;
+
+				walletStore.autoConnect().catch(() => {});
+				historyStore.load().catch(() => {});
+				const handle = await bootstrapLive();
+				if (cancelled) {
+					await handle.teardown();
+					return;
+				}
+				routeLiveHandle = handle;
+			})().catch((err) => {
+				if (!cancelled) console.error('bootstrapLive failed:', err);
+			});
+		}
+
+		return () => {
+			cancelled = true;
+			void routeLiveHandle?.teardown();
+			routeSimCleanup?.();
+		};
 	});
 </script>
 
