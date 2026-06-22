@@ -17,6 +17,7 @@ interface StatsRow {
   total_settled: number;
   total_entries: number;
   unique_players: number;
+  total_burned: string;
 }
 
 const stats = new Hono<Env>();
@@ -29,6 +30,7 @@ stats.get("/", async (c) => {
       (SELECT COUNT(*)::int FROM rounds WHERE status = 'settled') AS total_settled,
       (SELECT COUNT(*)::int FROM entries)                          AS total_entries,
       (SELECT COUNT(DISTINCT player)::int FROM entries)            AS unique_players
+      ,(SELECT COALESCE(SUM(burned), 0)::text FROM rounds)        AS total_burned
   `) as unknown as StatsRow[];
 
   const row = rows[0] ?? {
@@ -36,6 +38,7 @@ stats.get("/", async (c) => {
     total_settled: 0,
     total_entries: 0,
     unique_players: 0,
+    total_burned: "0",
   };
 
   c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
@@ -44,6 +47,7 @@ stats.get("/", async (c) => {
     totalSettled: row.total_settled,
     totalEntries: row.total_entries,
     uniquePlayers: row.unique_players,
+    totalBurned: row.total_burned,
   });
 });
 
