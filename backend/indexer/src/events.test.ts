@@ -107,6 +107,7 @@ const roundWonLayout = borsh.struct([
   borsh.u64("total_entries"),
   borsh.u64("final_pot"),
   borsh.u64("seed_cut"),
+  borsh.u64("burn_cut"),
 ]);
 
 // ── KeyPurchased ───────────────────────────────────────────────────────────
@@ -167,6 +168,7 @@ section("RoundWon round-trip including near-u64::MAX payout", () => {
     total_entries: new BN(128),
     final_pot: new BN("18446744073709551565"),
     seed_cut: new BN(50),
+    burn_cut: new BN(7),
   });
   const decoded = decodeEventBase64(payload);
   assert(decoded?.kind === "RoundWon", "decoded.kind === RoundWon");
@@ -179,6 +181,7 @@ section("RoundWon round-trip including near-u64::MAX payout", () => {
   assertEq(ev.totalEntries, 128n, "totalEntries");
   assertEq(ev.finalPot, 18_446_744_073_709_551_565n, "finalPot");
   assertEq(ev.seedCut, 50n, "seedCut");
+  assertEq(ev.burnCut, 7n, "burnCut");
 });
 
 // ── Garbage input ──────────────────────────────────────────────────────────
@@ -209,6 +212,7 @@ section("decodeEventsFromLogs skips non-event lines", () => {
     total_entries: new BN(1),
     final_pot: new BN("1000000000"),
     seed_cut: new BN("100000000"),
+    burn_cut: new BN("50000000"),
   });
 
   const logs = [

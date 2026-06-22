@@ -63,6 +63,7 @@ export interface RoundWonEvent {
   totalEntries: bigint;
   finalPot: bigint;
   seedCut: bigint;
+  burnCut: bigint;
 }
 
 export type DecodedEvent =
@@ -209,6 +210,10 @@ function normalize(raw: RawDecoded): DecodedEvent | null {
           d.seedCut !== undefined || d.seed_cut !== undefined
             ? toBigInt(d.seedCut ?? d.seed_cut, "RoundWon.seedCut")
             : seedAmount,
+        burnCut:
+          d.burnCut !== undefined || d.burn_cut !== undefined
+            ? toBigInt(d.burnCut ?? d.burn_cut, "RoundWon.burnCut")
+            : 0n,
       };
     }
     default:

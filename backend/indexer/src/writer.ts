@@ -150,6 +150,7 @@ async function applyRoundWon(
               ELSE NULL
             END,
             claim_tx_signature         = $9,
+            burned                     = $10,
             winning_entry_tx_signature = COALESCE(
               rounds.winning_entry_tx_signature,
               (SELECT e.tx_signature
@@ -169,6 +170,7 @@ async function applyRoundWon(
       uniquePlayers,
       tx.blockTime,
       tx.signature,
+      event.burnCut.toString(),
     ],
   );
 }

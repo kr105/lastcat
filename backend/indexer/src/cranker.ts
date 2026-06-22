@@ -5,7 +5,7 @@
  * operator-gated instructions that move the game forward:
  *
  *   1. `claim_pot`. once a round's deadline has passed (plus a small
- *      grace window), split the pot 90/10 and pay the winner.
+ *      grace window), split the pot 70/20/10 and pay the winner.
  *   2. `start_round`. once the previous round has been claimed, bump
  *      to the next round so the game loop continues. Skipped with a
  *      warning if the seed vault is below `min_buy`.
