@@ -8,7 +8,7 @@ use anchor_spl::{
             extension::{BaseStateWithExtensions, ExtensionType, StateWithExtensions},
             state::Mint as SplToken2022Mint,
         },
-        self, Mint, TokenAccount, TokenInterface, TransferChecked,
+        self, BurnChecked, Mint, TokenAccount, TokenInterface, TransferChecked,
     },
 };
 
@@ -54,14 +54,15 @@ const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("BKf7yFUUSmtWRKDquiSehw7nDEW
 const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgBP5cTETM2teDocw5rs");
 
 // Fee splits (basis points, must sum to 10000).
-// No house fee. The full pot circulates: the winner takes 90% and 10%
-// rolls into the next round as seed. SEED_FEE_BPS is kept as
-// documentation + a compile-time sanity assertion; the runtime
-// calculation derives seed_cut as `vault - winner_cut` so rounding
-// dust never gets stuck in the game vault.
-const WINNER_FEE_BPS: u16 = 9000; // 90%
+// Winner takes 70%, 20% rolls into the next round as seed, 10% is
+// burned (real SPL supply reduction). SEED_FEE_BPS is documentation +
+// a compile-time sanity assertion; the runtime derives seed_cut as the
+// remainder (`vault - winner_cut - burn_cut`) so rounding dust never
+// gets stuck in the game vault and is never burned.
+const WINNER_FEE_BPS: u16 = 7000; // 70%
 #[allow(dead_code)]
-const SEED_FEE_BPS: u16 = 1000; // 10%
+const SEED_FEE_BPS: u16 = 2000; // 20%
+const BURN_FEE_BPS: u16 = 1000; // 10%
 
 // Timer constants
 const BASE_TIME_EXTENSION: i64 = 300; // 5 minutes (first-entry deadline)
@@ -70,7 +71,7 @@ const DECAY_RATE_BPS: u16 = 500; // 5% decay per entry
 const MAX_MINT_DECIMALS: u8 = 9;
 
 // Compile-time assertions on invariants
-const _: () = assert!(WINNER_FEE_BPS + SEED_FEE_BPS == 10000);
+const _: () = assert!(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS == 10000);
 const _: () = assert!(BASE_TIME_EXTENSION > 0);
 const _: () = assert!(MIN_TIME_EXTENSION > 0);
 const _: () = assert!(BASE_TIME_EXTENSION >= MIN_TIME_EXTENSION);
@@ -356,8 +357,8 @@ pub mod last_cat_standing {
     }
 
     /// Claims the pot after the timer expires. Permissionless, anyone can crank.
-    /// Pays 90% to the winner and rolls the remaining 10% into the next
-    /// round via seed_vault. Nothing is burned.
+    /// Pays 70% to the winner, burns 10%, and rolls the remaining 20% into the
+    /// next round via seed_vault.
     pub fn claim_pot(ctx: Context<ClaimPot>) -> Result<()> {
         let game = &mut ctx.accounts.game_state;
         let clock = Clock::get()?;
@@ -372,15 +373,23 @@ pub mod last_cat_standing {
         let vault_balance = ctx.accounts.vault.amount;
         require!(vault_balance > 0, GameError::EmptyVault);
 
-        // Compute the winner cut. Whatever is left goes to seed_vault so
-        // the full pot circulates and rounding dust never gets stuck in
-        // the game vault.
+        // Winner takes 70%, 10% is burned, and whatever remains goes to
+        // seed_vault. Seed absorbs rounding dust so the vault drains fully.
         let winner_cut = (vault_balance as u128)
             .checked_mul(WINNER_FEE_BPS as u128)
             .unwrap()
             .checked_div(10000)
             .unwrap() as u64;
-        let seed_cut = vault_balance.checked_sub(winner_cut).unwrap();
+        let burn_cut = (vault_balance as u128)
+            .checked_mul(BURN_FEE_BPS as u128)
+            .unwrap()
+            .checked_div(10000)
+            .unwrap() as u64;
+        let seed_cut = vault_balance
+            .checked_sub(winner_cut)
+            .unwrap()
+            .checked_sub(burn_cut)
+            .unwrap();
 
         let game_state_key = game.key();
         let vault_seeds = &[
@@ -429,6 +438,25 @@ pub mod last_cat_standing {
             )?;
         }
 
+        // Burn the burn_cut from the vault. The vault PDA is the token
+        // account authority, so it can burn its own balance. Burning does
+        // not require mint authority (the official mint has none).
+        if burn_cut > 0 {
+            token_interface::burn_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.to_account_info(),
+                    BurnChecked {
+                        mint: ctx.accounts.token_mint.to_account_info(),
+                        from: ctx.accounts.vault.to_account_info(),
+                        authority: ctx.accounts.vault.to_account_info(),
+                    },
+                    signer_seeds,
+                ),
+                burn_cut,
+                decimals,
+            )?;
+        }
+
         ctx.accounts.seed_vault.reload()?;
 
         // Emit the post-settlement seed balance, not just this round's seed cut.
@@ -440,6 +468,7 @@ pub mod last_cat_standing {
             total_entries: game.entry_count,
             final_pot: vault_balance,
             seed_cut,
+            burn_cut,
         });
 
         // Reset state for next round
@@ -789,6 +818,7 @@ pub struct RoundWon {
     pub total_entries: u64,
     pub final_pot: u64,
     pub seed_cut: u64,
+    pub burn_cut: u64,
 }
 
 #[event]

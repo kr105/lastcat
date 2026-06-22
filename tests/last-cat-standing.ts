@@ -54,15 +54,16 @@ const authorityKeypair = Keypair.fromSecretKey(
 const EXPECTED_MINT = "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5";
 const EXPECTED_AUTHORITY = "73co89LNcw9S5jH5gfWNP846YchUJQByGVV5GpFrDh6i";
 
-// ── Constants (mirror the contract: 90% winner, 10% next-round seed) ────────
+// ── Constants (mirror the contract: 70% winner, 20% seed, 10% burn) ─────────
 
 const DECIMALS = 6;
 const MIN_BUY = 1000 * 10 ** DECIMALS;
 const BASE_TIME_EXTENSION = 300;
 const MIN_TIME_EXTENSION = 5;
 const DECAY_RATE_BPS = 500;
-const WINNER_FEE_BPS = 9000; // 90%
-const SEED_FEE_BPS = 1000; // 10%
+const WINNER_FEE_BPS = 7000; // 70%
+const SEED_FEE_BPS = 2000; // 20%
+const BURN_FEE_BPS = 1000; // 10%
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -112,7 +113,7 @@ function sleep(ms: number) {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
-describe("last-cat-standing (90/10 split, no burn)", () => {
+describe("last-cat-standing (70/20/10 split, with burn)", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
   const program = anchor.workspace.lastCatStanding as Program<LastCatStanding>;
@@ -863,13 +864,17 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
       expect(bt!).to.be.greaterThan(gs.deadline.toNumber());
     }).timeout(60000);
 
-    it("claim_pot: 90% winner, 10% seed", async () => {
+    it("claim_pot: 70% winner, 20% seed, 10% burn", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       const winner = gs.lastBuyer;
       const vaultBal = Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount);
 
+      const supplyBefore = (
+        await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+      ).supply;
       const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
-      const expectedSeed = vaultBal - expectedWinner;
+      const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
+      const expectedSeed = vaultBal - expectedWinner - expectedBurn;
 
       const winnerATA = getAssociatedTokenAddressSync(tokenMint, winner,
               false,
@@ -907,7 +912,7 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
       const winnerReceived = winnerAfter - Number(winnerBalanceBefore);
       expect(winnerReceived).to.equal(expectedWinner);
 
-      // Verify seed (10% + rounding dust)
+      // Verify seed (20% + rounding dust)
       const seedVaultBal = Number(
         (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
@@ -919,14 +924,21 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
         0
       );
 
-      // Verify everything adds up (winner + seed = vault, no burn)
+      // Burn reduced supply by exactly burn_cut.
+      const supplyAfter = (
+        await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+      ).supply;
+      expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
+
+      // Everything adds up: winner + seed delta + burn = vault.
       expect(
-        winnerReceived + (seedVaultBal - seedBeforeClaim)
+        winnerReceived + (seedVaultBal - seedBeforeClaim) + expectedBurn
       ).to.equal(vaultBal);
 
       console.log(`    Vault: ${vaultBal}`);
-      console.log(`    Winner (90%): ${winnerReceived}`);
-      console.log(`    Seed   (10%): ${seedVaultBal - seedBeforeClaim}`);
+      console.log(`    Winner (70%): ${winnerReceived}`);
+      console.log(`    Seed   (20%): ${seedVaultBal - seedBeforeClaim}`);
+      console.log(`    Burn   (10%): ${expectedBurn}`);
     });
   });
 
@@ -1019,11 +1031,12 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
       expect(finalGs.round.toNumber()).to.equal(3);
       expect(finalGs.isActive).to.equal(false);
 
-      // Supply must not change: no burn anymore
+      // Supply dropped by the burn_cut (10% of the vault, floored).
       const supplyAfter = (await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)).supply;
-      expect(supplyAfter).to.equal(supplyBefore);
+      const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
+      expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
 
-      // Full pot = winner payout + seed delta (everything accounted for)
+      // Full pot = winner payout + seed delta + burn (everything accounted for)
       const winnerAfter = Number(
         (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
@@ -1032,7 +1045,7 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
       );
       const winnerDelta = winnerAfter - winnerBefore;
       const seedDelta = seedAfter - seedBefore;
-      expect(winnerDelta + seedDelta).to.equal(vaultBal);
+      expect(winnerDelta + seedDelta + expectedBurn).to.equal(vaultBal);
 
       console.log(
         `    Round 2 winner ${winnerDelta}, seed ${seedDelta}`
@@ -1332,20 +1345,22 @@ describe("last-cat-standing (90/10 split, no burn)", () => {
 
   // ── Fee split math ────────────────────────────────────────────────────
 
-  describe("fee split math (90/10, no burn)", () => {
+  describe("fee split math (70/20/10, with burn)", () => {
     it("BPS sum to 10000", () => {
-      expect(WINNER_FEE_BPS + SEED_FEE_BPS).to.equal(10000);
+      expect(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS).to.equal(10000);
     });
 
-    it("remainder pattern: winner + seed = bal exactly, dust → seed", () => {
+    it("remainder pattern: winner + burn + seed = bal exactly, dust → seed", () => {
       for (const bal of [
         1, 3, 7, 11, 100, 999, 10001, 1_000_000_000, 999_999_999_999,
       ]) {
         const winner = Math.floor((bal * WINNER_FEE_BPS) / 10000);
-        const seed = bal - winner;
+        const burn = Math.floor((bal * BURN_FEE_BPS) / 10000);
+        const seed = bal - winner - burn;
         expect(winner).to.be.at.least(0);
+        expect(burn).to.be.at.least(0);
         expect(seed).to.be.at.least(0);
-        expect(winner + seed).to.equal(bal);
+        expect(winner + burn + seed).to.equal(bal);
       }
     });
   });
