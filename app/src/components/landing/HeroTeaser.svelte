@@ -106,7 +106,7 @@
 				Pay 1,000 $CATCOIN to plant your flag.<br class="mobile-break" />
 				Each entry resets a shrinking timer.<br />
 				When it hits zero, the last cat<br class="mobile-break" />
-				wins 90% of the pot.
+				wins 70% of the pot.
 			</p>
 
 		{#if lastPayout > 0}

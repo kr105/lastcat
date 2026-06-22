@@ -12,6 +12,7 @@
 		winner?: string;
 		winnerPayout?: number;
 		seedCut?: number;
+		burnCut?: number;
 		totalEntries?: number;
 		userWon?: boolean;
 		onNext?: () => void;
@@ -23,6 +24,7 @@
 		winner = '',
 		winnerPayout = 0,
 		seedCut = 0,
+		burnCut = 0,
 		totalEntries = 0,
 		userWon = false,
 		onNext = () => {},
@@ -172,12 +174,16 @@
 
 			<div class="breakdown">
 				<div class="breakdown-row">
-					<span>Winner (90%)</span>
+					<span>Winner (70%)</span>
 					<span class="mono">{formatTokenAmountFull(winnerPayout, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row">
-					<span>Next round seed (10%)</span>
+					<span>Next round seed (20%)</span>
 					<span class="mono">{formatTokenAmountFull(seedCut, DECIMALS)}</span>
+				</div>
+				<div class="breakdown-row">
+					<span>🔥 Burned (10%)</span>
+					<span class="mono">{formatTokenAmountFull(burnCut, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row muted">
 					<span>Total entries</span>

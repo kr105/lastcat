@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
 	import { statsStore } from '$lib/stores/stats';
+	import { formatTokenAmountFull } from '$lib/utils/format';
+	import { DECIMALS } from '$lib/solana/constants';
 
 	function fmtNum(n: number): string {
 		return n.toLocaleString('en-US');
@@ -26,6 +28,11 @@
 		<div class="cell">
 			<span class="num mono text-gold">{fmtNum(s.uniquePlayers)}</span>
 			<span class="lbl">cats playing</span>
+		</div>
+		<span class="sep" aria-hidden="true">·</span>
+		<div class="cell">
+			<span class="num mono text-gold">🔥 {formatTokenAmountFull(Number(s.totalBurned), DECIMALS)}</span>
+			<span class="lbl">burned</span>
 		</div>
 	</section>
 {/if}

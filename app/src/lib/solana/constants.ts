@@ -35,8 +35,9 @@ export const ENTRY_FEE_DISPLAY = '1,000';
 export const BASE_TIME_EXTENSION = 300;
 export const MIN_TIME_EXTENSION = 5;
 export const DECAY_RATE_BPS = 500;
-export const WINNER_FEE_BPS = 9000; // 90% to winner
-export const SEED_FEE_BPS = 1000; // 10% rolls into next round
+export const WINNER_FEE_BPS = 7000; // 70% to winner
+export const SEED_FEE_BPS = 2000; // 20% rolls into next round
+export const BURN_FEE_BPS = 1000; // 10% burned
 
 // RPC endpoints. default to mainnet-beta, override via env for devnet
 // or a private provider (Helius / Triton / QuickNode).
