@@ -253,6 +253,7 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 						seedAmount: Number(ev.seedAmount),
 						finalPot: Number(ev.finalPot),
 						seedCut: Number(ev.seedCut),
+						burnCut: Number(ev.burnCut),
 						totalEntries: Number(ev.totalEntries),
 						txSignature: logs.signature,
 						observedAt: Date.now()

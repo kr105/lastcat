@@ -28,9 +28,10 @@ const SIM_FLOOR = 5;
 const SIM_BOT_INTERVAL_MS = 10000;
 const SIM_SETTLE_PAUSE_MS = 8000;
 const SIM_NEW_ROUND_DELAY_MS = 1500;
-// 90% to the winner, 10% rolls into next round seed. Same split as
-// the on-chain WINNER_FEE_BPS.
-const SIM_WINNER_BPS = 9000;
+// 70% to the winner, 20% next round seed, 10% burned. Same split as
+// the on-chain WINNER_FEE_BPS/BURN_FEE_BPS.
+const SIM_WINNER_BPS = 7000;
+const SIM_BURN_BPS = 1000;
 
 function simResetFor(entriesSinceStart: number): number {
 	if (entriesSinceStart >= 150) return SIM_FLOOR;
@@ -155,7 +156,8 @@ function settleRound(): void {
 
 	const winner = state.lastBuyerKey;
 	const winnerPayout = Math.floor((state.pot * SIM_WINNER_BPS) / 10000);
-	const seedCut = state.pot - winnerPayout;
+	const burnCut = Math.floor((state.pot * SIM_BURN_BPS) / 10000);
+	const seedCut = state.pot - winnerPayout - burnCut;
 	const endedRound = state.round;
 	const totalEntries = state.entryCount;
 
@@ -168,6 +170,7 @@ function settleRound(): void {
 		seedAmount: seedCut,
 		finalPot: state.pot,
 		seedCut,
+		burnCut,
 		totalEntries,
 		txSignature: fakeSig('STL'),
 		observedAt: Date.now(),

@@ -17,6 +17,7 @@ export interface SettlementRecord {
 	seedAmount: number;
 	finalPot: number;
 	seedCut: number;
+	burnCut: number;
 	totalEntries: number;
 	txSignature: string;
 	observedAt: number; // unix ms

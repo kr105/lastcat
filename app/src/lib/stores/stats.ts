@@ -6,6 +6,7 @@ interface LifetimeStats {
 	totalSettled: number;
 	totalEntries: number;
 	uniquePlayers: number;
+	totalBurned: string;
 }
 
 interface StatsState {
@@ -21,6 +22,7 @@ const MOCK: LifetimeStats = {
 	totalSettled: 5,
 	totalEntries: 455,
 	uniquePlayers: 24,
+	totalBurned: '125000000000000',
 };
 
 const REFRESH_MS = 60_000;

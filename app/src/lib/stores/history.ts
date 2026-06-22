@@ -17,6 +17,29 @@ import { API_BASE, DECIMALS } from '$lib/solana/constants';
 const MOCK_MODE = API_BASE === '';
 const HISTORY_ENDPOINT = `${API_BASE}/api/rounds?limit=10`;
 
+interface ApiPastRound extends Omit<PastRound, 'winnerPayout' | 'seedAmount' | 'finalPot' | 'burned'> {
+	winnerPayout: string;
+	seedAmount: string;
+	finalPot: string;
+	burned: string;
+}
+
+function rawAmountToNumber(value: string): number {
+	const n = Number(value);
+	if (!Number.isFinite(n)) throw new Error(`invalid token amount from API: ${value}`);
+	return n;
+}
+
+function apiRoundToPastRound(r: ApiPastRound): PastRound {
+	return {
+		...r,
+		winnerPayout: rawAmountToNumber(r.winnerPayout),
+		seedAmount: rawAmountToNumber(r.seedAmount),
+		finalPot: rawAmountToNumber(r.finalPot),
+		burned: rawAmountToNumber(r.burned),
+	};
+}
+
 interface HistoryState {
 	rounds: PastRound[];
 	loading: boolean;
@@ -56,11 +79,14 @@ function createMockHistory(): PastRound[] {
 		const entries = 20 + (seed % 80);
 		const durationSec = 1800 + (seed % 7200); // 30min..2h30
 		const endedAt = now - i * 3600 * 6;
+		const winnerPayout = Math.floor((pot * 7000) / 10000);
+		const burned = Math.floor((pot * 1000) / 10000);
 		return {
 			round: roundNum,
 			winner: winners[i % winners.length],
-			winnerPayout: Math.floor((pot * 9000) / 10000),
-			seedAmount: Math.floor((pot * 1000) / 10000),
+			winnerPayout,
+			seedAmount: pot - winnerPayout - burned,
+			burned,
 			finalPot: pot,
 			totalEntries: entries,
 			uniquePlayers: Math.max(1, Math.floor(entries * 0.6) + (seed % 5)),
@@ -89,7 +115,8 @@ async function doLoad(set: Setter, update: Updater): Promise<void> {
 	try {
 		const res = await fetch(HISTORY_ENDPOINT);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
-		const rounds: PastRound[] = await res.json();
+		const rawRounds = (await res.json()) as ApiPastRound[];
+		const rounds = rawRounds.map(apiRoundToPastRound);
 		set({ rounds, loading: false, error: null });
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : 'Failed to load history';
@@ -128,7 +155,7 @@ function createHistoryStore() {
 			const res = await fetch(`${API_BASE}/api/rounds/${roundNumber}`);
 			if (res.status === 404) return null;
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			return (await res.json()) as PastRound;
+			return apiRoundToPastRound((await res.json()) as ApiPastRound);
 		},
 	};
 }

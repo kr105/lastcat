@@ -84,6 +84,7 @@ export interface RoundWonEvent {
 	totalEntries: bigint;
 	finalPot: bigint;
 	seedCut: bigint;
+	burnCut: bigint;
 }
 
 export type DecodedEvent = KeyPurchasedEvent | RoundStartedEvent | RoundWonEvent;
@@ -229,6 +230,7 @@ function decodeRoundWon(body: Buffer): RoundWonEvent {
 	const hasExtendedFields = r.remaining() >= 16;
 	const finalPot = hasExtendedFields ? r.u64() : winnerPayout + seedAmount;
 	const seedCut = hasExtendedFields ? r.u64() : seedAmount;
+	const burnCut = r.remaining() >= 8 ? r.u64() : 0n;
 
 	return {
 		kind: 'RoundWon',
@@ -238,7 +240,8 @@ function decodeRoundWon(body: Buffer): RoundWonEvent {
 		seedAmount,
 		totalEntries,
 		finalPot,
-		seedCut
+		seedCut,
+		burnCut
 	};
 }
 
