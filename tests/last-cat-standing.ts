@@ -905,7 +905,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       expect(newGs.potAmount.toNumber()).to.equal(0);
       expect(newGs.entryCount.toNumber()).to.equal(0);
 
-      // Verify winner payout (90%)
+      // Verify winner payout (70%)
       const winnerAfter = Number(
         (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
