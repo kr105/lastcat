@@ -52,7 +52,7 @@ const authorityKeypair = Keypair.fromSecretKey(
 );
 
 const EXPECTED_MINT = "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5";
-const EXPECTED_AUTHORITY = "HbbPBm1bAPWCStxBjzpDYUGLcdrgpWiPsxReXwhgNq4g";
+const EXPECTED_AUTHORITY = "73co89LNcw9S5jH5gfWNP846YchUJQByGVV5GpFrDh6i";
 
 // ── Constants (mirror the contract: 90% winner, 10% next-round seed) ────────
 
