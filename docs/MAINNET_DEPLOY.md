@@ -331,10 +331,11 @@ Expect:
 
 ### What happens on-chain
 
-Every round, `claim_pot` splits the pot 90 / 5 / 5 and routes 5% to
-`seed_vault` so the next round has an initial pot. If the settled pot
-was small enough that 5% of it is below `min_buy` (1000 $CATCOIN), the
-seed balance drops under the threshold. `start_round` then fails with
+Every round, `claim_pot` splits the pot 90 / 10: the winner takes 90%
+and the remaining 10% rolls into `seed_vault` so the next round has an
+initial pot. If the settled pot was small enough that 10% of it is
+below `min_buy` (1000 $CATCOIN), the seed balance drops under the
+threshold. `start_round` then fails with
 `InsufficientSeedToStart` on every attempt until `seed_vault` is
 topped up.
 
