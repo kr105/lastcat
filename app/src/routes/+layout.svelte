@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { LiveHandle } from '$lib/solana/subscription';
+	import WalletModal from '../components/WalletModal.svelte';
 
 	let { children } = $props();
 	let bufferReady: Promise<void> | null = null;
@@ -103,3 +104,4 @@
 </script>
 
 {@render children()}
+<WalletModal />
