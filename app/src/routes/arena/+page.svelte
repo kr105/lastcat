@@ -163,7 +163,13 @@
 		<aside class="arena-rail right"><SideRailRight /></aside>
 	</div>
 
-	<footer class="arena-cta"><StickyCTA /></footer>
+	<footer class="arena-cta">
+		<StickyCTA />
+		<p class="chain-note">
+			<span class="beta">BETA</span>
+			all game logic runs on-chain via smart contract
+		</p>
+	</footer>
 </div>
 
 <ConfettiRain active={showConfetti} />
@@ -299,11 +305,16 @@
 		gap: 8px;
 		padding: 16px 14px;
 		position: relative;
+		/* No card. A soft radial scrim keeps the hero legible over the
+		   bright battlefield while letting the scene bleed to the edges,
+		   so the King reads as standing ON the field, not in a widget. */
 		background:
-			linear-gradient(180deg, rgba(6, 7, 12, 0.88) 0%, rgba(6, 7, 12, 0.92) 100%);
-		border-radius: var(--radius);
-		border: 1px solid rgba(255, 255, 255, 0.05);
-		box-shadow: 0 10px 36px rgba(0, 0, 0, 0.55);
+			radial-gradient(ellipse 78% 72% at 50% 44%,
+				rgba(8, 6, 5, 0.86) 0%,
+				rgba(8, 6, 5, 0.66) 52%,
+				rgba(8, 6, 5, 0) 100%);
+		border: none;
+		box-shadow: none;
 	}
 	.arena-rail {
 		flex: 0 0 200px;
@@ -314,6 +325,27 @@
 		padding: 12px 16px 20px;
 		position: relative;
 		z-index: 5;
+	}
+	.chain-note {
+		margin-top: 9px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 7px;
+		font-size: 11px;
+		letter-spacing: 0.4px;
+		color: var(--text-muted);
+	}
+	.chain-note .beta {
+		font-family: var(--font-mono);
+		font-size: 9px;
+		font-weight: 700;
+		letter-spacing: 1px;
+		padding: 2px 6px;
+		border-radius: 5px;
+		color: var(--accent-gold);
+		background: rgba(217, 164, 65, 0.12);
+		border: 1px solid rgba(217, 164, 65, 0.35);
 	}
 
 	.flag-slot { flex: 0 0 140px; display: flex; align-items: stretch; position: relative; z-index: 1; }

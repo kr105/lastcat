@@ -127,14 +127,17 @@
 		text-transform: uppercase;
 	}
 	.value {
-		font-size: 56px;
-		font-weight: 800;
+		font-family: var(--font-numeral);
+		font-size: 64px;
+		font-weight: 700;
 		color: var(--accent-gold);
 		line-height: 1;
-		letter-spacing: -1px;
+		letter-spacing: -1.5px;
+		font-variant-numeric: lining-nums tabular-nums;
 		text-shadow:
-			0 0 32px rgba(250, 204, 21, 0.32),
-			0 4px 12px rgba(0, 0, 0, 0.5);
+			0 0 30px rgba(217, 164, 65, 0.3),
+			0 2px 0 var(--gold-deep),
+			0 4px 14px rgba(0, 0, 0, 0.6);
 		transition: color 0.3s, text-shadow 0.3s;
 	}
 	.token {
@@ -146,8 +149,9 @@
 	.pot-waiting .value {
 		color: var(--accent-cyan);
 		text-shadow:
-			0 0 32px rgba(103, 232, 249, 0.32),
-			0 4px 12px rgba(0, 0, 0, 0.5);
+			0 0 30px rgba(233, 196, 106, 0.3),
+			0 2px 0 var(--gold-deep),
+			0 4px 14px rgba(0, 0, 0, 0.6);
 	}
 	.pot-critical .value {
 		color: var(--critical-red);

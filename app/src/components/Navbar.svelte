@@ -198,9 +198,13 @@
 	}
 
 	.logo-text {
-		font-weight: 700;
-		font-size: 18px;
-		color: var(--text-primary);
+		font-family: var(--font-display);
+		font-weight: 800;
+		font-size: 17px;
+		letter-spacing: 2px;
+		text-transform: uppercase;
+		color: var(--accent-gold);
+		text-shadow: 0 1px 0 var(--gold-deep);
 	}
 
 	/* Centered disclaimer pill. Absolutely positioned so the left and

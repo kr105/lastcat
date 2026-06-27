@@ -7,24 +7,45 @@
 
 {#if $isActive}
 <div class="rail">
-	<div class="rail-card">
-		<div class="rail-label mono">ENTRIES</div>
-		<div class="rail-value mono">{$entryCount}</div>
+	<div class="rail-row">
+		<div class="rail-label">entries</div>
+		<div class="rail-value">{$entryCount}</div>
 	</div>
-	<div class="rail-card">
-		<div class="rail-label mono">UNIQUE</div>
-		<div class="rail-value mono">{$uniquePlayerCount}</div>
+	<div class="rail-row">
+		<div class="rail-label">unique cats</div>
+		<div class="rail-value">{$uniquePlayerCount}</div>
 	</div>
-	<div class="rail-card">
-		<div class="rail-label mono">SEED</div>
-		<div class="rail-value mono">{formatTokenAmountFull($seedAmount, DECIMALS)}</div>
+	<div class="rail-row">
+		<div class="rail-label">next seed</div>
+		<div class="rail-value">{formatTokenAmountFull($seedAmount, DECIMALS)}</div>
 	</div>
 </div>
 {/if}
 
 <style>
-	.rail { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; }
-	.rail-card { background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--radius-sm); padding: 10px 12px; }
-	.rail-label { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; color: var(--text-muted); }
-	.rail-value { font-size: 18px; font-weight: 800; color: var(--accent-cyan); margin-top: 2px; }
+	/* Inscriptions, not cards: hairline-ruled rows etched into the
+	   field's right margin. Right-aligned so they read inward. */
+	.rail { display: flex; flex-direction: column; padding: 24px 0; }
+	.rail-row {
+		padding: 11px 2px;
+		text-align: right;
+		border-top: 1px solid rgba(217, 164, 65, 0.16);
+	}
+	.rail-row:last-child { border-bottom: 1px solid rgba(217, 164, 65, 0.16); }
+	.rail-label {
+		font-family: var(--font-display);
+		font-style: italic;
+		font-size: 11px;
+		letter-spacing: 0.3px;
+		color: var(--text-muted);
+	}
+	.rail-value {
+		font-family: var(--font-numeral);
+		font-weight: 700;
+		font-size: 24px;
+		line-height: 1;
+		margin-top: 1px;
+		color: var(--accent-gold);
+		font-variant-numeric: lining-nums tabular-nums;
+	}
 </style>

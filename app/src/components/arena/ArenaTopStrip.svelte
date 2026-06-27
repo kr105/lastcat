@@ -58,6 +58,11 @@
 		<span class="entries">{$entryCount} {$entryCount === 1 ? 'entry' : 'entries'}</span>
 	</div>
 
+	<a class="wordmark" href="/" aria-label="Last Cat Standing. home">
+		<span class="wm-mark" aria-hidden="true">⚔</span>
+		<span class="wm-text">Last Cat Standing</span>
+	</a>
+
 	<div class="wallet-slot" bind:this={menuEl}>
 		{#if $isBooting}
 			<div class="wallet-btn booting"><span class="spinner"></span></div>
@@ -87,6 +92,37 @@
 		justify-content: space-between;
 		align-items: center;
 		gap: 12px;
+		position: relative;
+	}
+
+	/* The crest: engraved imperial wordmark, dead-centre in the strip,
+	   regardless of the side pills' widths. */
+	.wordmark {
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
+		font-family: var(--font-display);
+		font-weight: 800;
+		font-size: 15px;
+		letter-spacing: 3px;
+		text-transform: uppercase;
+		color: var(--accent-gold);
+		text-shadow: 0 1px 0 var(--gold-deep);
+		white-space: nowrap;
+		text-decoration: none;
+	}
+	.wordmark:hover { filter: brightness(1.12); text-decoration: none; }
+	.wm-mark {
+		font-size: 13px;
+		color: var(--text-secondary);
+		transform: translateY(-1px);
+	}
+	@media (max-width: 680px) {
+		.wordmark { display: none; }
 	}
 	.round-pill {
 		display: inline-flex;

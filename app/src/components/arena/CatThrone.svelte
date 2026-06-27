@@ -145,36 +145,44 @@
 		transform: translate(-50%, -50%);
 		width: 200px;
 		height: 200px;
-		background: radial-gradient(circle, rgba(250, 204, 21, 0.18), transparent 60%);
+		background: radial-gradient(circle, rgba(217, 164, 65, 0.16), transparent 60%);
 		pointer-events: none;
 	}
 	.throne-you .halo {
-		background: radial-gradient(circle, rgba(250, 204, 21, 0.32), transparent 60%);
+		background: radial-gradient(circle, rgba(217, 164, 65, 0.3), transparent 62%);
 		animation: throne-pulse 2s ease-in-out infinite;
 	}
 	.throne-empty .halo {
-		background: radial-gradient(circle, rgba(103, 232, 249, 0.10), transparent 60%);
+		background: radial-gradient(circle, rgba(233, 196, 106, 0.1), transparent 60%);
 	}
 
 	.crown {
-		font-size: 20px;
-		filter: drop-shadow(0 0 8px rgba(250, 204, 21, 0.55));
+		font-size: 28px;
+		filter:
+			drop-shadow(0 2px 3px rgba(0, 0, 0, 0.7))
+			drop-shadow(0 0 10px rgba(217, 164, 65, 0.6));
 		position: relative;
-		z-index: 1;
-		margin-bottom: -4px;
+		z-index: 2;
+		margin-bottom: -12px; /* the crown sits forged onto the coin's rim */
 	}
 	.throne-empty .crown { opacity: 0.25; filter: none; }
 
+	/* The King is a struck medallion: a forged metallic rim (conic gold)
+	   around the avatar, bevelled and lit by the fire. */
 	.avatar-wrap {
 		position: relative;
 		z-index: 1;
 		border-radius: 50%;
-		padding: 3px;
-		background: rgba(250, 204, 21, 0.5);
-		box-shadow: 0 0 20px rgba(250, 204, 21, 0.25);
+		padding: 4px;
+		background: conic-gradient(from 210deg,
+			#f4d27a, #b9842f, #f0c668, #8a5a1e, #f4d27a);
+		box-shadow:
+			0 0 26px rgba(217, 164, 65, 0.3),
+			inset 0 0 0 1px rgba(0, 0, 0, 0.45),
+			0 4px 14px rgba(0, 0, 0, 0.6);
 	}
 	.throne-empty .avatar-wrap {
-		background: rgba(103, 232, 249, 0.4);
+		background: conic-gradient(from 210deg, #6b6052, #463d31, #7d7160, #3a3228, #6b6052);
 		box-shadow: none;
 	}
 
@@ -204,11 +212,13 @@
 		gap: 2px;
 	}
 	.you {
+		font-family: var(--font-display);
 		color: var(--accent-gold);
-		font-weight: 800;
-		font-size: 12px;
-		letter-spacing: 2px;
-		line-height: 1.1;
+		font-weight: 900;
+		font-size: 15px;
+		letter-spacing: 0.4px;
+		line-height: 1.05;
+		text-shadow: 0 1px 0 var(--gold-deep);
 	}
 	.sub {
 		font-size: 11px;
@@ -216,7 +226,16 @@
 		letter-spacing: 0.6px;
 		line-height: 1.1;
 	}
-	.sub.muted { color: var(--text-muted); text-transform: uppercase; letter-spacing: 1.5px; }
+	.sub.muted {
+		font-family: var(--font-display);
+		font-style: italic;
+		font-weight: 500;
+		font-size: 13px;
+		text-transform: lowercase;
+		letter-spacing: 0.3px;
+		color: var(--accent-gold);
+		opacity: 0.85;
+	}
 	.addr {
 		color: var(--accent-cyan);
 		font-size: 13px;

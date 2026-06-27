@@ -96,9 +96,11 @@
 		padding: 4px 0;
 	}
 	.value {
-		font-size: 40px;
-		font-weight: 800;
-		letter-spacing: 3px;
+		font-family: var(--font-numeral);
+		font-size: 50px;
+		font-weight: 700;
+		letter-spacing: 0.5px;
+		font-variant-numeric: lining-nums tabular-nums;
 		position: relative;
 		transition: color 0.3s;
 	}

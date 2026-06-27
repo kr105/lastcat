@@ -25,27 +25,49 @@
 
 {#if $isActive && $isConnected}
 <div class="rail">
-	<div class="rail-card">
-		<div class="rail-label mono">YOUR ENTRIES</div>
-		<div class="rail-value mono">{yourEntries}</div>
+	<div class="rail-row">
+		<div class="rail-label">your entries</div>
+		<div class="rail-value">{yourEntries}</div>
 	</div>
-	<div class="rail-card">
-		<div class="rail-label mono">BALANCE</div>
-		<div class="rail-value mono">{formatTokenAmountFull($playerBalanceRaw, DECIMALS)}</div>
+	<div class="rail-row">
+		<div class="rail-label">your balance</div>
+		<div class="rail-value">{formatTokenAmountFull($playerBalanceRaw, DECIMALS)}</div>
 	</div>
 	{#if yourStreak >= 2}
-		<div class="rail-card streak">
-			<div class="rail-label mono">YOUR STREAK</div>
-			<div class="rail-value mono">{yourStreak} 🔥</div>
+		<div class="rail-row streak">
+			<div class="rail-label">your streak</div>
+			<div class="rail-value">{yourStreak} 🔥</div>
 		</div>
 	{/if}
 </div>
 {/if}
 
 <style>
-	.rail { display: flex; flex-direction: column; gap: 10px; padding: 16px 0; }
-	.rail-card { background: var(--surface); border: 1px solid var(--surface-border); border-radius: var(--radius-sm); padding: 10px 12px; }
-	.rail-card.streak { border-color: rgba(249, 115, 22, 0.5); background: rgba(249, 115, 22, 0.06); }
-	.rail-label { font-size: 10px; font-weight: 700; letter-spacing: 1.5px; color: var(--text-muted); }
-	.rail-value { font-size: 18px; font-weight: 800; color: var(--text-primary); margin-top: 2px; }
+	/* Inscriptions etched into the field's left margin, left-aligned.
+	   "Your" stats read in bone; the streak burns ember. */
+	.rail { display: flex; flex-direction: column; padding: 24px 0; }
+	.rail-row {
+		padding: 11px 2px;
+		text-align: left;
+		border-top: 1px solid rgba(236, 225, 207, 0.12);
+	}
+	.rail-row:last-child { border-bottom: 1px solid rgba(236, 225, 207, 0.12); }
+	.rail-label {
+		font-family: var(--font-display);
+		font-style: italic;
+		font-size: 11px;
+		letter-spacing: 0.3px;
+		color: var(--text-muted);
+	}
+	.rail-value {
+		font-family: var(--font-numeral);
+		font-weight: 700;
+		font-size: 24px;
+		line-height: 1;
+		margin-top: 1px;
+		color: var(--text-primary);
+		font-variant-numeric: lining-nums tabular-nums;
+	}
+	.rail-row.streak { border-color: rgba(240, 83, 28, 0.4); }
+	.rail-row.streak .rail-value { color: var(--ember); }
 </style>
