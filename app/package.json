@@ -27,6 +27,7 @@
 		"@solana/wallet-adapter-solflare": "^0.6.33",
 		"@solana/web3.js": "^1.98.4",
 		"@sveltejs/adapter-static": "^3.0.10",
+		"@wallet-standard/app": "^1.1.1",
 		"buffer": "^6.0.3",
 		"posthog-js": "^1.367.0"
 	},
