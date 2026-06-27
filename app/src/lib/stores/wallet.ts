@@ -186,7 +186,7 @@ function createWalletStore() {
 		},
 
 		openModal: () => walletModal.set({ open: true }),
-		closeModal: () => walletModal.set({ open: false }),
+		closeModal: () => { walletModal.set({ open: false }); update((s) => ({ ...s, connecting: false })); },
 		select: (gw: GameWallet) => selectWallet(gw),
 
 		/**
@@ -230,9 +230,9 @@ function createWalletStore() {
 		 */
 		signAndSendTransaction: async (tx: Transaction | VersionedTransaction): Promise<string> => {
 			if (!active) throw new Error('No wallet connected');
-			const bytes = 'serialize' in tx
-				? (tx as Transaction).serialize({ requireAllSignatures: false, verifySignatures: false })
-				: (tx as VersionedTransaction).serialize();
+			const bytes = 'version' in tx
+				? (tx as VersionedTransaction).serialize()
+				: (tx as Transaction).serialize({ requireAllSignatures: false, verifySignatures: false });
 			return signAndSend(active.account, active.wallet, Uint8Array.from(bytes));
 		},
 	};

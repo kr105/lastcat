@@ -1,5 +1,9 @@
 import { getWallets } from '@wallet-standard/app';
-import type { Wallet } from '@wallet-standard/base';
+import type { Wallet, WalletAccount } from '@wallet-standard/base';
+import { PublicKey } from '@solana/web3.js';
+import bs58 from 'bs58';
+import { CLUSTER } from './constants';
+import { getConnection } from './connection';
 
 // Curated fast-signing wallets only. Hardware (Ledger/Trezor), relay
 // (WalletConnect), and custodial/social (TipLink/Google) are excluded by
@@ -42,9 +46,9 @@ function isSolanaWallet(w: Wallet): boolean {
 }
 
 /**
- * Detected Standard wallets that match the curated whitelist, in a stable
- * curated order, followed by any curated wallet that is NOT installed
- * (shown with an install link). One entry per curated wallet.
+ * Detected Standard wallets that match the curated whitelist. Installed
+ * wallets come first (in curated order), followed by uninstalled wallets
+ * (also in curated order). One entry per curated wallet.
  */
 export function listGameWallets(): GameWallet[] {
 	const detected = new Map<string, Wallet>();
@@ -64,7 +68,7 @@ export function listGameWallets(): GameWallet[] {
 			wallet: w,
 			installUrl: meta.installUrl,
 		};
-	});
+	}).sort((a, b) => Number(b.installed) - Number(a.installed));
 }
 
 /** Re-run cb whenever a wallet registers/unregisters. Returns unsubscribe. */
@@ -77,12 +81,6 @@ export function onWalletsChange(cb: () => void): () => void {
 		off2();
 	};
 }
-
-import { PublicKey } from '@solana/web3.js';
-import type { WalletAccount } from '@wallet-standard/base';
-import bs58 from 'bs58';
-import { CLUSTER } from './constants';
-import { getConnection } from './connection';
 
 export const CHAIN = `solana:${CLUSTER}` as `solana:${string}`;
 
