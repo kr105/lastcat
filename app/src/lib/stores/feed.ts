@@ -52,6 +52,10 @@ export const feedStore = createFeedStore();
 // but the visible ticker-style feed caps at 6 with a slide-in
 // animation when a new entry pushes the list.
 export const recentFeed = derived(feedStore, ($f) => $f.entries.slice(0, 6));
+// Full buffered feed (up to MAX_FEED_SIZE). Used for per-player counts
+// like "your entries" and streak, which must NOT be capped at the 6
+// the ticker shows.
+export const bufferedFeed = derived(feedStore, ($f) => $f.entries);
 export const feedLoading = derived(feedStore, ($f) => $f.loading);
 // Number of distinct players in the feed buffer. Used by the timer
 // pill so "1 player" isn't shown as "14 players" when the same wallet

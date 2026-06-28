@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { isConnected, publicKey } from '$lib/stores/wallet';
-	import { recentFeed } from '$lib/stores/feed';
+	import { bufferedFeed } from '$lib/stores/feed';
 	import { playerBalanceRaw } from '$lib/stores/balance';
 	import { isActive } from '$lib/stores/game';
 	import { formatTokenAmountFull } from '$lib/utils/format';
@@ -8,7 +8,7 @@
 
 	let yourEntries = $derived(
 		$publicKey
-			? $recentFeed.filter((e) => e.player === $publicKey!.toBase58()).length
+			? $bufferedFeed.filter((e) => e.player === $publicKey!.toBase58()).length
 			: 0
 	);
 
@@ -16,7 +16,7 @@
 		const me = $publicKey?.toBase58();
 		if (!me) return 0;
 		let n = 0;
-		for (const e of $recentFeed) {
+		for (const e of $bufferedFeed) {
 			if (e.player === me) n++; else break;
 		}
 		return n;

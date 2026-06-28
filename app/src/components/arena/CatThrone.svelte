@@ -3,7 +3,7 @@
 	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { timerUrgency, secondsLeft } from '$lib/stores/clock';
-	import { recentFeed } from '$lib/stores/feed';
+	import { bufferedFeed } from '$lib/stores/feed';
 	import { truncateAddress, solscanAddress } from '$lib/utils/format';
 	import { PublicKey } from '@solana/web3.js';
 	import PubkeyAvatar from '../PubkeyAvatar.svelte';
@@ -38,13 +38,12 @@
 			: false
 	);
 
-	// Count *your* entries this round. Re-derived from the recentFeed
-	// buffer the same way the LiveFeed component does. With a 50-entry
-	// buffer this undercounts only on rounds with >50 entries; that is
-	// the same trade-off accepted elsewhere in the app.
+	// Count *your* entries this round from the full feed buffer (up to
+	// MAX_FEED_SIZE). Undercounts only on rounds with >50 entries; that
+	// is the same trade-off accepted elsewhere in the app.
 	let yourEntries = $derived(
 		$publicKey
-			? $recentFeed.filter((e) => e.player === $publicKey!.toBase58()).length
+			? $bufferedFeed.filter((e) => e.player === $publicKey!.toBase58()).length
 			: 0
 	);
 
