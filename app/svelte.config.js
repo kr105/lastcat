@@ -48,7 +48,7 @@ const config = {
 				'img-src': ["'self'", 'data:', 'blob:'],
 				'connect-src': [
 					"'self'",
-					'https://*.lastcat.gg',
+					'https://api.lastcatstanding.net',
 					'https://*.helius-rpc.com',
 					'wss://*.helius-rpc.com',
 					'https://api.mainnet-beta.solana.com',

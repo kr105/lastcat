@@ -75,7 +75,7 @@
 		// Footer
 		ctx.fillStyle = '#facc15';
 		ctx.font = 'bold 28px system-ui, sans-serif';
-		ctx.fillText('lastcat.gg', W / 2, 580);
+		ctx.fillText('lastcatstanding.net', W / 2, 580);
 	}
 
 	onMount(() => {
@@ -131,7 +131,7 @@
 		const text =
 			`I just won round #${round} of @lastcat_gg with ` +
 			`${formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN 👑`;
-		const url = 'https://lastcat.gg';
+		const url = 'https://lastcatstanding.net';
 		const intent =
 			`https://x.com/intent/tweet?text=${encodeURIComponent(text)}` +
 			`&url=${encodeURIComponent(url)}`;

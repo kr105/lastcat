@@ -128,7 +128,7 @@ export function loadConfig(): IndexerConfig {
     enableTelegram: parseBool(optional("ENABLE_TELEGRAM_BOT", "false")),
     telegramBotToken: optional("TELEGRAM_BOT_TOKEN", "") || null,
     telegramChatId: optional("TELEGRAM_CHAT_ID", "") || null,
-    siteUrl: optional("SITE_URL", "https://lastcat.gg"),
+    siteUrl: optional("SITE_URL", "https://lastcatstanding.net"),
     solscanBase: optional("SOLSCAN_BASE", "https://solscan.io"),
 
     enableScheduler: parseBool(optional("ENABLE_SCHEDULER", "false")),

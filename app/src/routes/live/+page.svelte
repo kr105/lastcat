@@ -85,7 +85,7 @@
 					<span class="brand-title">Last Cat Standing</span>
 					<span class="beta-pill">BETA</span>
 				</div>
-				<div class="brand-url mono">lastcat.gg</div>
+				<div class="brand-url mono">lastcatstanding.net</div>
 			</div>
 		</div>
 		<div class="top-meta">
@@ -208,7 +208,7 @@
 			<span class="foot-sep">·</span>
 			<span class="foot-label mono">NO ADMIN · NO CUSTODY</span>
 		</div>
-		<div class="foot-right mono">lastcat.gg</div>
+		<div class="foot-right mono">lastcatstanding.net</div>
 	</footer>
 </div>
 
