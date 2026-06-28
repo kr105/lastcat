@@ -1,6 +1,6 @@
 <script lang="ts">
 	import {
-		potAmount, isActive, deadline, seedAmount, round, hasGameState,
+		potAmount, isActive, deadline, round, hasGameState,
 	} from '$lib/stores/game';
 	import { timerUrgency } from '$lib/stores/clock';
 	import { latestSettlement } from '$lib/stores/settlement';
@@ -73,7 +73,10 @@
 	});
 
 	let label = $derived(waiting ? 'STARTING POT' : 'PRIZE POOL');
-	let value = $derived(waiting ? $seedAmount : $potAmount);
+	// Both states read pot_amount: start_round moves seed_vault → vault
+	// immediately, so the starting pot lives in pot_amount (seed_amount
+	// is 0 from that moment until the round settles).
+	let value = $derived($potAmount);
 </script>
 
 {#if active}
