@@ -51,7 +51,7 @@ function createProfileStore() {
 		}
 		update((s) => ({ ...s, loading: true, error: null, notFound: false, data: null }));
 		try {
-			const res = await fetch(`${API_BASE}/api/players/${pubkey}`);
+			const res = await fetch(`${API_BASE}/api/players/${pubkey}`, { cache: 'no-store' });
 			if (res.status === 404) {
 				update((s) => ({ ...s, loading: false, notFound: true }));
 				return;

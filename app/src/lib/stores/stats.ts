@@ -40,7 +40,7 @@ function createStatsStore() {
 			return;
 		}
 		try {
-			const res = await fetch(`${API_BASE}/api/stats`);
+			const res = await fetch(`${API_BASE}/api/stats`, { cache: 'no-store' });
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			const stats = (await res.json()) as LifetimeStats;
 			set({ stats, loading: false, error: null });

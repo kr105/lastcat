@@ -113,7 +113,7 @@ async function doLoad(set: Setter, update: Updater): Promise<void> {
 	}
 
 	try {
-		const res = await fetch(HISTORY_ENDPOINT);
+		const res = await fetch(HISTORY_ENDPOINT, { cache: 'no-store' });
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		const rawRounds = (await res.json()) as ApiPastRound[];
 		const rounds = rawRounds.map(apiRoundToPastRound);
@@ -152,7 +152,7 @@ function createHistoryStore() {
 			if (MOCK_MODE) {
 				return getMockHistory().find((r) => r.round === roundNumber) ?? null;
 			}
-			const res = await fetch(`${API_BASE}/api/rounds/${roundNumber}`);
+			const res = await fetch(`${API_BASE}/api/rounds/${roundNumber}`, { cache: 'no-store' });
 			if (res.status === 404) return null;
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			return apiRoundToPastRound((await res.json()) as ApiPastRound);
