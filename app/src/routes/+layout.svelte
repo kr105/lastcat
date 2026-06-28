@@ -45,6 +45,14 @@
 				console.warn('initAnalytics failed:', err);
 			});
 		});
+
+		// Wallet autoConnect on every route. A silent, local wallet
+		// extension call (no WebSocket, RPC, or history load), so it sits
+		// outside the heavy live-data gate below and resolves `isBooting`
+		// on the landing and in sim mode as well as the live arena.
+		import('$lib/stores/wallet').then(({ walletStore }) => {
+			walletStore.autoConnect().catch(() => {});
+		});
 	});
 
 	$effect(() => {
@@ -72,17 +80,14 @@
 				await ensureBuffer();
 				const [
 					{ bootstrapLive },
-					{ historyStore },
-					{ walletStore }
+					{ historyStore }
 				] = await Promise.all([
 					import('$lib/solana/subscription'),
-					import('$lib/stores/history'),
-					import('$lib/stores/wallet')
+					import('$lib/stores/history')
 				]);
 
 				if (cancelled) return;
 
-				walletStore.autoConnect().catch(() => {});
 				historyStore.load().catch(() => {});
 				const handle = await bootstrapLive();
 				if (cancelled) {
