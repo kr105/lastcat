@@ -189,7 +189,7 @@
 						{#each pastRounds as r (r.round)}
 							<li class="feed-row-item">
 								<span class="mono feed-addr">
-									#{r.round} {truncateAddress(r.winner, 4)}
+									<a class="round-link" href="/round/{r.round}">#{r.round}</a> {truncateAddress(r.winner, 4)}
 								</span>
 								<span class="feed-amount mono text-gold">
 									{formatTokenAmountFull(r.winnerPayout, DECIMALS)}

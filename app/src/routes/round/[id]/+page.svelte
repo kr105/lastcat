@@ -77,6 +77,12 @@
 					</div>
 				</div>
 				<div class="card">
+					<div class="card-label">Burned 🔥</div>
+					<div class="card-value mono">
+						{formatTokenAmountFull(round.burned, DECIMALS)} $CATCOIN
+					</div>
+				</div>
+				<div class="card">
 					<div class="card-label">Round duration</div>
 					<div class="card-value mono">{formatDuration(round.durationSec)}</div>
 				</div>

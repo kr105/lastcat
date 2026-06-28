@@ -42,7 +42,7 @@
 					{#each recent3 as r}
 						<li class="winner-row">
 							<div class="w-left">
-								<span class="w-round mono">R#{r.round}</span>
+								<a class="w-round mono" href="/round/{r.round}">R#{r.round}</a>
 								<a class="w-addr mono" href={solscanAddress(r.winner)} target="_blank" rel="noopener noreferrer">
 									{truncateAddress(r.winner)}
 								</a>
