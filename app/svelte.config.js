@@ -43,8 +43,8 @@ const config = {
 					'https://us-assets.i.posthog.com',
 					'https://us.i.posthog.com'
 				],
-				'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-				'font-src': ["'self'", 'https://fonts.gstatic.com'],
+				'style-src': ["'self'", "'unsafe-inline'"],
+				'font-src': ["'self'"],
 				'img-src': ["'self'", 'data:', 'blob:'],
 				'connect-src': [
 					"'self'",
