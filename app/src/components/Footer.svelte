@@ -30,6 +30,9 @@
 		rel="noopener noreferrer"
 		onclick={() => track('footer_link_click', { target: 'catcoin_project' })}
 	>The Catcoin Project</a>
+	<span class="legal-line">
+		<a href="/terms">Terms</a> · <a href="/privacy">Privacy</a>
+	</span>
 </footer>
 
 <style>
@@ -42,6 +45,13 @@
 		line-height: 1.8;
 		border-top: 1px solid var(--surface-border);
 		margin-top: 40px;
+	}
+
+	.legal-line {
+		display: block;
+		margin-top: 10px;
+		font-size: 12px;
+		color: var(--text-muted);
 	}
 
 	.footer a {

@@ -1,0 +1,6 @@
+# Security contact for lastcatstanding.net (RFC 9116)
+Contact: https://github.com/kr105
+Expires: 2027-06-27T00:00:00.000Z
+Preferred-Languages: en, es
+Canonical: https://lastcatstanding.net/.well-known/security.txt
+Policy: https://lastcatstanding.net/terms
