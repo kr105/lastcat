@@ -52,21 +52,16 @@ function wasManuallyDisconnected(): boolean {
 	}
 }
 
-function isMobile(): boolean {
-	if (typeof navigator === 'undefined') return false;
-	return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-}
-
 /**
- * On iOS Safari and Chrome-iOS, Phantom does NOT inject window.solana
- * into the page: the mobile app has its own in-app browser that does
- * the injection. The canonical fix across Solana dApps is to redirect
- * into Phantom's universal link, which opens the same URL inside the
- * Phantom app's browser where the provider is available and the
- * normal connect flow just works. If Phantom isn't installed, the
- * universal link falls back to the App Store / Play Store page.
+ * On iOS Safari / Chrome-iOS, Phantom does NOT inject a Standard wallet
+ * into a normal mobile browser: the wallet only exists inside Phantom's
+ * own in-app browser. Redirecting into Phantom's universal link reopens
+ * the same URL there, where the Wallet Standard flow just works. This is
+ * exposed only as an EXPLICIT user action (a button in the wallet modal),
+ * never an automatic redirect on connect, so it does not read as a
+ * phishing bounce.
  */
-function openInPhantom(): void {
+function redirectToPhantomBrowser(): void {
 	if (typeof window === 'undefined') return;
 	const target = window.location.href;
 	const encoded = encodeURIComponent(target);
@@ -105,6 +100,16 @@ function readLast(): string | null { try { return localStorage.getItem(LAST_WALL
 
 function createWalletStore() {
 	const { subscribe, set, update } = writable<WalletState>(initial);
+
+	function autoConnectCandidates(last: string | null): GameWallet[] {
+		const installed = listGameWallets().filter((w) => w.installed && w.wallet);
+		if (!last) return installed;
+		return installed.sort((a, b) => {
+			if (a.norm === last) return -1;
+			if (b.norm === last) return 1;
+			return 0;
+		});
+	}
 
 	function applyConnected(cw: ConnectedWallet, walletName: string) {
 		active = cw;
@@ -178,10 +183,6 @@ function createWalletStore() {
 				});
 				return;
 			}
-			if (typeof window !== 'undefined' && isMobile() && listGameWallets().every((w) => !w.installed)) {
-				openInPhantom();
-				return;
-			}
 			walletModal.set({ open: true });
 		},
 
@@ -190,23 +191,33 @@ function createWalletStore() {
 		select: (gw: GameWallet) => selectWallet(gw),
 
 		/**
+		 * Explicit "Open in Phantom" action for mobile browsers where no
+		 * wallet is injected. User-initiated only (a modal button), never
+		 * automatic. See redirectToPhantomBrowser.
+		 */
+		openInPhantom: () => redirectToPhantomBrowser(),
+
+		/**
 		 * Silent reconnect attempted on page load. No-op if the user has
 		 * never trusted this origin, or if no wallet is installed.
 		 */
 		autoConnect: async () => {
 			if (wasManuallyDisconnected()) { update((s) => ({ ...s, booting: false })); return; }
 			const last = readLast();
-			if (!last) { update((s) => ({ ...s, booting: false })); return; }
-			// Wallets inject async; poll briefly for the remembered one.
+			// Wallets inject async; poll briefly, preferring the remembered wallet
+			// but still preserving silent reconnect for users from before this key existed.
 			for (let i = 0; i < 20; i++) {
-				const gw = listGameWallets().find((w) => w.installed && w.norm === last);
-				if (gw?.wallet) {
+				const candidates = autoConnectCandidates(last);
+				for (const gw of candidates) {
+					if (!gw.wallet) continue;
 					try {
 						const cw = await connectWallet(gw.wallet, { silent: true });
+						persistLast(gw.norm);
 						applyConnected(cw, gw.name);
 						return;
 					} catch {
-						break;
+						// Silent connect can fail when a wallet is locked, on the wrong
+						// cluster, or has not authorized this origin. Try the next wallet.
 					}
 				}
 				await new Promise((r) => setTimeout(r, 100));
