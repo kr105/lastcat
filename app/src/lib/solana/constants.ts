@@ -32,6 +32,19 @@ export const TOKEN_MINT = new PublicKey(
 export const DECIMALS = 6;
 export const ENTRY_FEE_DISPLAY = '1,000';
 
+// Entry fee in raw token units. Mirrors the on-chain min_buy
+// (1000 * 10^DECIMALS) defined once at initialize_game. Shared so the
+// CTA, the dethrone alert, and the pre-flight checks all agree.
+export const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
+
+// Minimum SOL (in lamports) a wallet must hold before we let it sign an
+// entry. The base fee is ~5,000 lamports, but a system account left below
+// the rent-exempt minimum (~890,880 lamports) is what triggers Phantom's
+// "insufficient funds for rent" warning. 0.001 SOL clears fee + rent-exempt
+// minimum with headroom, and sits ~200x above the real per-entry fee — which
+// is why SOL needs no pending-debit accounting (see pendingDebits.ts).
+export const MIN_SOL_LAMPORTS = 1_000_000;
+
 export const BASE_TIME_EXTENSION = 300;
 export const MIN_TIME_EXTENSION = 5;
 export const DECAY_RATE_BPS = 500;
