@@ -3,11 +3,12 @@
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
 	import { isActive, entryCount, round } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
-	import { balanceStore, playerBalance, playerBalanceRaw } from '$lib/stores/balance';
+	import { playerBalance, playerBalanceRaw, balanceKnown } from '$lib/stores/balance';
+	import { solBalanceLamports, solBalanceKnown } from '$lib/stores/solBalance';
 	import { track } from '$lib/analytics/events';
 	import { toastStore } from '$lib/stores/toast';
 	import { formatTokenAmountFull } from '$lib/utils/format';
-	import { DECIMALS, ENTRY_FEE_DISPLAY, TRADE_LINKS } from '$lib/solana/constants';
+	import { DECIMALS, ENTRY_FEE_DISPLAY, TRADE_LINKS, ENTRY_FEE_RAW, MIN_SOL_LAMPORTS } from '$lib/solana/constants';
 	import { sendEnterRound } from '$lib/solana/actions';
 	import { translateTxError } from '$lib/utils/txError';
 	import type { CTAState } from '$lib/types';
@@ -19,16 +20,16 @@
 	// transaction, no signature, no wallet popup.
 	let simMode = $derived(page.url.searchParams.get('sim') === '1');
 
-	// Entry fee in raw token units. Mirrors the on-chain min_buy
-	// (1000 * 10^DECIMALS), defined once at initialize_game.
-	const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
 	// Wait for the first balance fetch before deciding "insufficient".
 	// Without this gate, the warning flickers on for ~200ms after
 	// connecting while the RPC call is in flight.
-	let balanceKnown = $derived($balanceStore.lastUpdated > 0);
 	let insufficientFunds = $derived(
-		!simMode && $isConnected && balanceKnown && $playerBalanceRaw < ENTRY_FEE_RAW
+		!simMode && $isConnected && $balanceKnown && $playerBalanceRaw < ENTRY_FEE_RAW
 	);
+	// Low SOL for network fees. Only meaningful once the first SOL fetch lands;
+	// the click handler's pre-flight is the authoritative gate, this is just a
+	// proactive heads-up.
+	let lowSol = $derived($solBalanceKnown && $solBalanceLamports < MIN_SOL_LAMPORTS);
 
 	// Show the CTA whenever the chain says the round is active. We
 	// explicitly do NOT gate on `secondsLeft > 0`: the Solana slot
@@ -109,9 +110,6 @@
 				round: $round,
 				signature: sig,
 			});
-			// Refresh wallet balance so the new value (old minus 1,000)
-			// shows up immediately instead of after the next 15s poll tick.
-			balanceStore.refresh().catch(() => {});
 			toastStore.show({
 				type: 'success',
 				text: '👑 Entry submitted!',
@@ -151,7 +149,7 @@
 	{#if confirmingHint}
 		<div class="cta-subinfo">{confirmingHint}</div>
 	{/if}
-	{#if $isConnected && balanceKnown}
+	{#if $isConnected && $balanceKnown}
 		<div
 			class="cta-balance"
 			class:cta-balance-low={insufficientFunds}
@@ -160,6 +158,12 @@
 			{#if insufficientFunds}
 				<span class="cta-balance-warn">need {ENTRY_FEE_DISPLAY}</span>
 			{/if}
+		</div>
+	{/if}
+
+	{#if lowSol}
+		<div class="cta-balance cta-balance-low">
+			⚠ Low SOL for network fees — top up to enter
 		</div>
 	{/if}
 

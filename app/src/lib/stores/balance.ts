@@ -177,3 +177,4 @@ export const playerBalance = derived(balanceStore, ($b) => $b.uiAmount);
 export const playerBalanceRaw = derived(balanceStore, ($b) => $b.rawAmount);
 export const balanceLoading = derived(balanceStore, ($b) => $b.loading);
 export const playerHasAta = derived(balanceStore, ($b) => $b.hasAta);
+export const balanceKnown = derived(balanceStore, ($b) => $b.lastUpdated > 0);
