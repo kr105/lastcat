@@ -10,6 +10,7 @@ interface BalanceState {
 	uiAmount: number; // with decimals applied
 	error: string | null;
 	lastUpdated: number;
+	hasAta: boolean; // whether the player's associated token account exists
 }
 
 const initial: BalanceState = {
@@ -18,6 +19,7 @@ const initial: BalanceState = {
 	uiAmount: 0,
 	error: null,
 	lastUpdated: 0,
+	hasAta: false,
 };
 
 const POLL_MS = 15_000;
@@ -66,11 +68,13 @@ function createBalanceStore() {
 	let pollTimer: ReturnType<typeof setInterval> | null = null;
 	let activeOwner: string | null = null;
 	let inFlight: Promise<void> | null = null;
+	let inFlightOwner: string | null = null;
 
 	async function fetchOnce(owner: PublicKey): Promise<void> {
-		// Avoid stomping concurrent fetches: if one is already running for
-		// the same owner, return its promise.
-		if (inFlight) return inFlight;
+		// Avoid stomping concurrent fetches for the same owner, but never let an
+		// old wallet's in-flight request satisfy a new wallet's refresh.
+		const ownerB58 = owner.toBase58();
+		if (inFlight && inFlightOwner === ownerB58) return inFlight;
 		const job = (async () => {
 			update((s) => ({ ...s, loading: true, error: null }));
 			try {
@@ -81,12 +85,14 @@ function createBalanceStore() {
 				if (!info) {
 					// No ATA = zero balance. Not an error: just means the
 					// wallet has never held this token.
+					if (activeOwner !== ownerB58) return;
 					set({
 						loading: false,
 						rawAmount: 0,
 						uiAmount: 0,
 						error: null,
 						lastUpdated: Date.now(),
+						hasAta: false,
 					});
 					return;
 				}
@@ -96,22 +102,30 @@ function createBalanceStore() {
 				const lo = buf.readUInt32LE(64);
 				const hi = buf.readUInt32LE(68);
 				const raw = lo + hi * 2 ** 32;
+				if (activeOwner !== ownerB58) return;
 				set({
 					loading: false,
 					rawAmount: raw,
 					uiAmount: raw / 10 ** DECIMALS,
 					error: null,
 					lastUpdated: Date.now(),
+					hasAta: true,
 				});
 			} catch (err) {
+				if (activeOwner !== ownerB58) return;
 				const msg = err instanceof Error ? err.message : 'balance fetch failed';
 				update((s) => ({ ...s, loading: false, error: msg }));
 			}
 		})();
-		inFlight = job.finally(() => {
-			inFlight = null;
+		inFlightOwner = ownerB58;
+		const tracked = job.finally(() => {
+			if (inFlight === tracked) {
+				inFlight = null;
+				inFlightOwner = null;
+			}
 		});
-		return inFlight;
+		inFlight = tracked;
+		return tracked;
 	}
 
 	function start(owner: PublicKey) {
@@ -131,6 +145,7 @@ function createBalanceStore() {
 			pollTimer = null;
 		}
 		activeOwner = null;
+		inFlightOwner = null;
 		set(initial);
 	}
 
@@ -161,3 +176,4 @@ if (typeof window !== 'undefined') {
 export const playerBalance = derived(balanceStore, ($b) => $b.uiAmount);
 export const playerBalanceRaw = derived(balanceStore, ($b) => $b.rawAmount);
 export const balanceLoading = derived(balanceStore, ($b) => $b.loading);
+export const playerHasAta = derived(balanceStore, ($b) => $b.hasAta);
