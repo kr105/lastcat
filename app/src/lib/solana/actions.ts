@@ -36,6 +36,8 @@ import {
 } from './constants';
 import { getConnection } from './connection';
 import { walletStore } from '$lib/stores/wallet';
+import { preflightEnterRound } from './preflight';
+import { recordPendingEntryDebit, scheduleWalletRefresh } from '$lib/stores/walletRefresh';
 
 // ── Discriminators (from target/idl/last_cat_standing.json) ────────────────
 
@@ -109,6 +111,11 @@ async function resolveTokenProgramId(): Promise<PublicKey> {
  * 8-byte discriminator.
  */
 export async function sendEnterRound(player: PublicKey): Promise<string> {
+	// Pre-flight: same wallet + enough SOL for fees + enough $CATCOIN, using
+	// warm balances. Throws PreflightError (mapped to a clean toast) instead of
+	// letting the wallet surface a scary simulation-failure popup.
+	await preflightEnterRound(player);
+
 	const conn = getConnection();
 	const [gameStatePDA] = findGameStatePDA();
 	const [vaultPDA] = findVaultPDA(gameStatePDA);
@@ -142,8 +149,10 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	tx.recentBlockhash = blockhash;
 
 	// The wallet adapter handles signing + broadcasting in one call.
-	// We don't await confirmation here. the live `onAccountChange`
-	// subscription will surface the new state as soon as the program
-	// commits, so the UI updates with the same path as any other entry.
-	return walletStore.signAndSendTransaction(tx);
+	const sig = await walletStore.signAndSendTransaction(tx);
+	// Optimistically reserve one entry fee against this wallet and kick the
+	// debounced refresh; it reconciles once the signature confirms on chain.
+	recordPendingEntryDebit(player, sig);
+	scheduleWalletRefresh();
+	return sig;
 }
