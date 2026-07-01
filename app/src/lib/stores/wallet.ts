@@ -5,6 +5,8 @@ import {
 	connectWallet, disconnectWallet, signAndSend, onAccountsChange,
 	listGameWallets, type ConnectedWallet, type GameWallet,
 } from '../solana/wallets';
+import { assertTransactionFeePayerMatchesActive } from '$lib/solana/preflightTypes';
+import { clearAllPendingDebits } from '$lib/solana/pendingDebits';
 
 interface WalletState {
 	connected: boolean;
@@ -132,8 +134,17 @@ function createWalletStore() {
 		offChange?.();
 		offChange = onAccountsChange(cw.wallet, (accounts) => {
 			const next = accounts.find((a) => a.chains.includes(cw.account.chains[0])) ?? accounts[0];
-			if (!next) { teardown(); set(disconnected); return; }
+			if (!next) {
+				clearAllPendingDebits();
+				teardown();
+				set(disconnected);
+				return;
+			}
 			const pk = new PublicKey(next.publicKey);
+			if (!active?.publicKey.equals(pk)) {
+				// A real account switch invalidates the previous wallet's pending debits.
+				clearAllPendingDebits();
+			}
 			active = { wallet: cw.wallet, account: next, publicKey: pk };
 			const a = pk.toBase58();
 			set({
@@ -169,6 +180,7 @@ function createWalletStore() {
 
 	return {
 		subscribe,
+		getActivePublicKey: (): PublicKey | null => active?.publicKey ?? null,
 
 		connect: () => {
 			if (typeof window !== 'undefined' && (window as { __MOCK_WALLET__?: boolean }).__MOCK_WALLET__) {
@@ -230,6 +242,7 @@ function createWalletStore() {
 				try { await disconnectWallet(active.wallet); } catch (e) { console.warn('disconnect error', e); }
 			}
 			teardown();
+			clearAllPendingDebits();
 			markManuallyDisconnected();
 			set(disconnected);
 		},
@@ -241,6 +254,9 @@ function createWalletStore() {
 		 */
 		signAndSendTransaction: async (tx: Transaction | VersionedTransaction): Promise<string> => {
 			if (!active) throw new Error('No wallet connected');
+			// Last-line defense: never hand the wallet a tx whose fee payer is not
+			// the currently-active account (account changed between build and sign).
+			assertTransactionFeePayerMatchesActive(tx, active.publicKey);
 			const bytes = 'version' in tx
 				? (tx as VersionedTransaction).serialize()
 				: (tx as Transaction).serialize({ requireAllSignatures: false, verifySignatures: false });
