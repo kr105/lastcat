@@ -15,6 +15,15 @@
  * the raw message so we never silently hide a real bug.
  */
 
+import { PreflightError, type PreflightCode } from '$lib/solana/preflightTypes';
+
+const PREFLIGHT_MESSAGES: Record<PreflightCode, string> = {
+	NOT_CONNECTED: 'Connect your wallet to enter.',
+	WALLET_CHANGED: 'Your wallet account changed. Reconnect or try again.',
+	INSUFFICIENT_SOL: "You don't have enough SOL to cover the network fee.",
+	INSUFFICIENT_TOKENS: "You don't have enough $CATCOIN to enter. Get more and try again."
+};
+
 export interface TranslatedTxError {
 	/** Short message suitable for a toast. */
 	message: string;
@@ -39,6 +48,12 @@ function looksLikeInsufficientTokens(msg: string): boolean {
 }
 
 export function translateTxError(err: unknown): TranslatedTxError {
+	// Our own pre-flight failures carry a code — map them directly, no string
+	// matching needed.
+	if (err instanceof PreflightError) {
+		return { message: PREFLIGHT_MESSAGES[err.code], userCancelled: false };
+	}
+
 	const msg = err instanceof Error ? err.message : String(err);
 
 	// User dismissed Phantom's confirm popup. Not an error worth a toast.
