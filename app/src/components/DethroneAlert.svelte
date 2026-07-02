@@ -3,7 +3,8 @@
 	import { PublicKey } from '@solana/web3.js';
 	import { isActive, lastBuyer } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
-	import { playerBalanceRaw, balanceStore } from '$lib/stores/balance';
+	import { playerBalanceRaw } from '$lib/stores/balance';
+	import { solBalanceLamports, solBalanceKnown } from '$lib/stores/solBalance';
 	import { playDethroneAlarm } from '$lib/utils/tick';
 	import { track } from '$lib/analytics/events';
 	import { truncateAddress } from '$lib/utils/format';
@@ -11,7 +12,7 @@
 	import { translateTxError } from '$lib/utils/txError';
 	import { toastStore } from '$lib/stores/toast';
 	import { profileStore } from '$lib/stores/profile';
-	import { DECIMALS } from '$lib/solana/constants';
+	import { ENTRY_FEE_RAW, MIN_SOL_LAMPORTS } from '$lib/solana/constants';
 	import PubkeyAvatar from './PubkeyAvatar.svelte';
 
 	// Local bookkeeping. wasLastCat is non-reactive on purpose: only the
@@ -24,8 +25,10 @@
 	let dismissTimer: ReturnType<typeof setTimeout> | null = null;
 	let reclaiming = $state(false);
 
-	const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
-	let canReclaim = $derived($playerBalanceRaw >= ENTRY_FEE_RAW);
+	// Block reclaim when SOL is known-low; while SOL is still loading, keep the
+	// button actionable and let the click-time pre-flight check synchronously.
+	let solBlocked = $derived($solBalanceKnown && $solBalanceLamports < MIN_SOL_LAMPORTS);
+	let canReclaim = $derived($playerBalanceRaw >= ENTRY_FEE_RAW && !solBlocked);
 
 	async function reclaim() {
 		const pk = $publicKey;
@@ -34,7 +37,6 @@
 		track('dethrone_reclaim_click');
 		try {
 			const sig = await sendEnterRound(pk);
-			balanceStore.refresh().catch(() => {});
 			toastStore.show({ type: 'success', text: '👑 Throne reclaimed!', duration: 4000 });
 			console.log('reclaim tx:', sig);
 			hide();
@@ -149,6 +151,8 @@
 			>
 				{#if reclaiming}
 					Confirming...
+				{:else if solBlocked}
+					Need SOL for fees
 				{:else if !canReclaim}
 					Need 1,000 $CATCOIN to reclaim
 				{:else}
