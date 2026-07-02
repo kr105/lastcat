@@ -42,38 +42,42 @@ export function scheduleWalletRefresh(): void {
 }
 
 async function runRefresh(): Promise<void> {
-	const sigs = pendingSignatures();
-	const outcomes: Record<string, SigOutcome> = {};
-	if (sigs.length > 0) {
-		try {
-			const conn = getConnection();
-			const { value } = await conn.getSignatureStatuses(sigs, { searchTransactionHistory: true });
-			sigs.forEach((sig, i) => {
-				const st = value[i];
-				if (!st) {
-					outcomes[sig] = 'pending';
-				} else if (st.err) {
-					outcomes[sig] = 'failed';
-				} else if (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized') {
-					outcomes[sig] = 'confirmed';
-				} else {
-					outcomes[sig] = 'pending';
-				}
-			});
-		} catch {
-			// RPC hiccup: treat all as still-pending; the TTL safety cap and the next
-			// scheduled refresh will resolve them.
-			sigs.forEach((sig) => (outcomes[sig] = 'pending'));
+	try {
+		const sigs = pendingSignatures();
+		const outcomes: Record<string, SigOutcome> = {};
+		if (sigs.length > 0) {
+			try {
+				const conn = getConnection();
+				const { value } = await conn.getSignatureStatuses(sigs, { searchTransactionHistory: true });
+				sigs.forEach((sig, i) => {
+					const st = value[i];
+					if (!st) {
+						outcomes[sig] = 'pending';
+					} else if (st.err) {
+						outcomes[sig] = 'failed';
+					} else if (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized') {
+						outcomes[sig] = 'confirmed';
+					} else {
+						outcomes[sig] = 'pending';
+					}
+				});
+			} catch {
+				// RPC hiccup: treat all as still-pending; the TTL safety cap and the next
+				// scheduled refresh will resolve them.
+				sigs.forEach((sig) => (outcomes[sig] = 'pending'));
+			}
+
+			reconcilePendingDebits(outcomes, Date.now(), PENDING_TTL_MS);
 		}
 
-		reconcilePendingDebits(outcomes, Date.now(), PENDING_TTL_MS);
+		// Refresh after reconciliation so if any confirmed debit was cleared, the
+		// store reads the post-landing balance before the next pre-flight check.
+		await Promise.allSettled([solBalanceStore.refresh(), balanceStore.refresh()]);
+
+		// If anything is still pending, re-arm so we keep checking until it resolves
+		// (confirmed/failed) or the TTL clears it.
+		if (pendingSignatures().length > 0) scheduleWalletRefresh();
+	} catch (err) {
+		console.error('walletRefresh runRefresh failed:', err);
 	}
-
-	// Refresh after reconciliation so if any confirmed debit was cleared, the
-	// store reads the post-landing balance before the next pre-flight check.
-	await Promise.allSettled([solBalanceStore.refresh(), balanceStore.refresh()]);
-
-	// If anything is still pending, re-arm so we keep checking until it resolves
-	// (confirmed/failed) or the TTL clears it.
-	if (pendingSignatures().length > 0) scheduleWalletRefresh();
 }

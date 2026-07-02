@@ -62,10 +62,7 @@ export function translateTxError(err: unknown): TranslatedTxError {
 	}
 
 	if (looksLikeInsufficientTokens(msg)) {
-		return {
-			message: "You don't have enough $CATCOIN to enter. Get more and try again.",
-			userCancelled: false,
-		};
+		return { message: PREFLIGHT_MESSAGES.INSUFFICIENT_TOKENS, userCancelled: false };
 	}
 
 	// Anchor errors from the game program. Match on the variant name
