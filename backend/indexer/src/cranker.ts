@@ -224,6 +224,10 @@ export async function startCranker(
     [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
     programId,
   );
+  const [roundStatsPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("round_stats"), gameStatePDA.toBuffer()],
+    programId,
+  );
 
   // State for debouncing and to log state transitions only once.
   let running = true;
@@ -323,7 +327,9 @@ export async function startCranker(
           tokenMint: tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
+          roundStats: roundStatsPDA,
           tokenProgram: tokenProgramId,
+          systemProgram: anchor.web3.SystemProgram.programId,
         })
         .rpc();
       lastFiredAt = Date.now();
