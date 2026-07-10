@@ -325,6 +325,186 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     ).supply;
   });
 
+  // ── A5 held-time pool helpers ─────────────────────────────────────────
+
+  function ata(owner: PublicKey): PublicKey {
+    return getAssociatedTokenAddressSync(
+      tokenMint,
+      owner,
+      false,
+      TOKEN_2022_PROGRAM_ID
+    );
+  }
+
+  // Mirrors the on-chain `eligible_top5`: drop winner/default/zero, sort by
+  // held-seconds DESC then pubkey-bytes ASC, take 5. The remaining-account
+  // order the contract validates against is exactly this order.
+  function computeEligible(
+    top: { player: PublicKey; heldSeconds: BN }[],
+    winner: PublicKey
+  ): { player: PublicKey; heldSeconds: BN }[] {
+    return top
+      .filter(
+        (e) =>
+          !e.player.equals(winner) &&
+          !e.player.equals(PublicKey.default) &&
+          e.heldSeconds.gtn(0)
+      )
+      .sort((a, b) => {
+        const d = b.heldSeconds.cmp(a.heldSeconds); // held DESC
+        if (d !== 0) return d;
+        return Buffer.compare(a.player.toBuffer(), b.player.toBuffer()); // pubkey ASC
+      })
+      .slice(0, 5);
+  }
+
+  // Permissionless claim that distributes the held-time pool. `recipients` are
+  // the eligible holders' canonical ATAs, in `computeEligible` order. The
+  // compute-unit bump is required: 5 pool transfers + winner/seed/burn can
+  // exceed the 200k default.
+  async function claimWithPool(
+    gs: PublicKey,
+    winner: PublicKey,
+    recipients: PublicKey[]
+  ): Promise<string> {
+    const [vault] = findVaultPDA(program.programId, gs);
+    const [seedVault] = findSeedVaultPDA(program.programId, gs);
+    const [roundStats] = findRoundStatsPDA(program.programId, gs);
+    return program.methods
+      .claimPot()
+      .accountsStrict({
+        caller: cranker.publicKey,
+        gameState: gs,
+        tokenMint,
+        winner,
+        winnerTokenAccount: ata(winner),
+        vault,
+        seedVault,
+        roundStats,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .preInstructions([
+        anchor.web3.ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 }),
+      ])
+      .remainingAccounts(
+        recipients.map((pubkey) => ({
+          pubkey,
+          isWritable: true,
+          isSigner: false,
+        }))
+      )
+      .signers([cranker])
+      .rpc();
+  }
+
+  async function enterRound(kp: Keypair, tokenAccount: PublicKey) {
+    const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+    await program.methods
+      .enterRound()
+      .accountsStrict({
+        player: kp.publicKey,
+        gameState: gameStatePDA,
+        tokenMint,
+        playerTokenAccount: tokenAccount,
+        vault: vaultPDA,
+        roundStats,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+      })
+      .signers([kp])
+      .rpc();
+  }
+
+  async function currentBlockTime(): Promise<number> {
+    const slot = await connection.getSlot();
+    return (await connection.getBlockTime(slot))!;
+  }
+
+  async function waitForExpiry() {
+    const gs = await program.account.gameState.fetch(gameStatePDA);
+    const now = await currentBlockTime();
+    const wait = gs.deadline.toNumber() - now + 3;
+    if (wait > 0) await sleep(wait * 1000);
+  }
+
+  async function ensureSeedAndStart() {
+    const seedBal = Number(
+      (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID))
+        .amount
+    );
+    if (seedBal < MIN_BUY) {
+      await program.methods
+        .deposit(new BN(MIN_BUY))
+        .accountsStrict({
+          player: authorityKeypair.publicKey,
+          gameState: gameStatePDA,
+          tokenMint,
+          playerTokenAccount: authorityATA,
+          vault: vaultPDA,
+          seedVault: seedVaultPDA,
+          tokenProgram: TOKEN_2022_PROGRAM_ID,
+        })
+        .signers([authorityKeypair])
+        .rpc();
+    }
+    const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+    await program.methods
+      .startRound()
+      .accountsStrict({
+        caller: authorityKeypair.publicKey,
+        gameState: gameStatePDA,
+        tokenMint,
+        vault: vaultPDA,
+        seedVault: seedVaultPDA,
+        roundStats,
+        tokenProgram: TOKEN_2022_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([authorityKeypair])
+      .rpc();
+  }
+
+  // Decay the active round's timer to the floor, wait for expiry, then claim
+  // it (paying any eligible pool) so a fresh round can be started cleanly.
+  async function settleActiveRound() {
+    let gs = await program.account.gameState.fetch(gameStatePDA);
+    if (!gs.isActive) return;
+    const players = [
+      { kp: player1, ata: player1ATA },
+      { kp: player2, ata: player2ATA },
+      { kp: player3, ata: player3ATA },
+    ];
+    const ec = gs.entryCount.toNumber();
+    const target = ec + 34; // enough to reach the 5s timer floor
+    for (let i = ec; i < target; i++) {
+      const p = players[i % 3];
+      await enterRound(p.kp, p.ata);
+    }
+    await waitForExpiry();
+    const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+    const rs = await program.account.roundStats.fetch(roundStats);
+    gs = await program.account.gameState.fetch(gameStatePDA);
+    const eligible = computeEligible(rs.top as any, gs.lastBuyer);
+    await claimWithPool(
+      gameStatePDA,
+      gs.lastBuyer,
+      eligible.map((e) => ata(e.player))
+    );
+  }
+
+  async function fetchTxWithRetry(sig: string) {
+    for (let i = 0; i < 6; i++) {
+      const tx = await connection.getTransaction(sig, {
+        commitment: "confirmed",
+        maxSupportedTransactionVersion: 0,
+      });
+      if (tx) return tx;
+      await sleep(1000);
+    }
+    throw new Error("transaction not found: " + sig);
+  }
+
   // ── initialize_game ───────────────────────────────────────────────────
 
   describe("initialize_game", () => {
@@ -798,6 +978,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
   describe("claim_pot (error cases)", () => {
     it("fails if not expired", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       try {
         await program.methods
           .claimPot()
@@ -813,6 +994,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
               TOKEN_2022_PROGRAM_ID),
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
             associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
             systemProgram: SystemProgram.programId,
@@ -827,6 +1009,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
 
     it("fails with wrong winner", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       const fake = player2.publicKey;
       if (gs.lastBuyer.equals(fake)) return;
       try {
@@ -842,6 +1025,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
               TOKEN_2022_PROGRAM_ID),
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
             associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
             systemProgram: SystemProgram.programId,
@@ -930,39 +1114,45 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       expect(bt!).to.be.greaterThan(gs.deadline.toNumber());
     }).timeout(60000);
 
-    it("claim_pot: 70% winner, 20% seed, 10% burn", async () => {
+    it("claim_pot: 60% winner, 20% pool, 10% seed(+dust), 10% burn", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       const winner = gs.lastBuyer;
-      const vaultBal = Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+      const rs = await program.account.roundStats.fetch(roundStats);
+      const eligible = computeEligible(rs.top as any, winner);
+      const eligibleAtas = eligible.map((e) => ata(e.player));
+      expect(
+        eligible.length,
+        "round 1 should have eligible non-winner holders"
+      ).to.be.at.least(1);
 
+      const vaultBal = Number(
+        (await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
       const supplyBefore = (
         await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
       ).supply;
       const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
       const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
-      const expectedSeed = vaultBal - expectedWinner - expectedBurn;
+      const poolCut = (BigInt(vaultBal) * BigInt(POOL_FEE_BPS)) / 10000n;
+      const denom = eligible.reduce(
+        (acc, e) => acc + BigInt(e.heldSeconds.toString()),
+        0n
+      );
 
-      const winnerATA = getAssociatedTokenAddressSync(tokenMint, winner,
-              false,
-              TOKEN_2022_PROGRAM_ID);
+      const winnerATA = ata(winner);
+      // Snapshot recipient balances right before the claim.
+      const recipBefore: number[] = [];
+      for (const a of eligibleAtas) {
+        recipBefore.push(
+          Number(
+            (await getAccount(connection, a, undefined, TOKEN_2022_PROGRAM_ID)).amount
+          )
+        );
+      }
 
-      // Cranker (not winner) claims. permissionless
-      await program.methods
-        .claimPot()
-        .accountsStrict({
-          caller: cranker.publicKey,
-          gameState: gameStatePDA,
-          tokenMint,
-          winner,
-          winnerTokenAccount: winnerATA,
-          vault: vaultPDA,
-          seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_2022_PROGRAM_ID,
-          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
-        })
-        .signers([cranker])
-        .rpc();
+      // Cranker (not winner) claims and distributes the pool. permissionless
+      await claimWithPool(gameStatePDA, winner, eligibleAtas);
 
       // Verify state reset
       const newGs = await program.account.gameState.fetch(gameStatePDA);
@@ -971,14 +1161,30 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       expect(newGs.potAmount.toNumber()).to.equal(0);
       expect(newGs.entryCount.toNumber()).to.equal(0);
 
-      // Verify winner payout (70%)
+      // Verify winner payout (60%)
       const winnerAfter = Number(
         (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
       const winnerReceived = winnerAfter - Number(winnerBalanceBefore);
       expect(winnerReceived).to.equal(expectedWinner);
 
-      // Verify seed (20% + rounding dust)
+      // Verify pool (20%): each eligible ATA got floor(pool_cut * held_i / denom)
+      let poolDistributed = 0n;
+      for (let i = 0; i < eligibleAtas.length; i++) {
+        const share = (poolCut * BigInt(eligible[i].heldSeconds.toString())) / denom;
+        poolDistributed += share;
+        const after = Number(
+          (await getAccount(connection, eligibleAtas[i], undefined, TOKEN_2022_PROGRAM_ID))
+            .amount
+        );
+        expect(after - recipBefore[i], `pool share recipient ${i}`).to.equal(
+          Number(share)
+        );
+      }
+
+      // Verify seed (10% + rounding dust + any undistributed pool)
+      const expectedSeed =
+        vaultBal - expectedWinner - expectedBurn - Number(poolDistributed);
       const seedVaultBal = Number(
         (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
@@ -996,14 +1202,18 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       ).supply;
       expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
 
-      // Everything adds up: winner + seed delta + burn = vault.
+      // Everything adds up: winner + pool + seed delta + burn = vault.
       expect(
-        winnerReceived + (seedVaultBal - seedBeforeClaim) + expectedBurn
+        winnerReceived +
+          Number(poolDistributed) +
+          (seedVaultBal - seedBeforeClaim) +
+          expectedBurn
       ).to.equal(vaultBal);
 
       console.log(`    Vault: ${vaultBal}`);
-      console.log(`    Winner (70%): ${winnerReceived}`);
-      console.log(`    Seed   (20%): ${seedVaultBal - seedBeforeClaim}`);
+      console.log(`    Winner (60%): ${winnerReceived}`);
+      console.log(`    Pool   (20%): ${poolDistributed} across ${eligible.length}`);
+      console.log(`    Seed   (10%): ${seedVaultBal - seedBeforeClaim}`);
       console.log(`    Burn   (10%): ${expectedBurn}`);
     });
   });
@@ -1074,29 +1284,32 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       console.log("    Waiting 35s for round 2 expiry...");
       await sleep(35000);
 
+      // Eligible pool recipients for round 2 (winner excluded).
+      const rs = await program.account.roundStats.fetch(roundStats);
+      const eligible = computeEligible(rs.top as any, lastBuyer);
+      const eligibleAtas = eligible.map((e) => ata(e.player));
+      const poolCut = (BigInt(vaultBal) * BigInt(POOL_FEE_BPS)) / 10000n;
+      const denom = eligible.reduce(
+        (acc, e) => acc + BigInt(e.heldSeconds.toString()),
+        0n
+      );
+
       const winnerATA = getAssociatedTokenAddressSync(tokenMint, lastBuyer,
               false,
               TOKEN_2022_PROGRAM_ID);
       const winnerBefore = Number(
         (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
+      const recipBefore: number[] = [];
+      for (const a of eligibleAtas) {
+        recipBefore.push(
+          Number(
+            (await getAccount(connection, a, undefined, TOKEN_2022_PROGRAM_ID)).amount
+          )
+        );
+      }
 
-      await program.methods
-        .claimPot()
-        .accountsStrict({
-          caller: cranker.publicKey,
-          gameState: gameStatePDA,
-          tokenMint,
-          winner: lastBuyer,
-          winnerTokenAccount: winnerATA,
-          vault: vaultPDA,
-          seedVault: seedVaultPDA,
-          tokenProgram: TOKEN_2022_PROGRAM_ID,
-          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
-        })
-        .signers([cranker])
-        .rpc();
+      await claimWithPool(gameStatePDA, lastBuyer, eligibleAtas);
 
       const finalGs = await program.account.gameState.fetch(gameStatePDA);
       expect(finalGs.round.toNumber()).to.equal(3);
@@ -1107,7 +1320,21 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
       expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
 
-      // Full pot = winner payout + seed delta + burn (everything accounted for)
+      // Each eligible ATA got its held-time share of the pool.
+      let poolDistributed = 0n;
+      for (let i = 0; i < eligibleAtas.length; i++) {
+        const share = (poolCut * BigInt(eligible[i].heldSeconds.toString())) / denom;
+        poolDistributed += share;
+        const after = Number(
+          (await getAccount(connection, eligibleAtas[i], undefined, TOKEN_2022_PROGRAM_ID))
+            .amount
+        );
+        expect(after - recipBefore[i], `round2 pool recipient ${i}`).to.equal(
+          Number(share)
+        );
+      }
+
+      // Full pot = winner + pool + seed delta + burn (everything accounted for)
       const winnerAfter = Number(
         (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
@@ -1116,10 +1343,12 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       );
       const winnerDelta = winnerAfter - winnerBefore;
       const seedDelta = seedAfter - seedBefore;
-      expect(winnerDelta + seedDelta + expectedBurn).to.equal(vaultBal);
+      expect(
+        winnerDelta + Number(poolDistributed) + seedDelta + expectedBurn
+      ).to.equal(vaultBal);
 
       console.log(
-        `    Round 2 winner ${winnerDelta}, seed ${seedDelta}`
+        `    Round 2 winner ${winnerDelta}, pool ${poolDistributed}, seed ${seedDelta}`
       );
     }).timeout(180000);
   });
@@ -1274,10 +1503,12 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           winnerTokenAccount: freshWinnerAta,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           systemProgram: SystemProgram.programId,
         })
+        .remainingAccounts([])
         .signers([cranker])
         .rpc();
 
@@ -1364,6 +1595,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             winnerTokenAccount: winnerAta,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
             associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
             systemProgram: SystemProgram.programId,
@@ -1386,6 +1618,189 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         );
       }
     }).timeout(60000);
+
+    // ── Held-time pool distribution (happy / theft / omission) ──────────
+    // One fresh round is built with >=2 non-winner holders that have real
+    // held-time. The theft and omission claims revert (no state change), so
+    // the happy-path claim settles the SAME round last.
+    describe("held-time pool distribution", () => {
+      let winner: PublicKey;
+      let eligible: { player: PublicKey; heldSeconds: BN }[];
+      let eligibleAtas: PublicKey[];
+      let vaultBal: number;
+      let poolCut: bigint;
+      let denom: bigint;
+      let seedBeforeClaim: number;
+      let claimRound: number;
+
+      before(async () => {
+        // Clear any leftover active round, then start a clean one.
+        await settleActiveRound();
+        await ensureSeedAndStart();
+
+        // Build a board where >=2 non-winner holders accrue real held-time.
+        await enterRound(player1, player1ATA); // p1 takes throne (no credit yet)
+        await sleep(3000);
+        await enterRound(player2, player2ATA); // credits p1 (~3s)
+        await sleep(3000);
+        await enterRound(player3, player3ATA); // credits p2 (~3s)
+        await sleep(3000);
+
+        // Decay the timer to the floor with rapid entries (credits ~0s each),
+        // then end on player3 so the winner is deterministic and excluded.
+        let gs = await program.account.gameState.fetch(gameStatePDA);
+        const players = [
+          { kp: player1, ata: player1ATA },
+          { kp: player2, ata: player2ATA },
+          { kp: player3, ata: player3ATA },
+        ];
+        const ec = gs.entryCount.toNumber();
+        const target = ec + 33;
+        for (let i = ec; i < target; i++) {
+          const p = players[i % 3];
+          await enterRound(p.kp, p.ata);
+        }
+        await enterRound(player3, player3ATA); // player3 = final buyer = winner
+        await waitForExpiry();
+
+        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+        const rs = await program.account.roundStats.fetch(roundStats);
+        gs = await program.account.gameState.fetch(gameStatePDA);
+        winner = gs.lastBuyer;
+        claimRound = gs.round.toNumber();
+        eligible = computeEligible(rs.top as any, winner);
+        eligibleAtas = eligible.map((e) => ata(e.player));
+        expect(
+          eligible.length,
+          "need >=2 eligible non-winner holders"
+        ).to.be.at.least(2);
+
+        vaultBal = Number(
+          (await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+        poolCut = (BigInt(vaultBal) * BigInt(POOL_FEE_BPS)) / 10000n;
+        denom = eligible.reduce(
+          (acc, e) => acc + BigInt(e.heldSeconds.toString()),
+          0n
+        );
+        seedBeforeClaim = Number(
+          (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+      }).timeout(180000);
+
+      it("omission: fewer recipients than eligible → PoolRecipientCountMismatch", async () => {
+        const short = eligibleAtas.slice(0, eligibleAtas.length - 1);
+        try {
+          await claimWithPool(gameStatePDA, winner, short);
+          expect.fail("should have rejected the short recipient list");
+        } catch (e: any) {
+          expect(e.toString()).to.match(/PoolRecipientCountMismatch/);
+        }
+      }).timeout(60000);
+
+      it("theft: attacker account instead of an eligible ATA → PoolRecipientMismatch", async () => {
+        // player4TokenAccount is a valid mint account owned by an outsider,
+        // NOT the eligible holder's canonical ATA.
+        const spoofed = [...eligibleAtas];
+        spoofed[0] = player4TokenAccount;
+        try {
+          await claimWithPool(gameStatePDA, winner, spoofed);
+          expect.fail("should have rejected the spoofed recipient");
+        } catch (e: any) {
+          expect(e.toString()).to.match(/PoolRecipientMismatch/);
+        }
+      }).timeout(60000);
+
+      it("happy path: each eligible ATA gets its held-time share, winner 60%, emits HeldTimePoolPaid", async () => {
+        const winnerAta = ata(winner);
+        const winnerBefore = Number(
+          (await getAccount(connection, winnerAta, undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+        const recipBefore: number[] = [];
+        for (const a of eligibleAtas) {
+          recipBefore.push(
+            Number(
+              (await getAccount(connection, a, undefined, TOKEN_2022_PROGRAM_ID)).amount
+            )
+          );
+        }
+        const supplyBefore = (
+          await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+        ).supply;
+
+        const sig = await claimWithPool(gameStatePDA, winner, eligibleAtas);
+
+        // Each eligible recipient got floor(pool_cut * held_i / denom).
+        let poolDistributed = 0n;
+        for (let i = 0; i < eligibleAtas.length; i++) {
+          const share = (poolCut * BigInt(eligible[i].heldSeconds.toString())) / denom;
+          poolDistributed += share;
+          const after = Number(
+            (await getAccount(connection, eligibleAtas[i], undefined, TOKEN_2022_PROGRAM_ID))
+              .amount
+          );
+          expect(after - recipBefore[i], `recipient ${i} share`).to.equal(
+            Number(share)
+          );
+        }
+        expect(Number(poolDistributed), "pool must actually pay out").to.be.greaterThan(0);
+
+        // Winner got exactly 60%.
+        const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
+        const winnerAfter = Number(
+          (await getAccount(connection, winnerAta, undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+        expect(winnerAfter - winnerBefore).to.equal(expectedWinner);
+
+        // Burn reduced supply by exactly 10%.
+        const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
+        const supplyAfter = (
+          await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+        ).supply;
+        expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
+
+        // Seed absorbed the remainder; vault fully drained.
+        const expectedSeed =
+          vaultBal - expectedWinner - expectedBurn - Number(poolDistributed);
+        const seedAfter = Number(
+          (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+        expect(seedAfter - seedBeforeClaim).to.equal(expectedSeed);
+        expect(
+          Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount)
+        ).to.equal(0);
+
+        // Everything accounted for.
+        expect(
+          expectedWinner + Number(poolDistributed) + expectedSeed + expectedBurn
+        ).to.equal(vaultBal);
+
+        // Round advanced.
+        const finalGs = await program.account.gameState.fetch(gameStatePDA);
+        expect(finalGs.isActive).to.equal(false);
+        expect(finalGs.round.toNumber()).to.equal(claimRound + 1);
+
+        // HeldTimePoolPaid carries the holder WALLET (not the ATA) as `player`.
+        const tx = await fetchTxWithRetry(sig);
+        const parser = new anchor.EventParser(program.programId, program.coder);
+        const events = [...parser.parseLogs(tx.meta!.logMessages!)];
+        const poolEvents = events.filter(
+          (e) => e.name.toLowerCase() === "heldtimepoolpaid"
+        );
+        expect(poolEvents.length, "HeldTimePoolPaid events").to.be.at.least(1);
+        const match = poolEvents.find((e) =>
+          (e.data.player as PublicKey).equals(eligible[0].player)
+        );
+        expect(match, "event for eligible[0] wallet").to.exist;
+        expect((match!.data.recipientAta as PublicKey).toBase58()).to.equal(
+          eligibleAtas[0].toBase58()
+        );
+
+        console.log(
+          `    Pool paid ${poolDistributed} to ${eligible.length} holders; winner ${expectedWinner}`
+        );
+      }).timeout(60000);
+    });
   });
 
   // ── Timer decay (pure math) ───────────────────────────────────────────

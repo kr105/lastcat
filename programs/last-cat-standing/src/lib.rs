@@ -421,9 +421,12 @@ pub mod last_cat_standing {
     }
 
     /// Claims the pot after the timer expires. Permissionless, anyone can crank.
-    /// Pays 70% to the winner, burns 10%, and rolls the remaining 20% into the
-    /// next round via seed_vault.
-    pub fn claim_pot(ctx: Context<ClaimPot>) -> Result<()> {
+    /// Pays WINNER_FEE_BPS (60%) to the winner, POOL_FEE_BPS (20%) to the top-5
+    /// eligible held-time holders' canonical ATAs, burns BURN_FEE_BPS (10%), and
+    /// rolls the remainder (~10% + any dust + any undistributed pool) into the
+    /// next round via seed_vault. The pool recipients are passed as
+    /// remaining_accounts and validated on-chain against RoundStats.
+    pub fn claim_pot<'info>(ctx: Context<'_, '_, '_, 'info, ClaimPot<'info>>) -> Result<()> {
         let game = &mut ctx.accounts.game_state;
         let clock = Clock::get()?;
         let now = clock.unix_timestamp;
@@ -437,8 +440,11 @@ pub mod last_cat_standing {
         let vault_balance = ctx.accounts.vault.amount;
         require!(vault_balance > 0, GameError::EmptyVault);
 
-        // Winner takes 70%, 10% is burned, and whatever remains goes to
-        // seed_vault. Seed absorbs rounding dust so the vault drains fully.
+        // Winner takes WINNER_FEE_BPS, BURN_FEE_BPS is burned, POOL_FEE_BPS is
+        // paid to eligible held-time holders (see the pool block below), and
+        // whatever remains goes to seed_vault. Seed absorbs rounding dust and
+        // any undistributed pool so the vault drains fully. seed_cut is computed
+        // AFTER the pool loop (it subtracts the actual pool_distributed).
         let winner_cut = (vault_balance as u128)
             .checked_mul(WINNER_FEE_BPS as u128)
             .unwrap()
@@ -449,11 +455,6 @@ pub mod last_cat_standing {
             .unwrap()
             .checked_div(10000)
             .unwrap() as u64;
-        let seed_cut = vault_balance
-            .checked_sub(winner_cut)
-            .unwrap()
-            .checked_sub(burn_cut)
-            .unwrap();
 
         let game_state_key = game.key();
         let vault_seeds = &[
@@ -464,6 +465,90 @@ pub mod last_cat_standing {
         let signer_seeds = &[&vault_seeds[..]];
 
         let decimals = ctx.accounts.token_mint.decimals;
+
+        // ── Held-time pool ────────────────────────────────────────────────
+        // Pay POOL_FEE_BPS of the pot to the top-5 eligible holders' canonical
+        // ATAs (passed via remaining_accounts, validated on-chain). Mandatory
+        // distribution; on missing/stale/uninitialized RoundStats or a
+        // zero-eligible board the pool rolls into seed so funds never strand.
+        let pool_cut = (vault_balance as u128)
+            .checked_mul(POOL_FEE_BPS as u128)
+            .unwrap()
+            .checked_div(10000)
+            .unwrap();
+
+        // Read the board only if the canonical (address-pinned) RoundStats is
+        // program-owned, initialized, and for THIS round. Otherwise (pre-upgrade
+        // uninitialized, or stale) the eligible set is empty -> pool rolls to seed.
+        let eligible: Vec<HeldEntry> = {
+            let rs_info = ctx.accounts.round_stats.to_account_info();
+            if rs_info.owner == ctx.program_id && !rs_info.data_is_empty() {
+                let data = rs_info.try_borrow_data()?;
+                match RoundStats::try_deserialize(&mut &data[..]) {
+                    Ok(rs) if rs.round == game.round => eligible_top5(&rs.top, game.last_buyer),
+                    _ => Vec::new(),
+                }
+            } else {
+                Vec::new()
+            }
+        };
+
+        let denom: u128 = eligible.iter().map(|e| e.held_seconds as u128).sum();
+        // Exactly one recipient per eligible entry, ALWAYS (checked outside the
+        // denom branch so a stale/uninit/zero-eligible claim must pass zero
+        // remaining accounts).
+        require!(
+            ctx.remaining_accounts.len() == eligible.len(),
+            GameError::PoolRecipientCountMismatch
+        );
+        let mut pool_distributed: u64 = 0;
+        if denom > 0 {
+            let token_program_key = ctx.accounts.token_program.key();
+            for (i, e) in eligible.iter().enumerate() {
+                let expected = anchor_spl::associated_token::get_associated_token_address_with_program_id(
+                    &e.player,
+                    &ctx.accounts.token_mint.key(),
+                    &token_program_key,
+                );
+                let acc = &ctx.remaining_accounts[i];
+                require!(acc.key() == expected, GameError::PoolRecipientMismatch);
+                let share = (pool_cut * e.held_seconds as u128 / denom) as u64;
+                if share > 0 {
+                    token_interface::transfer_checked(
+                        CpiContext::new_with_signer(
+                            ctx.accounts.token_program.to_account_info(),
+                            TransferChecked {
+                                from: ctx.accounts.vault.to_account_info(),
+                                mint: ctx.accounts.token_mint.to_account_info(),
+                                to: acc.to_account_info(),
+                                authority: ctx.accounts.vault.to_account_info(),
+                            },
+                            signer_seeds,
+                        ),
+                        share,
+                        decimals,
+                    )?;
+                    pool_distributed = pool_distributed.checked_add(share).unwrap();
+                    emit!(HeldTimePoolPaid {
+                        round: game.round,
+                        player: e.player,
+                        recipient_ata: expected,
+                        amount: share,
+                        held_seconds: e.held_seconds,
+                    });
+                }
+            }
+        }
+
+        // Seed absorbs the remainder AFTER the pool loop: pot minus winner, burn,
+        // and the actual distributed pool (undistributed pool + dust roll to seed).
+        let seed_cut = vault_balance
+            .checked_sub(winner_cut)
+            .unwrap()
+            .checked_sub(burn_cut)
+            .unwrap()
+            .checked_sub(pool_distributed)
+            .unwrap();
 
         // Transfer winner_cut → winner ATA
         if winner_cut > 0 {
@@ -832,6 +917,14 @@ pub struct ClaimPot<'info> {
         constraint = seed_vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
     pub seed_vault: InterfaceAccount<'info, TokenAccount>,
+
+    /// CHECK: address-pinned to the canonical RoundStats PDA; may be uninitialized
+    /// (pre-upgrade first settlement) or stale — handled in the handler.
+    #[account(
+        seeds = [b"round_stats", game_state.key().as_ref()],
+        bump,
+    )]
+    pub round_stats: UncheckedAccount<'info>,
 
     pub token_program: Interface<'info, TokenInterface>,
     pub associated_token_program: Program<'info, AssociatedToken>,
