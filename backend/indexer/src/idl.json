@@ -11,8 +11,11 @@
       "name": "claim_pot",
       "docs": [
         "Claims the pot after the timer expires. Permissionless, anyone can crank.",
-        "Pays 70% to the winner, burns 10%, and rolls the remaining 20% into the",
-        "next round via seed_vault."
+        "Pays WINNER_FEE_BPS (60%) to the winner, POOL_FEE_BPS (20%) to the top-5",
+        "eligible held-time holders' canonical ATAs, burns BURN_FEE_BPS (10%), and",
+        "rolls the remainder (~10% + any dust + any undistributed pool) into the",
+        "next round via seed_vault. The pool recipients are passed as",
+        "remaining_accounts and validated on-chain against RoundStats."
       ],
       "discriminator": [
         210,
@@ -156,6 +159,36 @@
                   117,
                   108,
                   116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "game_state"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round_stats",
+          "docs": [
+            "(pre-upgrade first settlement) or stale — handled in the handler."
+          ],
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  117,
+                  110,
+                  100,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  115
                 ]
               },
               {
@@ -352,6 +385,34 @@
                   117,
                   108,
                   116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "game_state"
+              }
+            ]
+          }
+        },
+        {
+          "name": "round_stats",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  117,
+                  110,
+                  100,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  115
                 ]
               },
               {
@@ -635,7 +696,39 @@
           }
         },
         {
+          "name": "round_stats",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  111,
+                  117,
+                  110,
+                  100,
+                  95,
+                  115,
+                  116,
+                  97,
+                  116,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "game_state"
+              }
+            ]
+          }
+        },
+        {
           "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": []
@@ -654,9 +747,35 @@
         134,
         120
       ]
+    },
+    {
+      "name": "RoundStats",
+      "discriminator": [
+        67,
+        46,
+        30,
+        152,
+        4,
+        237,
+        111,
+        193
+      ]
     }
   ],
   "events": [
+    {
+      "name": "HeldTimePoolPaid",
+      "discriminator": [
+        115,
+        19,
+        253,
+        199,
+        151,
+        117,
+        219,
+        236
+      ]
+    },
     {
       "name": "KeyPurchased",
       "discriminator": [
@@ -817,6 +936,21 @@
       "code": 6023,
       "name": "UnsupportedMintExtension",
       "msg": "Token-2022 mint has unsupported transfer-affecting extensions"
+    },
+    {
+      "code": 6024,
+      "name": "PoolRecipientCountMismatch",
+      "msg": "Wrong number of pool recipient accounts"
+    },
+    {
+      "code": 6025,
+      "name": "PoolRecipientMismatch",
+      "msg": "Pool recipient is not the eligible holder's associated token account"
+    },
+    {
+      "code": 6026,
+      "name": "RoundStatsStale",
+      "msg": "RoundStats is stale (round mismatch)"
     }
   ],
   "types": [
@@ -897,6 +1031,50 @@
       }
     },
     {
+      "name": "HeldEntry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "held_seconds",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "HeldTimePoolPaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round",
+            "type": "u64"
+          },
+          {
+            "name": "player",
+            "type": "pubkey"
+          },
+          {
+            "name": "recipient_ata",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "held_seconds",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "KeyPurchased",
       "type": {
         "kind": "struct",
@@ -948,6 +1126,39 @@
           {
             "name": "seed_vault_remaining",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RoundStats",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "round",
+            "type": "u64"
+          },
+          {
+            "name": "last_entry_ts",
+            "type": "i64"
+          },
+          {
+            "name": "top",
+            "type": {
+              "array": [
+                {
+                  "defined": {
+                    "name": "HeldEntry"
+                  }
+                },
+                6
+              ]
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
           }
         ]
       }
