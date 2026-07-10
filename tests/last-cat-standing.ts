@@ -120,7 +120,7 @@ function sleep(ms: number) {
 
 // ── Tests ───────────────────────────────────────────────────────────────────
 
-describe("last-cat-standing (70/20/10 split, with burn)", () => {
+describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   const provider = anchor.AnchorProvider.env();
   anchor.setProvider(provider);
   const program = anchor.workspace.lastCatStanding as Program<LastCatStanding>;
