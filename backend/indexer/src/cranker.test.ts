@@ -16,7 +16,12 @@ import * as fs from "fs";
 import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
-import { compareHeldEntries, type HeldEntryLike } from "./cranker.js";
+import {
+  compareHeldEntries,
+  reserveSettlementAttempt,
+  type HeldEntryLike,
+} from "./cranker.js";
+import type { PgClient } from "./db.js";
 
 // ── Test harness (mirrors events.test.ts) ───────────────────────────────────
 
@@ -228,6 +233,103 @@ section(
         'camelCased ("roundStats"); the pre-fix cranker called decode with ' +
         "this exact wrong PascalCase name, which silently disabled the " +
         "held-time pool payout on every settlement",
+    );
+  },
+);
+
+// ── reserveSettlementAttempt: retry failed/stale attempts (Task D4) ────────
+//
+// Before D4, `reserveSettlementAttempt` did a plain
+// `INSERT ... ON CONFLICT (cluster, round) DO NOTHING`: ANY pre-existing
+// row -- 'sent', 'failed', even a stray leftover from a crashed process --
+// was treated as "already reserved" and claim_pot was never retried, so a
+// single transient failure (dropped tx, RPC hiccup) permanently wedged
+// that round. The fix makes 'failed' and stale 'sent' rows (no
+// `updateSettlementAttempt` landed within the retry window) retryable via
+// `ON CONFLICT ... DO UPDATE ... WHERE <retry-eligible>`, while a
+// 'confirmed' row (or a fresh 'sent' still inside the window) matches
+// neither WHERE arm, so Postgres performs no update -- `rowCount` comes
+// back 0 and the caller correctly sees "not reserved".
+//
+// There's no live Postgres here, so this can't exercise the actual WHERE
+// evaluation; it pins (a) the SQL text so a regression back to
+// `DO NOTHING` (or a dropped WHERE arm) fails loudly, and (b) that
+// `reserveSettlementAttempt` correctly turns `rowCount` into the
+// reserved/not-reserved boolean the cranker's call site depends on.
+
+type FakeQueryCall = { sql: string; params: unknown[] };
+
+function makeFakeDb(rowCount: number): { db: PgClient; calls: FakeQueryCall[] } {
+  const calls: FakeQueryCall[] = [];
+  const db = {
+    query: async (sql: string, params: unknown[]) => {
+      calls.push({ sql, params });
+      return { rowCount, rows: [] };
+    },
+  } as unknown as PgClient;
+  return { db, calls };
+}
+
+const retryableDb = makeFakeDb(1);
+const retryableReserved = await reserveSettlementAttempt(
+  retryableDb.db,
+  "mainnet",
+  "7",
+);
+
+const terminalDb = makeFakeDb(0);
+const terminalReserved = await reserveSettlementAttempt(
+  terminalDb.db,
+  "mainnet",
+  "7",
+);
+
+section(
+  "reserveSettlementAttempt: upserts with a retry-eligible WHERE clause instead of DO NOTHING",
+  () => {
+    const sql = retryableDb.calls[0]?.sql ?? "";
+    assert(
+      sql.includes("ON CONFLICT (cluster, round) DO UPDATE"),
+      'must upsert on conflict, not "DO NOTHING" -- DO NOTHING is the ' +
+        "pre-D4 bug that let a single stuck row permanently block " +
+        "settlement of that round",
+    );
+    assert(
+      sql.includes("status = 'failed'"),
+      "retry WHERE clause must allow a 'failed' attempt to be retried",
+    );
+    assert(
+      sql.includes("updated_at < now() - interval '2 minutes'"),
+      "retry WHERE clause must allow a stale 'sent' attempt (crashed " +
+        "mid-flight) to be retried once the window elapses",
+    );
+    assert(
+      !/do\s+nothing/i.test(sql),
+      'must not fall back to "DO NOTHING" on conflict',
+    );
+  },
+);
+
+section(
+  "reserveSettlementAttempt: rowCount > 0 (fresh insert or retry-eligible update) => reserved",
+  () => {
+    assertEq(
+      retryableReserved,
+      true,
+      "an inserted or retry-eligible updated row must be reported as reserved",
+    );
+  },
+);
+
+section(
+  "reserveSettlementAttempt: rowCount 0 (confirmed, or sent within the retry window) => NOT reserved",
+  () => {
+    assertEq(
+      terminalReserved,
+      false,
+      "a confirmed round (or a fresh in-flight 'sent' attempt) must never " +
+        "be reported as reserved -- confirmed stays terminal and claim_pot " +
+        "is never re-fired against it",
     );
   },
 );

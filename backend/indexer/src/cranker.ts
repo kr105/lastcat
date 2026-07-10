@@ -346,7 +346,9 @@ export async function startCranker(
     const reserved = await reserveSettlementAttempt(db, cluster, round);
     if (!reserved) {
       lastFiredAt = Date.now();
-      log(`cranker: claim_pot skipped round=${round}; settlement attempt already exists`);
+      log(
+        `cranker: claim_pot skipped round=${round}; already confirmed or a recent attempt is still in flight`,
+      );
       return;
     }
 
@@ -585,7 +587,25 @@ export async function startCranker(
   };
 }
 
-async function reserveSettlementAttempt(
+/**
+ * Reserve a settlement attempt for (cluster, round), claiming the right to
+ * fire claim_pot for it this tick.
+ *
+ * At-most-once via `ON CONFLICT DO NOTHING` used to mean a single transient
+ * failure (RPC hiccup, dropped tx, crashed process mid-flight) permanently
+ * wedged the round: the first attempt's row would sit there forever and
+ * every later tick would see "a row already exists" and skip (Task D4).
+ *
+ * Now the upsert's DO UPDATE only fires -- and only then counts as
+ * "reserved" -- when the existing row is `failed`, or `sent` but stale
+ * (no `updateSettlementAttempt` landed within the retry window, i.e. the
+ * previous attempt likely crashed/hung before confirming or failing). A
+ * `confirmed` row, or a `sent` row still inside the window, matches
+ * neither WHERE arm, so Postgres performs no update and `rowCount` comes
+ * back 0 -- `confirmed` is therefore permanently terminal, exactly like a
+ * fresh INSERT conflict used to be for every status.
+ */
+export async function reserveSettlementAttempt(
   db: PgClient,
   cluster: Cluster,
   round: string,
@@ -593,7 +613,10 @@ async function reserveSettlementAttempt(
   const res = await db.query(
     `INSERT INTO settlement_attempts (cluster, round, status, updated_at)
        VALUES ($1, $2, 'sent', now())
-       ON CONFLICT (cluster, round) DO NOTHING`,
+       ON CONFLICT (cluster, round) DO UPDATE
+         SET status = 'sent', updated_at = now()
+         WHERE settlement_attempts.status = 'failed'
+            OR (settlement_attempts.status = 'sent' AND settlement_attempts.updated_at < now() - interval '2 minutes')`,
     [cluster, round],
   );
   return (res.rowCount ?? 0) > 0;
