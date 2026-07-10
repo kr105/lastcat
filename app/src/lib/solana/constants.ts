@@ -45,12 +45,13 @@ export const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
 // is why SOL needs no pending-debit accounting (see pendingDebits.ts).
 export const MIN_SOL_LAMPORTS = 1_000_000;
 
-export const BASE_TIME_EXTENSION = 300;
+export const BASE_TIME_EXTENSION = 180;
 export const MIN_TIME_EXTENSION = 5;
-export const DECAY_RATE_BPS = 500;
-export const WINNER_FEE_BPS = 7000; // 70% to winner
-export const SEED_FEE_BPS = 2000; // 20% rolls into next round
-export const BURN_FEE_BPS = 1000; // 10% burned
+export const DECAY_RATE_BPS = 1200;
+export const WINNER_FEE_BPS = 6000;
+export const POOL_FEE_BPS = 2000;
+export const SEED_FEE_BPS = 1000;
+export const BURN_FEE_BPS = 1000;
 
 // RPC endpoints. default to mainnet-beta, override via env for devnet
 // or a private provider (Helius / Triton / QuickNode).

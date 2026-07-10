@@ -1,7 +1,7 @@
 import { BASE_TIME_EXTENSION, MIN_TIME_EXTENSION, DECAY_RATE_BPS } from '$lib/solana/constants';
 
 export function calcTimeExtension(entries: number): number {
-	if (entries >= 150) return MIN_TIME_EXTENSION;
+	if (entries >= 40) return MIN_TIME_EXTENSION;
 	let result = BASE_TIME_EXTENSION;
 	const multiplier = 10000 - DECAY_RATE_BPS;
 	for (let i = 0; i < entries; i++) {
