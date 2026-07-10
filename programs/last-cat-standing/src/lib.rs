@@ -371,6 +371,13 @@ pub mod last_cat_standing {
             GameError::RoundExpired
         );
 
+        let stats = &mut ctx.accounts.round_stats;
+        if game.last_buyer != Pubkey::default() {
+            let held = (now - stats.last_entry_ts).max(0) as u64;
+            board_credit(&mut stats.top, game.last_buyer, held);
+        }
+        stats.last_entry_ts = now;
+
         token_interface::transfer_checked(
             CpiContext::new(
                 ctx.accounts.token_program.to_account_info(),
@@ -755,6 +762,14 @@ pub struct EnterRound<'info> {
         constraint = vault.mint == game_state.token_mint @ GameError::InvalidTokenMint,
     )]
     pub vault: InterfaceAccount<'info, TokenAccount>,
+
+    #[account(
+        mut,
+        seeds = [b"round_stats", game_state.key().as_ref()],
+        bump = round_stats.bump,
+        constraint = round_stats.round == game_state.round @ GameError::RoundStatsStale,
+    )]
+    pub round_stats: Account<'info, RoundStats>,
 
     pub token_program: Interface<'info, TokenInterface>,
 }

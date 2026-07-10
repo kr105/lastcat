@@ -644,6 +644,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
 
   describe("enter_round", () => {
     it("first entry sets deadline to now + 180", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -652,6 +653,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
         })
         .signers([player1])
@@ -669,6 +671,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     });
 
     it("second entry updates last_buyer", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -677,6 +680,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           playerTokenAccount: player2ATA,
           vault: vaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
         })
         .signers([player2])
@@ -687,6 +691,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     });
 
     it("third entry works", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -695,6 +700,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           playerTokenAccount: player3ATA,
           vault: vaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
         })
         .signers([player3])
@@ -714,6 +720,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     });
 
     it("same player can re-enter", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -722,6 +729,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
         })
         .signers([player1])
@@ -732,6 +740,31 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         ).entryCount.toNumber()
       ).to.equal(4);
     });
+
+    it("credits outgoing holder cumulative held-time to the board", async () => {
+      const [gs] = findGameStatePDA(program.programId, tokenMint);
+      const [roundStats] = findRoundStatsPDA(program.programId, gs);
+      const base = { gameState: gs, tokenMint,
+        vault: findVaultPDA(program.programId, gs)[0], roundStats,
+        tokenProgram: TOKEN_2022_PROGRAM_ID };
+      const enter = (who: Keypair, ata: PublicKey) => program.methods.enterRound().accounts({
+        ...base, player: who.publicKey, playerTokenAccount: ata,
+      } as any).signers([who]).rpc();
+      await enter(player1, player1ATA);            // p1 takes throne (no credit yet)
+      await sleep(2000);
+      await enter(player2, player2ATA);            // credits p1 (~2s)
+      await sleep(2000);
+      await enter(player1, player1ATA);            // credits p2 (~2s); p1 back on throne
+      const rs = await program.account.roundStats.fetch(roundStats);
+      const p1 = rs.top.find((e) => e.player.equals(player1.publicKey));
+      const p2 = rs.top.find((e) => e.player.equals(player2.publicKey));
+      expect(p1.heldSeconds.toNumber()).to.be.greaterThan(0);
+      expect(p2.heldSeconds.toNumber()).to.be.greaterThan(0);
+      // no duplicate pubkeys in the board
+      const nonEmpty = rs.top.filter((e) => !e.player.equals(PublicKey.default));
+      const uniq = new Set(nonEmpty.map((e) => e.player.toBase58()));
+      expect(uniq.size).to.equal(nonEmpty.length);
+    }).timeout(30000);
   });
 
   // ── deposit mid-round ─────────────────────────────────────────────────
@@ -837,6 +870,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         { kp: player2, ata: player2ATA },
         { kp: player3, ata: player3ATA },
       ];
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       for (let i = 0; i < 150 - current; i++) {
         const p = players[i % 3];
         await program.methods
@@ -847,6 +881,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             playerTokenAccount: p.ata,
             vault: vaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([p.kp])
@@ -860,6 +895,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     });
 
     it("one more entry → 30s timer, record state", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -868,6 +904,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           playerTokenAccount: player1ATA,
           vault: vaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
         })
         .signers([player1])
@@ -1008,6 +1045,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         { kp: player2, ata: player2ATA },
         { kp: player3, ata: player3ATA },
       ];
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       for (let i = 0; i < 151; i++) {
         const p = players[i % 3];
         await program.methods
@@ -1018,6 +1056,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             playerTokenAccount: p.ata,
             vault: vaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([p.kp])
@@ -1090,6 +1129,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
   describe("security: wrong token account owner", () => {
     it("enter_round rejects mismatched player/token account", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       if (!gs.isActive) {
         const seedBal = Number(
           (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
@@ -1109,7 +1149,6 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             .signers([authorityKeypair])
             .rpc();
         }
-        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
         await program.methods
           .startRound()
           .accountsStrict({
@@ -1135,6 +1174,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             playerTokenAccount: player2ATA,
             vault: vaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([player1])
@@ -1157,6 +1197,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     // to "add entries to reach 30s timer" above.
     it.skip("claim_pot creates the winner ATA when missing (init_if_needed)", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       if (!gs.isActive) {
         const seedBal = Number(
           (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
@@ -1176,7 +1217,6 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             .signers([authorityKeypair])
             .rpc();
         }
-        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
         await program.methods
           .startRound()
           .accountsStrict({
@@ -1206,6 +1246,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           playerTokenAccount: player4TokenAccount,
           vault: vaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
         })
         .signers([player4])
@@ -1250,6 +1291,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       // re-starting. This test only needs a fresh active round with an
       // expired deadline, so we also fast-forward via sleep below.
       let gs = await program.account.gameState.fetch(gameStatePDA);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       if (!gs.isActive) {
         const seedBal = Number(
           (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
@@ -1269,7 +1311,6 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             .signers([authorityKeypair])
             .rpc();
         }
-        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
         await program.methods
           .startRound()
           .accountsStrict({
@@ -1297,6 +1338,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             playerTokenAccount: player1ATA,
             vault: vaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([player1])
