@@ -138,10 +138,15 @@ async function main() {
     [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
     PROGRAM_ID,
   );
+  const [roundStatsPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("round_stats"), gameStatePDA.toBuffer()],
+    PROGRAM_ID,
+  );
 
   console.log(`gameStatePDA:    ${gameStatePDA.toBase58()}`);
   console.log(`vaultPDA:        ${vaultPDA.toBase58()}`);
   console.log(`seedVaultPDA:    ${seedVaultPDA.toBase58()}`);
+  console.log(`roundStatsPDA:   ${roundStatsPDA.toBase58()}`);
 
   // Player token account = canonical ATA for (payer, mint). We already
   // minted 10M tokens to this ATA during the mint setup.
@@ -236,7 +241,9 @@ async function main() {
         tokenMint: MINT_ADDRESS,
         vault: vaultPDA,
         seedVault: seedVaultPDA,
+        roundStats: roundStatsPDA,
         tokenProgram: TOKEN_2022_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
       })
       .signers([operatorPrimary])
       .rpc();
@@ -258,6 +265,7 @@ async function main() {
         tokenMint: MINT_ADDRESS,
         playerTokenAccount: payerAta,
         vault: vaultPDA,
+        roundStats: roundStatsPDA,
         tokenProgram: TOKEN_2022_PROGRAM_ID,
       })
       .rpc();

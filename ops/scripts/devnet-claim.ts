@@ -10,12 +10,17 @@
  */
 
 import * as anchor from "@coral-xyz/anchor";
-import { Program } from "@coral-xyz/anchor";
+import { BN, Program } from "@coral-xyz/anchor";
 import {
+  type AccountMeta,
+  ComputeBudgetProgram,
   Connection,
   Keypair,
   PublicKey,
   SystemProgram,
+  Transaction,
+  TransactionInstruction,
+  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
@@ -25,6 +30,63 @@ import {
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
+
+/** One held-time board entry, matching the borsh-decoded `RoundStats.top` shape. */
+interface HeldEntryLike {
+  player: PublicKey;
+  heldSeconds: BN;
+}
+
+/**
+ * Canonical eligible-pool ordering. MUST match the on-chain `eligible_top5`
+ * sort (programs/last-cat-standing/src/lib.rs) byte-for-byte: held DESC,
+ * then pubkey BYTES ascending. Comparing `toBase58()` strings instead
+ * diverges from the contract on ties -- base58's variable-length encoding
+ * does not preserve byte order -- and the settlement tx reverts with
+ * PoolRecipientMismatch. Mirrors backend/indexer/src/cranker.ts's
+ * `compareHeldEntries` exactly (that copy is the reviewed reference; keep
+ * the two in sync if the on-chain sort ever changes).
+ */
+function compareHeldEntries(a: HeldEntryLike, b: HeldEntryLike): number {
+  return (
+    b.heldSeconds.cmp(a.heldSeconds) ||
+    Buffer.compare(a.player.toBuffer(), b.player.toBuffer())
+  );
+}
+
+/**
+ * Hand-built "CreateIdempotent" instruction for the associated-token-account
+ * program (variant index 1 of `AssociatedTokenAccountInstruction`). Mirrors
+ * the cranker's pool-recipient ATA pre-create step. Safe to send even when
+ * the ATA already exists -- it's a no-op in that case.
+ *
+ * Accounts (per the SPL associated-token-account program):
+ *   0. [writable, signer] payer
+ *   1. [writable]         associated token account to create
+ *   2. []                 wallet that owns the new ATA
+ *   3. []                 token mint
+ *   4. []                 system program
+ *   5. []                 token program (Token-2022 on devnet)
+ */
+function createAssociatedTokenAccountIdempotentInstruction(
+  payer: PublicKey,
+  ata: PublicKey,
+  owner: PublicKey,
+  mint: PublicKey,
+): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: ata, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: false, isWritable: false },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: TOKEN_2022_PROGRAM_ID, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from([1]), // AssociatedTokenAccountInstruction::CreateIdempotent
+  });
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..");
@@ -89,6 +151,10 @@ async function main() {
     [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
     PROGRAM_ID,
   );
+  const [roundStatsPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("round_stats"), gameStatePDA.toBuffer()],
+    PROGRAM_ID,
+  );
 
   const gameState = await program.account.gameState.fetch(gameStatePDA);
   const deadline = Number(gameState.deadline.toString());
@@ -119,7 +185,77 @@ async function main() {
     TOKEN_2022_PROGRAM_ID,
   );
 
-  console.log("\n→ claim_pot");
+  // Tolerant RoundStats read, mirroring backend/indexer/src/cranker.ts's
+  // runClaimPot. `program.account.roundStats.fetch()` THROWS on a
+  // missing/uninitialized PDA -- exactly the pre-upgrade first-settlement
+  // case the on-chain degradation exists to handle. Missing / wrong-owner /
+  // decode-failure / stale-round all collapse to an empty eligible set,
+  // matching the contract's own fallback so this script settles instead of
+  // crashing.
+  let eligible: HeldEntryLike[] = [];
+  const rsInfo = await connection.getAccountInfo(roundStatsPDA, "confirmed");
+  if (rsInfo && rsInfo.owner.equals(PROGRAM_ID)) {
+    try {
+      const rs = program.coder.accounts.decode("roundStats", rsInfo.data) as {
+        round: BN;
+        top: HeldEntryLike[];
+      };
+      if (rs.round.eq(gameState.round)) {
+        eligible = rs.top.filter(
+          (e) =>
+            !e.player.equals(PublicKey.default) &&
+            !e.player.equals(winnerPubkey) &&
+            e.heldSeconds.gtn(0),
+        );
+      }
+    } catch {
+      // Decode failure (stale layout / foreign data) -> no eligible pool.
+    }
+  }
+
+  // Canonical order MUST match the contract's `to_bytes().cmp()` byte order,
+  // or settlement reverts with PoolRecipientMismatch.
+  eligible.sort(compareHeldEntries);
+  const top5 = eligible.slice(0, 5);
+  const poolEntries = top5.map((e) => ({
+    player: e.player,
+    ata: getAssociatedTokenAddressSync(MINT_ADDRESS, e.player, false, TOKEN_2022_PROGRAM_ID),
+  }));
+
+  // Pre-create any missing pool-recipient ATAs in a SEPARATE tx before the
+  // settlement tx (idempotent -- a no-op for ATAs that already exist).
+  if (poolEntries.length > 0) {
+    const ataInfos = await connection.getMultipleAccountsInfo(
+      poolEntries.map((e) => e.ata),
+      "confirmed",
+    );
+    const createIxs = poolEntries
+      .filter((_, i) => !ataInfos[i])
+      .map((e) =>
+        createAssociatedTokenAccountIdempotentInstruction(
+          payer.publicKey,
+          e.ata,
+          e.player,
+          MINT_ADDRESS,
+        ),
+      );
+    if (createIxs.length > 0) {
+      console.log(`\n→ pre-creating ${createIxs.length} pool recipient ATA(s)`);
+      const createTx = new Transaction().add(...createIxs);
+      const createSig = await sendAndConfirmTransaction(connection, createTx, [payer], {
+        commitment: "confirmed",
+      });
+      console.log(`  ✓ ${createSig}`);
+    }
+  }
+
+  const poolAtaMetas: AccountMeta[] = poolEntries.map((e) => ({
+    pubkey: e.ata,
+    isWritable: true,
+    isSigner: false,
+  }));
+
+  console.log(`\n→ claim_pot (pool_recipients=${poolAtaMetas.length})`);
   const sig = await program.methods
     .claimPot()
     .accounts({
@@ -130,10 +266,13 @@ async function main() {
       winnerTokenAccount: winnerAta,
       vault: vaultPDA,
       seedVault: seedVaultPDA,
+      roundStats: roundStatsPDA,
       tokenProgram: TOKEN_2022_PROGRAM_ID,
       associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
       systemProgram: SystemProgram.programId,
     })
+    .remainingAccounts(poolAtaMetas)
+    .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 })])
     .rpc();
   console.log(`  ✓ ${sig}`);
 

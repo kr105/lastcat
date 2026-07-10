@@ -24,7 +24,7 @@
 
 import * as anchor from "@coral-xyz/anchor";
 import { Program } from "@coral-xyz/anchor";
-import { Connection, Keypair, PublicKey } from "@solana/web3.js";
+import { Connection, Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import { TOKEN_2022_PROGRAM_ID } from "../../lib/token2022";
 import * as fs from "fs";
 import * as path from "path";
@@ -90,6 +90,10 @@ async function main(): Promise<void> {
     [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
     PROGRAM_ID,
   );
+  const [roundStatsPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("round_stats"), gameStatePDA.toBuffer()],
+    PROGRAM_ID,
+  );
 
   const game = await program.account.gameState.fetch(gameStatePDA);
   const round = (game.round as { toString: () => string }).toString();
@@ -125,7 +129,9 @@ async function main(): Promise<void> {
       tokenMint: MINT_ADDRESS,
       vault: vaultPDA,
       seedVault: seedVaultPDA,
+      roundStats: roundStatsPDA,
       tokenProgram: TOKEN_2022_PROGRAM_ID,
+      systemProgram: SystemProgram.programId,
     })
     .rpc();
   console.log(`  ok ${sig}`);

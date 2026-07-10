@@ -36,6 +36,7 @@ import {
   Connection,
   Keypair,
   PublicKey,
+  SystemProgram,
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import { formatCat, type TelegramNotifier } from "./telegram.js";
@@ -205,6 +206,10 @@ export async function startScheduler(
     [Buffer.from("seed_vault"), gameStatePDA.toBuffer()],
     programId,
   );
+  const [roundStatsPDA] = PublicKey.findProgramAddressSync(
+    [Buffer.from("round_stats"), gameStatePDA.toBuffer()],
+    programId,
+  );
 
   // Per-fingerprint dedupe sets. Each phase is tracked separately so an
   // ops restart in minute N doesn't skip a phase it missed in minute N-1.
@@ -267,7 +272,9 @@ export async function startScheduler(
           tokenMint: tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
+          roundStats: roundStatsPDA,
           tokenProgram: tokenProgramId,
+          systemProgram: SystemProgram.programId,
         })
         .rpc();
       log(`scheduler[${slot}]: start_round ok ${tx}`);
