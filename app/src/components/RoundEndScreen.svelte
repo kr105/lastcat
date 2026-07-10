@@ -174,11 +174,11 @@
 
 			<div class="breakdown">
 				<div class="breakdown-row">
-					<span>Winner (70%)</span>
+					<span>Winner (60%)</span>
 					<span class="mono">{formatTokenAmountFull(winnerPayout, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row">
-					<span>Next round seed (20%)</span>
+					<span>Next round seed (10%)</span>
 					<span class="mono">{formatTokenAmountFull(seedCut, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row">

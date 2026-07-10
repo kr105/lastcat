@@ -29,7 +29,7 @@ export interface FeedEntry {
 export interface PastRound {
   round: number;
   winner: string;                  // base58 pubkey
-  winnerPayout: number;            // lamports. 70% of final pot
+  winnerPayout: number;            // lamports. 60% of final pot
   seedAmount: number;              // lamports. seed_vault balance after settle
   finalPot: number;                // lamports. total pot when claim_pot ran
   burned: number;                  // lamports burned this round (10%)

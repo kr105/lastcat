@@ -23,9 +23,11 @@
 	<p>
 		Players pay a fixed entry of 1,000 $CATCOIN to become the &ldquo;Last
 		Cat.&rdquo; Each entry resets a shrinking countdown. When it reaches
-		zero, the last player to enter wins 70% of the pot, 20% seeds the next
-		round, and 10% is burned. All of this is enforced by the smart
-		contract, not by us. You can read it on-chain:
+		zero, the last player to enter wins 60% of the pot, 20% is split
+		among the players who held the &ldquo;Last Cat&rdquo; spot the longest
+		that round, 10% seeds the next round, and 10% is burned. All of this
+		is enforced by the smart contract, not by us. You can read it
+		on-chain:
 		<a href={solscanAddress(PROGRAM_ID.toBase58())} target="_blank" rel="noopener noreferrer">program</a>
 		and
 		<a href={solscanAddress(TOKEN_MINT.toBase58())} target="_blank" rel="noopener noreferrer">$CATCOIN mint</a>.

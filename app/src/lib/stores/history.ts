@@ -79,7 +79,7 @@ function createMockHistory(): PastRound[] {
 		const entries = 20 + (seed % 80);
 		const durationSec = 1800 + (seed % 7200); // 30min..2h30
 		const endedAt = now - i * 3600 * 6;
-		const winnerPayout = Math.floor((pot * 7000) / 10000);
+		const winnerPayout = Math.floor((pot * 6000) / 10000);
 		const burned = Math.floor((pot * 1000) / 10000);
 		return {
 			round: roundNum,

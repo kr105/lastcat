@@ -174,7 +174,7 @@
 
 			<div class="breakdown">
 				<div class="breakdown-row">
-					<span>🌱 Next round seed (20%)</span>
+					<span>🌱 Next round seed (10%)</span>
 					<span class="mono">{formatTokenAmountFull(settledView.seedCut, DECIMALS)} $CATCOIN</span>
 				</div>
 				<div class="breakdown-row">

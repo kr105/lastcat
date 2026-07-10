@@ -67,7 +67,7 @@
 		ctx.fillStyle = '#a1a1aa';
 		ctx.font = '24px ui-monospace, monospace';
 		ctx.fillText(
-			`${truncateAddress(winner, 6)}  ·  ${totalEntries} entries  ·  70% of the pot`,
+			`${truncateAddress(winner, 6)}  ·  ${totalEntries} entries  ·  60% of the pot`,
 			W / 2,
 			500
 		);

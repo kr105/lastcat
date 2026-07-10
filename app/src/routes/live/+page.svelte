@@ -164,12 +164,17 @@
 				<ul class="mech-list">
 					<li class="mech-line">
 						<span class="mech-ico">👑</span>
-						<span class="mech-pct mono text-gold">70%</span>
+						<span class="mech-pct mono text-gold">60%</span>
 						<span class="mech-desc">to the last cat standing</span>
 					</li>
 					<li class="mech-line">
-						<span class="mech-ico">🌱</span>
+						<span class="mech-ico">⏳</span>
 						<span class="mech-pct mono text-gold">20%</span>
+						<span class="mech-desc">to the longest-holding cats</span>
+					</li>
+					<li class="mech-line">
+						<span class="mech-ico">🌱</span>
+						<span class="mech-pct mono text-gold">10%</span>
 						<span class="mech-desc">seeds the next round</span>
 					</li>
 					<li class="mech-line">
