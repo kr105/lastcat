@@ -316,20 +316,23 @@ pub mod last_cat_standing {
         ];
         let signer_seeds = &[&seeds[..]];
 
-        token_interface::transfer_checked(
-            CpiContext::new_with_signer(
-                ctx.accounts.token_program.to_account_info(),
-                TransferChecked {
-                    from: ctx.accounts.seed_vault.to_account_info(),
-                    mint: ctx.accounts.token_mint.to_account_info(),
-                    to: ctx.accounts.vault.to_account_info(),
-                    authority: ctx.accounts.seed_vault.to_account_info(),
-                },
-                signer_seeds,
-            ),
-            ctx.accounts.seed_vault.amount,
-            ctx.accounts.token_mint.decimals,
-        )?;
+        let move_amount = ctx.accounts.seed_vault.amount.checked_sub(game.min_buy).unwrap();
+        if move_amount > 0 {
+            token_interface::transfer_checked(
+                CpiContext::new_with_signer(
+                    ctx.accounts.token_program.to_account_info(),
+                    TransferChecked {
+                        from: ctx.accounts.seed_vault.to_account_info(),
+                        mint: ctx.accounts.token_mint.to_account_info(),
+                        to: ctx.accounts.vault.to_account_info(),
+                        authority: ctx.accounts.seed_vault.to_account_info(),
+                    },
+                    signer_seeds,
+                ),
+                move_amount,
+                ctx.accounts.token_mint.decimals,
+            )?;
+        }
 
         ctx.accounts.vault.reload()?;
         ctx.accounts.seed_vault.reload()?;
@@ -340,6 +343,12 @@ pub mod last_cat_standing {
         game.last_buyer = Pubkey::default();
         game.pot_amount = ctx.accounts.vault.amount;
         game.seed_amount = ctx.accounts.seed_vault.amount;
+
+        let stats = &mut ctx.accounts.round_stats;
+        stats.round = game.round;
+        stats.last_entry_ts = 0;
+        stats.top = [HeldEntry::default(); MAX_HELD_SLOTS];
+        stats.bump = ctx.bumps.round_stats;
 
         emit!(RoundStarted {
             round: game.round,
@@ -701,7 +710,17 @@ pub struct StartRound<'info> {
     )]
     pub seed_vault: InterfaceAccount<'info, TokenAccount>,
 
+    #[account(
+        init_if_needed,
+        payer = caller,
+        space = 8 + RoundStats::INIT_SPACE,
+        seeds = [b"round_stats", game_state.key().as_ref()],
+        bump,
+    )]
+    pub round_stats: Account<'info, RoundStats>,
+
     pub token_program: Interface<'info, TokenInterface>,
+    pub system_program: Program<'info, System>,
 }
 
 #[derive(Accounts)]

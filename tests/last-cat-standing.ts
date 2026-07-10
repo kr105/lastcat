@@ -108,6 +108,12 @@ function findSeedVaultPDA(pid: PublicKey, gs: PublicKey): [PublicKey, number] {
     pid
   );
 }
+function findRoundStatsPDA(pid: PublicKey, gs: PublicKey): [PublicKey, number] {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("round_stats"), gs.toBuffer()],
+    pid
+  );
+}
 function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -522,9 +528,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
 
   describe("start_round", () => {
     it("starts round 1", async () => {
-      const preSeed = (
-        await program.account.gameState.fetch(gameStatePDA)
-      ).seedAmount.toNumber();
+      const gsBefore = await program.account.gameState.fetch(gameStatePDA);
+      const preSeed = gsBefore.seedAmount.toNumber();
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .startRound()
         .accountsStrict({
@@ -533,18 +539,32 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
+          systemProgram: SystemProgram.programId,
         })
         .signers([authorityKeypair])
         .rpc();
 
       const gs = await program.account.gameState.fetch(gameStatePDA);
+      const potAfter = gs.potAmount.toNumber();
       expect(gs.isActive).to.equal(true);
-      expect(gs.potAmount.toNumber()).to.equal(preSeed);
-      expect(gs.seedAmount.toNumber()).to.equal(0);
+      expect(potAfter).to.equal(preSeed - Number(gsBefore.minBuy));
+      expect(gs.seedAmount.toNumber()).to.equal(Number(gsBefore.minBuy));
+
+      // Seed floor retained + RoundStats initialized for the new round.
+      const seedAfter = (
+        await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)
+      ).amount;
+      expect(Number(seedAfter)).to.equal(Number(gsBefore.minBuy));
+      expect(Number(potAfter)).to.equal(Number(preSeed) - Number(gsBefore.minBuy));
+      const rs = await program.account.roundStats.fetch(roundStats);
+      expect(rs.round.toNumber()).to.equal(gsBefore.round.toNumber());
+      expect(rs.lastEntryTs.toNumber()).to.equal(0);
     });
 
     it("fails if already active", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       try {
         await program.methods
           .startRound()
@@ -554,7 +574,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
           .rpc();
@@ -565,6 +587,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     });
 
     it("rejects unauthorized callers", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       try {
         await program.methods
           .startRound()
@@ -574,7 +597,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
           .signers([player1])
           .rpc();
@@ -585,6 +610,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     });
 
     it("rejects a non-canonical vault account", async () => {
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       try {
         await program.methods
           .startRound()
@@ -594,7 +620,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             vault: authorityATA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
           .rpc();
@@ -681,7 +709,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     it("pot matches vault balance", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       const vault = await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID);
-      expect(Number(vault.amount)).to.equal(MIN_BUY * 9); // 6 seed + 3 entries
+      expect(Number(vault.amount)).to.equal(MIN_BUY * 8); // 6 seed - 1 floor + 3 entries
       expect(gs.potAmount.toNumber()).to.equal(Number(vault.amount));
     });
 
@@ -728,7 +756,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         .rpc();
       const gs = await program.account.gameState.fetch(gameStatePDA);
       expect(gs.potAmount.toNumber()).to.equal(potBefore + MIN_BUY * 2);
-      expect(gs.seedAmount.toNumber()).to.equal(0);
+      expect(gs.seedAmount.toNumber()).to.equal(MIN_BUY); // floor retained from start_round
     });
   });
 
@@ -918,7 +946,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
       );
       expect(seedVaultBal).to.equal(seedBeforeClaim + expectedSeed);
-      expect(newGs.seedAmount.toNumber()).to.equal(expectedSeed);
+      expect(newGs.seedAmount.toNumber()).to.equal(seedBeforeClaim + expectedSeed);
 
       // Verify vault is empty
       expect(Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount)).to.equal(
@@ -951,6 +979,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       expect(gs.isActive).to.equal(false);
       const seedBefore = gs.seedAmount.toNumber();
       expect(seedBefore).to.be.greaterThan(0);
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
 
       await program.methods
         .startRound()
@@ -960,7 +989,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
           tokenMint,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
+          roundStats,
           tokenProgram: TOKEN_2022_PROGRAM_ID,
+          systemProgram: SystemProgram.programId,
         })
         .signers([authorityKeypair])
         .rpc();
@@ -968,7 +999,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       const newGs = await program.account.gameState.fetch(gameStatePDA);
       expect(newGs.isActive).to.equal(true);
       expect(newGs.round.toNumber()).to.equal(2);
-      expect(newGs.potAmount.toNumber()).to.equal(seedBefore);
+      expect(newGs.potAmount.toNumber()).to.equal(seedBefore - Number(gs.minBuy));
     });
 
     it("play round 2, claim, verify totals", async () => {
@@ -1078,6 +1109,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             .signers([authorityKeypair])
             .rpc();
         }
+        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
         await program.methods
           .startRound()
           .accountsStrict({
@@ -1086,7 +1118,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
           .rpc();
@@ -1142,6 +1176,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             .signers([authorityKeypair])
             .rpc();
         }
+        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
         await program.methods
           .startRound()
           .accountsStrict({
@@ -1150,7 +1185,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
           .rpc();
@@ -1232,6 +1269,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             .signers([authorityKeypair])
             .rpc();
         }
+        const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
         await program.methods
           .startRound()
           .accountsStrict({
@@ -1240,7 +1278,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
             tokenMint,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
+            roundStats,
             tokenProgram: TOKEN_2022_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
           .rpc();
