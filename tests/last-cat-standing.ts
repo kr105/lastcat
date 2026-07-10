@@ -465,26 +465,38 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       .rpc();
   }
 
-  // Decay the active round's timer to the floor, wait for expiry, then claim
-  // it (paying any eligible pool) so a fresh round can be started cleanly.
+  // Settle whatever active round is in flight so a fresh one can be started
+  // cleanly. Handles two incoming states:
+  //   • active + live (or no entries yet): decay the timer to the 5s floor
+  //     with rapid entries, wait for expiry, then claim.
+  //   • active + ALREADY expired: a prior test may have waited out the
+  //     deadline and then had its claim revert (e.g. an adversarial
+  //     PoolRecipientMismatch), leaving the round active past its deadline.
+  //     enter_round would reject with RoundExpired, so skip the entry loop
+  //     and claim directly.
   async function settleActiveRound() {
     let gs = await program.account.gameState.fetch(gameStatePDA);
     if (!gs.isActive) return;
-    const players = [
-      { kp: player1, ata: player1ATA },
-      { kp: player2, ata: player2ATA },
-      { kp: player3, ata: player3ATA },
-    ];
-    const ec = gs.entryCount.toNumber();
-    const target = ec + 34; // enough to reach the 5s timer floor
-    for (let i = ec; i < target; i++) {
-      const p = players[i % 3];
-      await enterRound(p.kp, p.ata);
+    const now = await currentBlockTime();
+    const alreadyExpired =
+      gs.deadline.toNumber() > 0 && gs.deadline.toNumber() < now;
+    if (!alreadyExpired) {
+      const players = [
+        { kp: player1, ata: player1ATA },
+        { kp: player2, ata: player2ATA },
+        { kp: player3, ata: player3ATA },
+      ];
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 34; // enough to reach the 5s timer floor
+      for (let i = ec; i < target; i++) {
+        const p = players[i % 3];
+        await enterRound(p.kp, p.ata);
+      }
+      await waitForExpiry();
+      gs = await program.account.gameState.fetch(gameStatePDA);
     }
-    await waitForExpiry();
     const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
     const rs = await program.account.roundStats.fetch(roundStats);
-    gs = await program.account.gameState.fetch(gameStatePDA);
     const eligible = computeEligible(rs.top as any, gs.lastBuyer);
     await claimWithPool(
       gameStatePDA,
@@ -1801,6 +1813,253 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         );
       }).timeout(60000);
     });
+  });
+
+  // ── Held-time pool adversarial (B1) ────────────────────────────────────
+  // Remaining edge cases not covered by the A5 happy/theft/omission suite
+  // above. On-chain tie-ordering is intentionally NOT tested here (forcing
+  // exactly-equal held_seconds via real wall-clock Clock::get() is
+  // unreliable); determinism of the held-desc/pubkey-asc sort is covered by
+  // the A2 Rust unit test `eligible_top5_sorts_excludes_winner_and_ties_by_pubkey`
+  // and the D3 backend comparator unit test. Genuinely-uninitialized/stale
+  // RoundStats is likewise not reachable in-flow post-upgrade (start_round
+  // always creates it fresh); that branch is covered by the pure
+  // `eligible_top5` empty-board unit test and by the Phase E devnet
+  // rehearsal (deploy over a snapshot with an active round but no
+  // RoundStats, then settle).
+  describe("held-time pool adversarial", () => {
+    it("non-ATA recipient owned by the right player → PoolRecipientMismatch", async () => {
+      // Build a round with >=1 eligible non-winner holder.
+      await settleActiveRound();
+      await ensureSeedAndStart();
+
+      await enterRound(player1, player1ATA); // p1 takes throne (no credit yet)
+      await sleep(3000);
+      await enterRound(player2, player2ATA); // credits p1 (~3s)
+      await sleep(3000);
+      await enterRound(player3, player3ATA); // credits p2 (~3s)
+
+      let gs = await program.account.gameState.fetch(gameStatePDA);
+      const players = [
+        { kp: player1, ata: player1ATA },
+        { kp: player2, ata: player2ATA },
+        { kp: player3, ata: player3ATA },
+      ];
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 33; // decay to the 5s timer floor
+      for (let i = ec; i < target; i++) {
+        const p = players[i % 3];
+        await enterRound(p.kp, p.ata);
+      }
+      await enterRound(player3, player3ATA); // player3 = final buyer = winner
+      await waitForExpiry();
+
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+      const rs = await program.account.roundStats.fetch(roundStats);
+      gs = await program.account.gameState.fetch(gameStatePDA);
+      const winner = gs.lastBuyer;
+      const eligible = computeEligible(rs.top as any, winner);
+      expect(eligible.length, "need >=1 eligible holder").to.be.at.least(1);
+      const eligibleAtas = eligible.map((e) => ata(e.player));
+
+      // Non-ATA token account owned by the FIRST eligible holder: same
+      // owner as their canonical ATA, but a different address. The
+      // contract validates the exact ATA address (derived on-chain via
+      // get_associated_token_address_with_program_id), not just token
+      // account ownership, so this must still be rejected.
+      const spoofedOwner = eligible[0].player;
+      const nonAtaAccount = await createAccount(
+        connection,
+        cranker,
+        tokenMint,
+        spoofedOwner,
+        undefined,
+        undefined,
+        TOKEN_2022_PROGRAM_ID
+      );
+      const spoofedRecipients = [...eligibleAtas];
+      spoofedRecipients[0] = nonAtaAccount;
+
+      try {
+        await claimWithPool(gameStatePDA, winner, spoofedRecipients);
+        expect.fail("should have rejected the non-ATA recipient");
+      } catch (e: any) {
+        expect(e.toString()).to.match(/PoolRecipientMismatch/);
+      }
+    }).timeout(60000);
+
+    it("zero eligible denominator: single-entrant round → pool rolls to seed, winner gets 60%, vault drains", async () => {
+      // The previous test's claim reverted (no state change persists past
+      // a require! failure), so settle defensively before starting clean.
+      await settleActiveRound();
+      await ensureSeedAndStart();
+
+      // Only ONE distinct player ever enters this round. Repeated self-buys
+      // decay the timer to the 5s floor (fast) instead of waiting out a
+      // real 180s single-entry deadline. eligible_top5 always drops board
+      // entries where `player == winner`, so no matter how much held-time
+      // player1 accrues crediting themself out, the eligible denominator is
+      // zero — this is the real single-entrant degradation path, reached
+      // quickly instead of via one lone 180s-deadline entry.
+      let gs = await program.account.gameState.fetch(gameStatePDA);
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 34;
+      for (let i = ec; i < target; i++) {
+        await enterRound(player1, player1ATA);
+      }
+      await waitForExpiry();
+
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+      const rs = await program.account.roundStats.fetch(roundStats);
+      gs = await program.account.gameState.fetch(gameStatePDA);
+      const winner = gs.lastBuyer;
+      expect(winner.toBase58()).to.equal(player1.publicKey.toBase58());
+      const eligible = computeEligible(rs.top as any, winner);
+      expect(eligible.length, "single-entrant round must have zero eligible").to.equal(0);
+
+      const vaultBal = Number(
+        (await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const winnerATA = ata(winner);
+      const winnerBefore = Number(
+        (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const seedBefore = Number(
+        (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const supplyBefore = (
+        await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+      ).supply;
+
+      // eligible.length == 0 -> claim_pot requires exactly zero remaining accounts.
+      await claimWithPool(gameStatePDA, winner, []);
+
+      const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
+      const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
+      // pool_distributed == 0 (denom == 0), so seed absorbs the entire
+      // undistributed 20% pool cut plus its usual 10% + rounding dust.
+      const expectedSeed = vaultBal - expectedWinner - expectedBurn;
+
+      const winnerAfter = Number(
+        (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      expect(winnerAfter - winnerBefore).to.equal(expectedWinner);
+
+      const seedAfter = Number(
+        (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      expect(seedAfter - seedBefore).to.equal(expectedSeed);
+
+      const supplyAfter = (
+        await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+      ).supply;
+      expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
+
+      expect(
+        Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount)
+      ).to.equal(0);
+
+      const finalGs = await program.account.gameState.fetch(gameStatePDA);
+      expect(finalGs.isActive).to.equal(false);
+    }).timeout(60000);
+
+    it("winner on the board: winner occupies a held-time slot but is excluded from the pool", async () => {
+      await settleActiveRound();
+      await ensureSeedAndStart();
+
+      // player1 takes the throne, gets outbid (credited ~3s onto the
+      // board), and later reclaims the throne to become the winner — so
+      // player1 ends the round BOTH as the winner AND as a real, nonzero
+      // board entry. player2's credit similarly comes from a real sleep,
+      // so it stays deterministically nonzero regardless of decay-loop
+      // timing.
+      await enterRound(player1, player1ATA); // p1 takes throne (no credit yet)
+      await sleep(3000);
+      await enterRound(player2, player2ATA); // credits p1 (~3s) — p1 now on board
+      await sleep(3000);
+      await enterRound(player3, player3ATA); // credits p2 (~3s) — p2 now on board
+
+      let gs = await program.account.gameState.fetch(gameStatePDA);
+      const players = [
+        { kp: player1, ata: player1ATA },
+        { kp: player2, ata: player2ATA },
+        { kp: player3, ata: player3ATA },
+      ];
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 33; // decay to the 5s timer floor
+      for (let i = ec; i < target; i++) {
+        const p = players[i % 3];
+        await enterRound(p.kp, p.ata);
+      }
+      await enterRound(player1, player1ATA); // player1 reclaims the throne = winner
+      await waitForExpiry();
+
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+      const rs = await program.account.roundStats.fetch(roundStats);
+      gs = await program.account.gameState.fetch(gameStatePDA);
+      const winner = gs.lastBuyer;
+      expect(winner.toBase58()).to.equal(player1.publicKey.toBase58());
+
+      // Winner genuinely occupies a board slot with real held-time.
+      const winnerBoardEntry = rs.top.find((e) => e.player.equals(winner));
+      expect(winnerBoardEntry, "winner must be on the board").to.exist;
+      expect(winnerBoardEntry!.heldSeconds.toNumber()).to.be.greaterThan(0);
+
+      // Eligible excludes the winner even though they occupy a slot.
+      const eligible = computeEligible(rs.top as any, winner);
+      expect(eligible.length, "need >=1 eligible non-winner holder").to.be.at.least(1);
+      expect(
+        eligible.some((e) => e.player.equals(winner)),
+        "winner must not appear in the eligible/pool set"
+      ).to.equal(false);
+      const eligibleAtas = eligible.map((e) => ata(e.player));
+
+      const vaultBal = Number(
+        (await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const poolCut = (BigInt(vaultBal) * BigInt(POOL_FEE_BPS)) / 10000n;
+      const denom = eligible.reduce(
+        (acc, e) => acc + BigInt(e.heldSeconds.toString()),
+        0n
+      );
+
+      const winnerATA = ata(winner);
+      const winnerBefore = Number(
+        (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const recipBefore: number[] = [];
+      for (const a of eligibleAtas) {
+        recipBefore.push(
+          Number((await getAccount(connection, a, undefined, TOKEN_2022_PROGRAM_ID)).amount)
+        );
+      }
+
+      await claimWithPool(gameStatePDA, winner, eligibleAtas);
+
+      // Winner got exactly 60% — no pool share leaked to them despite
+      // being on the board.
+      const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
+      const winnerAfter = Number(
+        (await getAccount(connection, winnerATA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      expect(winnerAfter - winnerBefore).to.equal(expectedWinner);
+
+      // Each of the OTHER eligible holders (not the winner) got their
+      // held-time share of the 20% pool.
+      let poolDistributed = 0n;
+      for (let i = 0; i < eligibleAtas.length; i++) {
+        const share = (poolCut * BigInt(eligible[i].heldSeconds.toString())) / denom;
+        poolDistributed += share;
+        const after = Number(
+          (await getAccount(connection, eligibleAtas[i], undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+        expect(after - recipBefore[i], `pool recipient ${i}`).to.equal(Number(share));
+      }
+      expect(Number(poolDistributed), "pool must actually pay out").to.be.greaterThan(0);
+
+      const finalGs = await program.account.gameState.fetch(gameStatePDA);
+      expect(finalGs.isActive).to.equal(false);
+    }).timeout(60000);
   });
 
   // ── Timer decay (pure math) ───────────────────────────────────────────
