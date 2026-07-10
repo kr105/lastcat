@@ -28,9 +28,14 @@
 import * as fs from "fs";
 import * as anchor from "@coral-xyz/anchor";
 import {
+  type AccountMeta,
+  ComputeBudgetProgram,
   Connection,
   Keypair,
   PublicKey,
+  Transaction,
+  TransactionInstruction,
+  sendAndConfirmTransaction,
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import type { Cluster } from "./config.js";
@@ -40,8 +45,43 @@ import type { PgClient } from "./db.js";
 // the namespace. Typed loosely (`any` on the Anchor side) because the
 // constructor signature we need is plain numeric.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const BN: new (n: number | string) => { toNumber(): number; toString(): string; add(other: unknown): unknown } = (anchor as any).BN;
-type BN = { toNumber(): number; toString(): string; add(other: unknown): unknown };
+const BN: new (n: number | string) => {
+  toNumber(): number;
+  toString(): string;
+  add(other: unknown): unknown;
+  eq(other: unknown): boolean;
+  gtn(n: number): boolean;
+  cmp(other: unknown): number;
+} = (anchor as any).BN;
+type BN = {
+  toNumber(): number;
+  toString(): string;
+  add(other: unknown): unknown;
+  eq(other: unknown): boolean;
+  gtn(n: number): boolean;
+  cmp(other: unknown): number;
+};
+
+/** One held-time board entry, matching the borsh-decoded `RoundStats.top` shape. */
+export interface HeldEntryLike {
+  player: PublicKey;
+  heldSeconds: BN;
+}
+
+/**
+ * Canonical eligible-pool ordering. MUST match the on-chain `eligible_top5`
+ * sort (programs/last-cat-standing/src/lib.rs) byte-for-byte: held DESC,
+ * then pubkey BYTES ascending. Comparing `toBase58()` strings instead
+ * diverges from the contract on ties -- base58's variable-length encoding
+ * does not preserve byte order -- and the settlement tx reverts with
+ * PoolRecipientMismatch.
+ */
+export function compareHeldEntries(a: HeldEntryLike, b: HeldEntryLike): number {
+  return (
+    b.heldSeconds.cmp(a.heldSeconds) ||
+    Buffer.compare(a.player.toBuffer(), b.player.toBuffer())
+  );
+}
 
 // Associated token program is shared by classic SPL Token and
 // Token-2022. ATA derivation on the other hand depends on which token
@@ -90,6 +130,42 @@ function getAssociatedTokenAddress(
     ASSOCIATED_TOKEN_PROGRAM_ID,
   );
   return ata;
+}
+
+/**
+ * Hand-built "CreateIdempotent" instruction for the associated-token-account
+ * program (variant index 1 of `AssociatedTokenAccountInstruction`). No
+ * `@solana/spl-token` dependency needed -- this mirrors the hand-derive
+ * style `getAssociatedTokenAddress` above already uses. Safe to send even
+ * when the ATA already exists; it's a no-op in that case.
+ *
+ * Accounts (per the SPL associated-token-account program):
+ *   0. [writable, signer] payer
+ *   1. [writable]         associated token account to create
+ *   2. []                 wallet that owns the new ATA
+ *   3. []                 token mint
+ *   4. []                 system program
+ *   5. []                 token program (classic or Token-2022)
+ */
+function createAssociatedTokenAccountIdempotentInstruction(
+  payer: PublicKey,
+  ata: PublicKey,
+  owner: PublicKey,
+  mint: PublicKey,
+  tokenProgramId: PublicKey,
+): TransactionInstruction {
+  return new TransactionInstruction({
+    programId: ASSOCIATED_TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: ata, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: false, isWritable: false },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: anchor.web3.SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: tokenProgramId, isSigner: false, isWritable: false },
+    ],
+    data: Buffer.from([1]), // AssociatedTokenAccountInstruction::CreateIdempotent
+  });
 }
 
 export interface CrankerOptions {
@@ -192,14 +268,28 @@ export async function startCranker(
   const idl = JSON.parse(
     fs.readFileSync(new URL("./idl.json", import.meta.url), "utf8"),
   );
+  // claimPot()'s builder needs remainingAccounts (pool recipient ATAs) and
+  // preInstructions (the ComputeBudget bump) on top of the plain
+  // accounts()/rpc() chain startRound() uses. Anchor's real MethodsBuilder
+  // returns `this` from every setter, so these compose in any order.
+  interface ClaimPotBuilder {
+    accounts: (accounts: Record<string, PublicKey>) => ClaimPotBuilder;
+    remainingAccounts: (accounts: AccountMeta[]) => ClaimPotBuilder;
+    preInstructions: (ixs: TransactionInstruction[]) => ClaimPotBuilder;
+    rpc: () => Promise<string>;
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const program = new anchor.Program(idl, provider) as unknown as {
-    methods: {
-      claimPot: () => {
-        accounts: (accounts: Record<string, PublicKey>) => {
-          rpc: () => Promise<string>;
-        };
+    coder: {
+      accounts: {
+        // Throws on a discriminator mismatch -- callers catch this and
+        // treat a stale/foreign RoundStats layout as "no eligible pool"
+        // rather than crashing (Codex-C1 tolerant read).
+        decode: (accountName: string, data: Buffer) => unknown;
       };
+    };
+    methods: {
+      claimPot: () => ClaimPotBuilder;
       startRound: () => {
         accounts: (accounts: Record<string, PublicKey>) => {
           rpc: () => Promise<string>;
@@ -261,6 +351,76 @@ export async function startCranker(
     }
 
     try {
+      // Tolerant RoundStats read (Codex-C1). `program.account.roundStats.fetch()`
+      // THROWS on a missing/uninitialized PDA -- exactly the pre-upgrade
+      // first-settlement case the on-chain degradation exists to handle.
+      // Missing / wrong-owner / decode-failure / stale-round all collapse
+      // to an empty eligible set, mirroring the contract's own fallback so
+      // the cranker settles instead of crashing.
+      let eligible: HeldEntryLike[] = [];
+      const rsInfo = await conn.getAccountInfo(roundStatsPDA, "confirmed");
+      if (rsInfo && rsInfo.owner.equals(programId)) {
+        try {
+          const rs = program.coder.accounts.decode("RoundStats", rsInfo.data) as {
+            round: BN;
+            top: HeldEntryLike[];
+          };
+          if (rs.round.eq(game.round)) {
+            eligible = rs.top.filter(
+              (e) =>
+                !e.player.equals(PublicKey.default) &&
+                !e.player.equals(winner) &&
+                e.heldSeconds.gtn(0),
+            );
+          }
+        } catch {
+          // Decode failure (stale layout / foreign data) -> no eligible pool.
+        }
+      }
+
+      // Canonical order MUST match the contract's `to_bytes().cmp()` byte
+      // order (Codex-C2), or settlement reverts with PoolRecipientMismatch.
+      eligible.sort(compareHeldEntries);
+      const top5 = eligible.slice(0, 5);
+      const poolEntries = top5.map((e) => ({
+        player: e.player,
+        ata: getAssociatedTokenAddress(tokenMint, e.player, tokenProgramId),
+      }));
+
+      // Pre-create any missing pool-recipient ATAs in a SEPARATE tx before
+      // the settlement tx (idempotent -- a no-op for ATAs that already
+      // exist). A recipient closing their ATA between the two txs surfaces
+      // as a settlement failure, which D4's retry loop covers.
+      if (poolEntries.length > 0) {
+        const ataInfos = await conn.getMultipleAccountsInfo(
+          poolEntries.map((e) => e.ata),
+          "confirmed",
+        );
+        const createIxs = poolEntries
+          .filter((_, i) => !ataInfos[i])
+          .map((e) =>
+            createAssociatedTokenAccountIdempotentInstruction(
+              operator.publicKey,
+              e.ata,
+              e.player,
+              tokenMint,
+              tokenProgramId,
+            ),
+          );
+        if (createIxs.length > 0) {
+          const createTx = new Transaction().add(...createIxs);
+          await sendAndConfirmTransaction(conn, createTx, [operator], {
+            commitment: "confirmed",
+          });
+        }
+      }
+
+      const poolAtaMetas: AccountMeta[] = poolEntries.map((e) => ({
+        pubkey: e.ata,
+        isWritable: true,
+        isSigner: false,
+      }));
+
       const tx = await program.methods
         .claimPot()
         .accounts({
@@ -271,14 +431,17 @@ export async function startCranker(
           winnerTokenAccount: winnerAta,
           vault: vaultPDA,
           seedVault: seedVaultPDA,
+          roundStats: roundStatsPDA,
           tokenProgram: tokenProgramId,
           associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
           systemProgram: anchor.web3.SystemProgram.programId,
         })
+        .remainingAccounts(poolAtaMetas)
+        .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: 400_000 })])
         .rpc();
       lastFiredAt = Date.now();
       await updateSettlementAttempt(db, cluster, round, "confirmed", tx);
-      log(`cranker: claim_pot ok ${tx}`);
+      log(`cranker: claim_pot ok ${tx} (pool_recipients=${poolAtaMetas.length})`);
     } catch (err) {
       lastFiredAt = Date.now();
       await updateSettlementAttempt(db, cluster, round, "failed", null).catch(() => {});
