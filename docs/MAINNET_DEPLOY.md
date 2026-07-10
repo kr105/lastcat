@@ -592,3 +592,170 @@ Running cost per round, once live: one `claim_pot` (settle) + one
 `start_round` tx, both signed by tertiary. At current fees that is
 roughly 0.000010 SOL per round. Tertiary's 0.1 SOL is good for tens
 of thousands of rounds.
+
+## Pacing + incentive upgrade (faster timer / held-time pool / seed floor)
+
+Bundled mainnet upgrade covering three changes in one program deploy:
+faster round pacing (180s / 12% decay / cap 40), a 60/20/10/10 fee
+split with a new held-time pool paid to the top-5 longest holders
+(new `RoundStats` PDA, `GameState` itself is unchanged), and a
+permanent `min_buy` seed floor so the game can never stall. Full
+rationale: `docs/superpowers/specs/2026-07-06-contract-pacing-incentive-design.md`
+(§Rollout). This section is the copy-pasteable checklist derived from
+that spec, folding in what the implementation actually landed.
+
+This is an extension of "Future upgrades" above, not a replacement —
+follow the general upgrade shape there, with the extra steps below
+because this upgrade adds a new account (`RoundStats`) and changes the
+`enter_round`/`claim_pot` account lists.
+
+### 0. Rehearse on devnet/localnet
+
+Required before touching mainnet — this is the largest change shipped
+to this program to date. Deploy the new `.so` over a state snapshot
+that mimics mainnet (existing `GameState`, seed below `min_buy`), then
+run the full sequence end to end:
+
+- bootstrap `deposit` to bring the seed up to `min_buy`,
+- the first `start_round` after the upgrade (this is what creates
+  `RoundStats` — confirm it does not error on the fresh account),
+- a multi-entry round where the throne changes hands at least once
+  (so the held-time board actually has eligible entries), and
+- settlement (`claim_pot`) with real pool payouts, confirming the
+  `HeldTimePoolPaid` events fire and the top-5 ATAs are credited.
+
+`ops/scripts/devnet-bringup.ts` drives most of this. **Known follow-up:**
+its `enter_round` call does not pass `round_stats` explicitly — it
+relies on Anchor's account resolver to derive the PDA from the IDL
+seeds. Verify during this rehearsal that the resolver actually fills
+it in; if it doesn't, the script needs an explicit `round_stats:
+roundStatsPDA` added to the `.accounts({...})` call before it's safe
+to reuse against mainnet-shaped state.
+
+### 1. Deploy during no live round (strongly recommended)
+
+A mid-round deploy is **fund-safe** — `claim_pot` degrades gracefully
+(pool→seed) so the in-flight round still settles and `is_active`
+clears — but it **freezes `enter_round`** until that round expires:
+the new `enter_round` hard-requires an initialized `RoundStats` for
+the *current* round, and only the next `start_round` creates one. So
+entries pause between the deploy and the round's natural expiry.
+Picking a moment with no live round (or waiting one out) avoids the
+freeze entirely. Check `game.is_active` / the live round state before
+proceeding.
+
+### 2. Stop the scheduler/cranker
+
+Stop `backend/indexer/src/scheduler.ts` (and the settlement bot) for
+the deploy window. An old-shape cranker calling `start_round`
+mid-sequence (before the new program understands `RoundStats` +
+`system_program` in that instruction, or before the seed bootstrap in
+step 5 below has run) is exactly the failure mode this step avoids.
+
+### 3. Build
+
+```
+anchor build
+```
+
+No `--features testing` — that flag is only for the local suite
+(`anchor test -- --features testing`); the deployed artifact never
+carries it. Same chunk-verification approach as the "Build the
+program for mainnet" section above applies if you want to double-check
+the binary before shipping it.
+
+### 4. Deploy the program
+
+```
+solana program deploy \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME \
+  --keypair ops/keys/operator-primary.json \
+  --program-id target/deploy/last_cat_standing-keypair.json \
+  target/deploy/last_cat_standing.so
+```
+
+**No re-init.** `GameState`'s on-chain layout is unchanged by this
+upgrade — do not run `mainnet-init.ts` or any re-initialization step.
+The new `RoundStats` account is a *separate* PDA created later, by
+`start_round` (step 7), not by an init script.
+
+### 5. Bootstrap the seed floor
+
+Read the **live** on-chain values first — do not assume the literal
+numbers from a previous deploy:
+
+- `game.min_buy`
+- `seed_vault.amount`
+- `game.is_active`
+
+If `seed_vault.amount < game.min_buy`, `deposit` the difference so the
+seed holds at least `game.min_buy`. This is the permanent floor
+bootstrap: after this top-up, `start_round` always leaves exactly
+`min_buy` behind (see the spec's §4), so the vault should never need a
+manual top-up again barring an operational anomaly. Use the same
+`deposit`-routing pattern as "Operations: seed_vault below min_buy"
+above (`ops/scripts/mainnet-seed.ts`, Option A) — `deposit` routes to
+`seed_vault` whenever there's no live round with a started timer.
+
+### 6. Deploy the cranker
+
+Deploy the updated cranker (`backend/indexer/`) with the re-synced IDL
+(`npm run sync-idl`, commit `backend/indexer/src/idl.json`) and restart
+the service.
+
+Note from the implementation: the cranker now **pre-creates any
+missing top-5 recipient ATAs in a separate transaction before
+settlement** (`backend/indexer/src/cranker.ts`, `runClaimPot`) — a
+pool recipient with no canonical ATA would otherwise revert
+`claim_pot` entirely (mandatory full distribution), so the cranker
+idempotently creates missing ATAs first and only then sends the
+settlement tx, which is prepended with
+`ComputeBudgetProgram.setComputeUnitLimit(400_000)`. This is handled
+automatically by the cranker; no separate operator action needed here.
+
+### 7. Start the round
+
+```
+npx tsx ops/scripts/mainnet-start-round.ts
+```
+
+Or let the cranker fire it on its next poll/scheduled slot. This
+`start_round` call **creates and resets `RoundStats`** for the new
+round (`round`, `last_entry_ts = 0`, cleared `top` board) and retains
+the `min_buy` floor per step 5/§4 of the spec.
+
+### 8. Deploy the frontend
+
+Update `app/src/lib/solana/constants.ts` (timer + split constants),
+`app/src/lib/solana/actions.ts` (`sendEnterRound` now includes the
+`round_stats` account), and the hardcoded split copy (the "70%"
+references called out in the design's Frontend ripple section — now
+60/20/10/10). Then:
+
+```
+cd app
+npm run check
+rm -rf build
+npm run build
+npx wrangler pages deploy build \
+  --project-name=lastcatstanding \
+  --branch=main \
+  --commit-dirty=true
+```
+
+(Post-relaunch the live Pages project is `lastcatstanding`, branch
+`main` — see `docs/RELAUNCH_DEPLOY.md` Phase 4 — not the original
+`lastcat` project referenced earlier in this doc's "Deploy the
+frontend" section.)
+
+Deploy the frontend **after** the contract and cranker (steps 1–7),
+never before — a frontend that references rules the chain hasn't
+adopted yet is worse than one lagging briefly behind.
+
+### Rollback
+
+The program is upgradeable: redeploy the prior `.so`. State is
+compatible either direction (`GameState` layout is unchanged by this
+upgrade, and `RoundStats` is additive — an old program simply never
+reads it). The frontend rolls back via Cloudflare Pages deployment
+history.
