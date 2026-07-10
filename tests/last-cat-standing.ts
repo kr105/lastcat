@@ -137,11 +137,20 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
   const player3 = Keypair.generate();
   const player4 = Keypair.generate();
   const cranker = Keypair.generate();
+  // Extra funded players for the full-board (5-recipient) pool test below —
+  // that test needs 6 distinct entrants (5 eligible non-winner holders + 1
+  // winner), and player1..player3 alone aren't enough.
+  const player5 = Keypair.generate();
+  const player6 = Keypair.generate();
+  const player7 = Keypair.generate();
 
   let player1ATA: PublicKey;
   let player2ATA: PublicKey;
   let player3ATA: PublicKey;
   let player4TokenAccount: PublicKey;
+  let player5ATA: PublicKey;
+  let player6ATA: PublicKey;
+  let player7ATA: PublicKey;
   let authorityATA: PublicKey;
   let altMint: PublicKey;
 
@@ -161,6 +170,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       airdrop(connection, player3.publicKey, sol),
       airdrop(connection, player4.publicKey, sol),
       airdrop(connection, cranker.publicKey, sol),
+      airdrop(connection, player5.publicKey, sol),
+      airdrop(connection, player6.publicKey, sol),
+      airdrop(connection, player7.publicKey, sol),
     ]);
 
     tokenMint = await createMint(
@@ -226,6 +238,30 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       undefined,
       TOKEN_2022_PROGRAM_ID
     );
+    player5ATA = await createAssociatedTokenAccount(
+      connection,
+      player5,
+      tokenMint,
+      player5.publicKey,
+      undefined,
+      TOKEN_2022_PROGRAM_ID
+    );
+    player6ATA = await createAssociatedTokenAccount(
+      connection,
+      player6,
+      tokenMint,
+      player6.publicKey,
+      undefined,
+      TOKEN_2022_PROGRAM_ID
+    );
+    player7ATA = await createAssociatedTokenAccount(
+      connection,
+      player7,
+      tokenMint,
+      player7.publicKey,
+      undefined,
+      TOKEN_2022_PROGRAM_ID
+    );
     authorityATA = await createAssociatedTokenAccount(
       connection,
       authorityKeypair,
@@ -285,6 +321,39 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         authorityKeypair,
         tokenMint,
         authorityATA,
+        authorityKeypair,
+        amt,
+        [],
+        undefined,
+        TOKEN_2022_PROGRAM_ID
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player5ATA,
+        authorityKeypair,
+        amt,
+        [],
+        undefined,
+        TOKEN_2022_PROGRAM_ID
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player6ATA,
+        authorityKeypair,
+        amt,
+        [],
+        undefined,
+        TOKEN_2022_PROGRAM_ID
+      ),
+      mintTo(
+        connection,
+        authorityKeypair,
+        tokenMint,
+        player7ATA,
         authorityKeypair,
         amt,
         [],
@@ -2120,5 +2189,150 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
         expect(winner + burn + seed).to.equal(bal);
       }
     });
+  });
+
+  // ── Full-board pool payout + compute budget (F2) ───────────────────────
+  // The suites above never pay more than 2-3 pool recipients because they
+  // cycle at most 3 distinct players. The spec requires proving "a
+  // full-board claim succeeds under a measured compute budget": a round
+  // with 6 distinct funded players (5 eligible non-winner holders + 1
+  // winner) so all 5 pool slots pay out in a single claim_pot, with the
+  // settlement tx's consumed compute units measured against the 400_000
+  // budget the cranker requests via preInstructions.
+  describe("full-board pool payout (5 recipients) + compute budget", () => {
+    it("pays all 5 eligible holders, winner 60%, vault drains, CU < 400_000", async () => {
+      await settleActiveRound();
+      await ensureSeedAndStart();
+
+      const boardPlayers = [
+        { kp: player1, ata: player1ATA },
+        { kp: player2, ata: player2ATA },
+        { kp: player3, ata: player3ATA },
+        { kp: player5, ata: player5ATA },
+        { kp: player6, ata: player6ATA },
+      ];
+      const winnerKp = player7;
+      const winnerAtaAccount = player7ATA;
+
+      // Space out 6 entries with real sleeps so each of the 5 board
+      // players accrues genuine held>0 before being displaced. winnerKp
+      // enters last (uncredited) so it never competes with the 5 eligible
+      // holders for a board slot: 5 non-winner + 1 winner = 6 distinct
+      // players total, fitting exactly within MAX_HELD_SLOTS (6).
+      for (const p of boardPlayers) {
+        await enterRound(p.kp, p.ata);
+        await sleep(3000);
+      }
+      await enterRound(winnerKp, winnerAtaAccount); // credits boardPlayers[4] (~3s); winner takes throne
+
+      // Decay the timer to the 5s floor with rapid re-entries cycling the
+      // already-on-board players (accumulates onto their existing slots;
+      // introduces no new distinct players, so none of the 5 is evicted),
+      // then have the winner reclaim the throne last.
+      let gs = await program.account.gameState.fetch(gameStatePDA);
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 33;
+      for (let i = ec; i < target; i++) {
+        const p = boardPlayers[i % boardPlayers.length];
+        await enterRound(p.kp, p.ata);
+      }
+      await enterRound(winnerKp, winnerAtaAccount); // winner = final buyer
+      await waitForExpiry();
+
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+      const rs = await program.account.roundStats.fetch(roundStats);
+      gs = await program.account.gameState.fetch(gameStatePDA);
+      const winner = gs.lastBuyer;
+      expect(winner.toBase58()).to.equal(winnerKp.publicKey.toBase58());
+
+      const eligible = computeEligible(rs.top as any, winner);
+      expect(eligible.length, "full board must pay all 5 eligible holders").to.equal(5);
+      const eligibleAtas = eligible.map((e) => ata(e.player));
+
+      const vaultBal = Number(
+        (await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const supplyBefore = (
+        await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+      ).supply;
+      const poolCut = (BigInt(vaultBal) * BigInt(POOL_FEE_BPS)) / 10000n;
+      const denom = eligible.reduce(
+        (acc, e) => acc + BigInt(e.heldSeconds.toString()),
+        0n
+      );
+
+      const winnerAtaAddr = ata(winner);
+      const winnerBefore = Number(
+        (await getAccount(connection, winnerAtaAddr, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const seedBefore = Number(
+        (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      const recipBefore: number[] = [];
+      for (const a of eligibleAtas) {
+        recipBefore.push(
+          Number((await getAccount(connection, a, undefined, TOKEN_2022_PROGRAM_ID)).amount)
+        );
+      }
+
+      const sig = await claimWithPool(gameStatePDA, winner, eligibleAtas);
+
+      // All 5 eligible holders received floor(pool_cut * held_i / denom).
+      let poolDistributed = 0n;
+      for (let i = 0; i < eligibleAtas.length; i++) {
+        const share = (poolCut * BigInt(eligible[i].heldSeconds.toString())) / denom;
+        poolDistributed += share;
+        const after = Number(
+          (await getAccount(connection, eligibleAtas[i], undefined, TOKEN_2022_PROGRAM_ID)).amount
+        );
+        expect(after - recipBefore[i], `pool recipient ${i} (of 5)`).to.equal(Number(share));
+      }
+      expect(Number(poolDistributed), "pool must actually pay out").to.be.greaterThan(0);
+
+      // Winner got exactly 60%.
+      const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
+      const winnerAfter = Number(
+        (await getAccount(connection, winnerAtaAddr, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      expect(winnerAfter - winnerBefore).to.equal(expectedWinner);
+
+      // Burn reduced supply by exactly 10%.
+      const expectedBurn = Math.floor((vaultBal * BURN_FEE_BPS) / 10000);
+      const supplyAfter = (
+        await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
+      ).supply;
+      expect(Number(supplyBefore - supplyAfter)).to.equal(expectedBurn);
+
+      // Seed absorbed the remainder; vault fully drains to zero.
+      const expectedSeed = vaultBal - expectedWinner - expectedBurn - Number(poolDistributed);
+      const seedAfter = Number(
+        (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
+      );
+      expect(seedAfter - seedBefore).to.equal(expectedSeed);
+      expect(
+        Number((await getAccount(connection, vaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount)
+      ).to.equal(0);
+
+      // Everything accounted for.
+      expect(
+        expectedWinner + Number(poolDistributed) + expectedSeed + expectedBurn
+      ).to.equal(vaultBal);
+
+      // Measured compute budget: the settlement tx (winner + 5 pool
+      // transfers + seed + burn) must fit under the 400_000 CU limit the
+      // cranker requests via preInstructions.
+      const tx = await fetchTxWithRetry(sig);
+      const cu = tx.meta?.computeUnitsConsumed;
+      expect(cu, "computeUnitsConsumed must be present in tx meta").to.exist;
+      expect(cu!).to.be.lessThan(400_000);
+
+      const finalGs = await program.account.gameState.fetch(gameStatePDA);
+      expect(finalGs.isActive).to.equal(false);
+
+      console.log(`    Full-board (5 recipients) claim CU consumed: ${cu}`);
+      console.log(
+        `    Winner ${expectedWinner}, pool ${poolDistributed} across 5, seed delta ${seedAfter - seedBefore}, burn ${expectedBurn}`
+      );
+    }).timeout(180000);
   });
 });

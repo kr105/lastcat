@@ -160,13 +160,23 @@ pub fn board_credit(top: &mut [HeldEntry; MAX_HELD_SLOTS], player: Pubkey, held:
             return;
         }
     }
-    // player absent: replace the smallest slot iff we beat it (empty slots hold 0).
-    let mut min_i = 0usize;
+    // player absent: replace the WORST retained slot iff the newcomer ranks
+    // strictly better under the SAME canonical order payout uses
+    // (held_seconds DESC, then player pubkey ASC): the worst slot is the one
+    // with the smallest held_seconds, tie-broken by the LARGEST pubkey.
+    // Empty slots (held 0, default pubkey) always rank worst and fill first.
+    let mut worst_i = 0usize;
     for i in 1..MAX_HELD_SLOTS {
-        if top[i].held_seconds < top[min_i].held_seconds { min_i = i; }
+        let worse = top[i].held_seconds < top[worst_i].held_seconds
+            || (top[i].held_seconds == top[worst_i].held_seconds
+                && top[i].player.to_bytes() > top[worst_i].player.to_bytes());
+        if worse { worst_i = i; }
     }
-    if held > top[min_i].held_seconds {
-        top[min_i] = HeldEntry { player, held_seconds: held };
+    let worst = top[worst_i];
+    let beats_worst = held > worst.held_seconds
+        || (held == worst.held_seconds && player.to_bytes() < worst.player.to_bytes());
+    if beats_worst {
+        top[worst_i] = HeldEntry { player, held_seconds: held };
     }
 }
 
@@ -1119,6 +1129,47 @@ mod pacing_tests {
         assert!(!top.iter().any(|e| e.player == pk(1))); // pk(1) evicted
         board_credit(&mut top, pk(10), 1);           // does not beat smallest (2) -> dropped
         assert!(!top.iter().any(|e| e.player == pk(10)));
+    }
+
+    #[test]
+    fn board_credit_evicts_by_canonical_held_then_pubkey_order() {
+        // Fill all 6 slots with EQUAL held_seconds using pk(2..=7). Under the
+        // canonical payout order (held DESC, pubkey ASC), the worst retained
+        // slot among an all-tied board is the one with the LARGEST pubkey:
+        // pk(7).
+        let mut top = [HeldEntry::default(); MAX_HELD_SLOTS];
+        for i in 2..=7u8 {
+            board_credit(&mut top, pk(i), 10);
+        }
+        assert!(top.iter().all(|e| e.held_seconds == 10));
+        assert!(top.iter().any(|e| e.player == pk(7)));
+
+        // pk(1) ties on held_seconds but ranks BETTER than pk(7) (lower
+        // pubkey) under the canonical order -> must evict pk(7), not be
+        // dropped by the old strict `held > worst` check.
+        board_credit(&mut top, pk(1), 10);
+        assert!(
+            top.iter().any(|e| e.player == pk(1) && e.held_seconds == 10),
+            "tied-but-lower-pubkey newcomer must be inserted"
+        );
+        assert!(
+            !top.iter().any(|e| e.player == pk(7)),
+            "worst slot under canonical order (largest pubkey) must be evicted"
+        );
+
+        // pk(9) ties on held_seconds but ranks WORSE than every retained slot
+        // (pk(1..=6), all with smaller pubkeys) -> must be dropped.
+        board_credit(&mut top, pk(9), 10);
+        assert!(
+            !top.iter().any(|e| e.player == pk(9)),
+            "tied-but-higher-pubkey newcomer must be dropped"
+        );
+        for i in 1..=6u8 {
+            assert!(
+                top.iter().any(|e| e.player == pk(i) && e.held_seconds == 10),
+                "pk({i}) must still be retained"
+            );
+        }
     }
 
     #[test]
