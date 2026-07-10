@@ -18,19 +18,19 @@ import { settlementStore } from '$lib/stores/settlement';
 const DECIMALS = 6;
 const display = (n: number) => n * 10 ** DECIMALS;
 
-// Sim timer model. Mirrors the on-chain decay shape (5% per entry,
+// Sim timer model. Mirrors the on-chain decay shape (12% per entry,
 // 5s floor) but with a shorter base so a single round fits in a
 // reasonable testing window. The real chain starts each round at
-// 300s; the sim starts at 60s.
+// 180s; the sim starts at 60s.
 const SIM_BASE_RESET = 60;
-const SIM_DECAY_BPS = 500;
+const SIM_DECAY_BPS = 1200;
 const SIM_FLOOR = 5;
 const SIM_BOT_INTERVAL_MS = 10000;
 const SIM_SETTLE_PAUSE_MS = 8000;
 const SIM_NEW_ROUND_DELAY_MS = 1500;
-// 70% to the winner, 20% next round seed, 10% burned. Same split as
-// the on-chain WINNER_FEE_BPS/BURN_FEE_BPS.
-const SIM_WINNER_BPS = 7000;
+// 60% to the winner, 20% next round seed, 10% burned, 10% for entry incentive.
+// Same split as the on-chain WINNER_FEE_BPS/BURN_FEE_BPS.
+const SIM_WINNER_BPS = 6000;
 const SIM_BURN_BPS = 1000;
 
 function simResetFor(entriesSinceStart: number): number {
