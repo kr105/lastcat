@@ -28,13 +28,14 @@ const SIM_FLOOR = 5;
 const SIM_BOT_INTERVAL_MS = 10000;
 const SIM_SETTLE_PAUSE_MS = 8000;
 const SIM_NEW_ROUND_DELAY_MS = 1500;
-// 60% to the winner, 20% next round seed, 10% burned, 10% for entry incentive.
-// Same split as the on-chain WINNER_FEE_BPS/BURN_FEE_BPS.
+// 60% to the winner, 20% to the held-time incentive pool, 10% seeds the
+// next round, 10% burned forever. Same split as the on-chain
+// WINNER_FEE_BPS/BURN_FEE_BPS.
 const SIM_WINNER_BPS = 6000;
 const SIM_BURN_BPS = 1000;
 
 function simResetFor(entriesSinceStart: number): number {
-	if (entriesSinceStart >= 150) return SIM_FLOOR;
+	if (entriesSinceStart >= 40) return SIM_FLOOR;
 	let r = SIM_BASE_RESET;
 	for (let i = 0; i < entriesSinceStart; i++) {
 		r = Math.floor((r * (10000 - SIM_DECAY_BPS)) / 10000);

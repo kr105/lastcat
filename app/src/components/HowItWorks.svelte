@@ -4,7 +4,7 @@
 	const steps = [
 		{ num: '1', title: 'Connect your wallet', desc: 'Use Phantom, Solflare, or Backpack to connect.' },
 		{ num: '2', title: 'Pay 1,000 $CATCOIN to enter', desc: 'Each entry makes you the "Last Cat" and resets the countdown timer.' },
-		{ num: '3', title: 'Timer shrinks with each entry', desc: 'The more players enter, the shorter the reset becomes (from 10 min down to 30 seconds).' },
+		{ num: '3', title: 'Timer shrinks with each entry', desc: 'The more players enter, the shorter the reset becomes (from about 3 minutes down to 5 seconds).' },
 		{ num: '4', title: 'Timer hits zero', desc: "When nobody enters in time, the round ends. The last person who entered wins." },
 		{ num: '5', title: 'Winner takes 60%', desc: 'The pot is split: 60% to the winner, 20% to the longest-holding cats, 10% seeds the next round, and 10% is burned forever.' },
 	];

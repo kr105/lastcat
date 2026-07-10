@@ -28,7 +28,7 @@
 			<h2 class="how-title">How it works</h2>
 			<ol class="how-steps">
 				<li><span class="how-num">1</span><span>Pay 1,000 $CATCOIN to plant your flag.</span></li>
-				<li><span class="how-num">2</span><span>Each entry resets a shrinking timer (5 min down to 5 sec).</span></li>
+				<li><span class="how-num">2</span><span>Each entry resets a shrinking timer (3 min down to 5 sec).</span></li>
 				<li><span class="how-num">3</span><span>Last cat when the timer hits zero wins 60% of the pot.</span></li>
 			</ol>
 		</section>
