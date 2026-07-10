@@ -105,7 +105,8 @@ async function resolveTokenProgramId(): Promise<PublicKey> {
  *   3. token_mint           (required by transfer_checked)
  *   4. player_token_account (mut, ATA of player)
  *   5. vault                (mut, PDA token account)
- *   6. token_program        (classic or Token-2022, whichever owns the mint)
+ *   6. round_stats          (mut, PDA)
+ *   7. token_program        (classic or Token-2022, whichever owns the mint)
  *
  * The instruction takes no data args, so the payload is just the
  * 8-byte discriminator.
@@ -119,6 +120,10 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	const conn = getConnection();
 	const [gameStatePDA] = findGameStatePDA();
 	const [vaultPDA] = findVaultPDA(gameStatePDA);
+	const [roundStatsPDA] = PublicKey.findProgramAddressSync(
+		[Buffer.from('round_stats'), gameStatePDA.toBuffer()],
+		PROGRAM_ID
+	);
 	// ATA derivation includes the token program id in its seeds, so
 	// token-classic and Token-2022 ATAs live at different addresses for
 	// the same (mint, owner). We pick whichever program actually owns
@@ -138,6 +143,7 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 			{ pubkey: TOKEN_MINT, isSigner: false, isWritable: false },
 			{ pubkey: playerAta, isSigner: false, isWritable: true },
 			{ pubkey: vaultPDA, isSigner: false, isWritable: true },
+			{ pubkey: roundStatsPDA, isSigner: false, isWritable: true },
 			{ pubkey: tokenProgramId, isSigner: false, isWritable: false }
 		],
 		data: ENTER_ROUND_DISCRIMINATOR
