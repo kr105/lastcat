@@ -1497,101 +1497,52 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
   });
 
   describe("claim_pot security and payout edge cases", () => {
-    // Skipped: proving init_if_needed works end-to-end requires decaying
-    // the timer (~45 entries) before the 35s sleep lands an expired
-    // deadline, which makes this test take several minutes. The
-    // init_if_needed path is already exercised implicitly by the
-    // full-round-1-claim suite when the cranker settles against a
-    // winner whose ATA was created in setup. If we ever want a
-    // dedicated test for init_if_needed, add a decay loop here similar
-    // to "add entries to reach 30s timer" above.
-    it.skip("claim_pot creates the winner ATA when missing (init_if_needed)", async () => {
-      const gs = await program.account.gameState.fetch(gameStatePDA);
-      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
-      if (!gs.isActive) {
-        const seedBal = Number(
-          (await getAccount(connection, seedVaultPDA, undefined, TOKEN_2022_PROGRAM_ID)).amount
-        );
-        if (seedBal < MIN_BUY) {
-          await program.methods
-            .deposit(new BN(MIN_BUY))
-            .accountsStrict({
-              player: authorityKeypair.publicKey,
-              gameState: gameStatePDA,
-              tokenMint,
-              playerTokenAccount: authorityATA,
-              vault: vaultPDA,
-              seedVault: seedVaultPDA,
-              tokenProgram: TOKEN_2022_PROGRAM_ID,
-            })
-            .signers([authorityKeypair])
-            .rpc();
-        }
-        await program.methods
-          .startRound()
-          .accountsStrict({
-            caller: authorityKeypair.publicKey,
-            gameState: gameStatePDA,
-            tokenMint,
-            vault: vaultPDA,
-            seedVault: seedVaultPDA,
-            roundStats,
-            tokenProgram: TOKEN_2022_PROGRAM_ID,
-            systemProgram: SystemProgram.programId,
-          })
-          .signers([authorityKeypair])
-          .rpc();
-      }
+    // Un-skipped: this used to require ~45 entries before a flat 35s sleep
+    // would land an expired deadline (several minutes). Since the faster
+    // timer (BASE_TIME_EXTENSION=180s, DECAY_RATE_BPS=12%) landed, decaying
+    // to the 5s floor takes ~29-34 rapid entries — the same decay-loop +
+    // waitForExpiry() pattern already used throughout this file (e.g.
+    // "zero eligible denominator" below). player4 is the sole entrant, so
+    // it's both winner and excluded from eligible_top5 (pool denom == 0),
+    // matching the existing remainingAccounts([]) call below.
+    it("claim_pot creates the winner ATA when missing (init_if_needed)", async () => {
+      await settleActiveRound();
+      await ensureSeedAndStart();
 
       // player4 enters with a non-ATA token account (player4TokenAccount
-      // was created with createAccount, not createAssociatedTokenAccount).
-      // That means player4's canonical ATA is a separate address that may
-      // or may not exist when claim_pot runs. The contract's init_if_needed
-      // on winner_token_account must handle both cases.
-      await program.methods
-        .enterRound()
-        .accountsStrict({
-          player: player4.publicKey,
-          gameState: gameStatePDA,
-          tokenMint,
-          playerTokenAccount: player4TokenAccount,
-          vault: vaultPDA,
-          roundStats,
-          tokenProgram: TOKEN_2022_PROGRAM_ID,
-        })
-        .signers([player4])
-        .rpc();
+      // was created with createAccount, not createAssociatedTokenAccount),
+      // so player4's canonical ATA does not exist yet. player4 is the ONLY
+      // entrant this round (self-buys decay the timer to the 5s floor
+      // quickly instead of waiting out one real 180s single-entry
+      // deadline), so player4 is both winner and excluded from
+      // eligible_top5 -> pool denominator is zero -> claim_pot is called
+      // with an empty remaining_accounts list. The contract's
+      // init_if_needed on winner_token_account must create the ATA and
+      // pay the winner in the same transaction.
+      let gs = await program.account.gameState.fetch(gameStatePDA);
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 34; // decay to the 5s timer floor
+      for (let i = ec; i < target; i++) {
+        await enterRound(player4, player4TokenAccount);
+      }
+      await waitForExpiry();
 
-      const freshWinnerAta = getAssociatedTokenAddressSync(
-        tokenMint,
-        player4.publicKey,
-        false,
-        TOKEN_2022_PROGRAM_ID
-      );
+      const freshWinnerAta = ata(player4.publicKey);
+      expect(
+        await connection.getAccountInfo(freshWinnerAta),
+        "winner ATA must not exist before claim_pot"
+      ).to.equal(null);
 
-      await sleep(35000);
+      gs = await program.account.gameState.fetch(gameStatePDA);
+      expect(gs.lastBuyer.toBase58()).to.equal(player4.publicKey.toBase58());
+      const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
+      const rs = await program.account.roundStats.fetch(roundStats);
+      const eligible = computeEligible(rs.top as any, gs.lastBuyer);
+      expect(eligible.length, "sole entrant must have zero eligible").to.equal(0);
 
       // claim_pot creates the ATA if missing (init_if_needed) and pays
-      // the winner in a single tx. This should succeed regardless of
-      // whether freshWinnerAta pre-existed.
-      await program.methods
-        .claimPot()
-        .accountsStrict({
-          caller: cranker.publicKey,
-          gameState: gameStatePDA,
-          tokenMint,
-          winner: player4.publicKey,
-          winnerTokenAccount: freshWinnerAta,
-          vault: vaultPDA,
-          seedVault: seedVaultPDA,
-          roundStats,
-          tokenProgram: TOKEN_2022_PROGRAM_ID,
-          associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
-          systemProgram: SystemProgram.programId,
-        })
-        .remainingAccounts([])
-        .signers([cranker])
-        .rpc();
+      // the winner in a single tx.
+      await claimWithPool(gameStatePDA, player4.publicKey, []);
 
       const postClaimWinnerAta = await getAccount(connection, freshWinnerAta, undefined, TOKEN_2022_PROGRAM_ID);
       expect(Number(postClaimWinnerAta.amount)).to.be.greaterThan(0);
@@ -2128,6 +2079,61 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
 
       const finalGs = await program.account.gameState.fetch(gameStatePDA);
       expect(finalGs.isActive).to.equal(false);
+    }).timeout(60000);
+
+    it("rejects claim_pot with a fake/non-canonical round_stats address (ConstraintSeeds)", async () => {
+      // round_stats is pinned in the ClaimPot context via
+      // seeds = [b"round_stats", game_state.key().as_ref()], bump on an
+      // UncheckedAccount. Anchor validates that seeds constraint while
+      // resolving accounts, BEFORE claim_pot's handler body runs — so a
+      // bogus/non-canonical address must be rejected with ConstraintSeeds
+      // regardless of round/deadline state. Build a genuinely settleable
+      // round anyway so this proves rejection in the exact scenario an
+      // attacker would target (a real claimable pot), not just an
+      // early-exit on an inactive round.
+      await settleActiveRound();
+      await ensureSeedAndStart();
+
+      let gs = await program.account.gameState.fetch(gameStatePDA);
+      const ec = gs.entryCount.toNumber();
+      const target = ec + 34; // decay to the 5s timer floor
+      for (let i = ec; i < target; i++) {
+        await enterRound(player1, player1ATA);
+      }
+      await waitForExpiry();
+
+      gs = await program.account.gameState.fetch(gameStatePDA);
+      const winner = gs.lastBuyer;
+      const bogusRoundStats = Keypair.generate().publicKey;
+
+      try {
+        await program.methods
+          .claimPot()
+          .accountsStrict({
+            caller: cranker.publicKey,
+            gameState: gameStatePDA,
+            tokenMint,
+            winner,
+            winnerTokenAccount: ata(winner),
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            roundStats: bogusRoundStats,
+            tokenProgram: TOKEN_2022_PROGRAM_ID,
+            associatedTokenProgram: ASSOCIATED_TOKEN_PROGRAM_ID,
+            systemProgram: SystemProgram.programId,
+          })
+          .remainingAccounts([])
+          .signers([cranker])
+          .rpc();
+        expect.fail("should have rejected the non-canonical round_stats address");
+      } catch (err: any) {
+        expect(err.toString()).to.match(/ConstraintSeeds|2006|seeds constraint/i);
+      }
+
+      // The instruction reverted before any state change, so the round is
+      // still active/expired and settleable by whatever runs next.
+      const gsAfter = await program.account.gameState.fetch(gameStatePDA);
+      expect(gsAfter.isActive).to.equal(true);
     }).timeout(60000);
   });
 
