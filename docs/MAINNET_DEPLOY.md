@@ -770,3 +770,11 @@ roll the PROGRAM back to the prior `.so`, you MUST roll the FRONTEND
 back to its pre-upgrade Cloudflare Pages deployment in the same
 window — frontend first, or at minimum no later than the program.
 Never leave the new frontend live against the old program.
+
+The same applies to the **cranker**: the upgraded cranker sends
+`round_stats` + `system_program` on `start_round` and the pool
+`remaining_accounts` on `claim_pot`, which the old program rejects — so
+a rolled-back program with the new cranker still running makes every
+`start_round`/`claim_pot` fail (loud, non-fund-losing: the game stalls
+until reconciled). On a program rollback, also roll back (or stop) the
+cranker in the same window.
