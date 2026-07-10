@@ -12,7 +12,9 @@
  * Run with: `npx tsx src/cranker.test.ts`
  */
 
-import { PublicKey } from "@solana/web3.js";
+import * as fs from "fs";
+import * as anchor from "@coral-xyz/anchor";
+import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import { compareHeldEntries, type HeldEntryLike } from "./cranker.js";
 
@@ -116,6 +118,119 @@ section("compareHeldEntries: heldSeconds DESC takes priority over pubkey order",
     "lower heldSeconds sorts second regardless of pubkey bytes",
   );
 });
+
+// ── RoundStats decode: pin the camelCased account name (Task D3) ───────────
+//
+// `new anchor.Program(idl, provider)` camelCases every IDL name internally
+// (see `convertIdlToCamelCase` in @coral-xyz/anchor), so the on-chain
+// `RoundStats` account type is registered under the JS-side name
+// "roundStats", NOT the IDL's raw PascalCase Rust struct name "RoundStats".
+// The pre-fix cranker called `coder.accounts.decode("RoundStats", ...)`,
+// which threw `Account not found: RoundStats` on EVERY call; the
+// surrounding try/catch in runClaimPot() swallowed that exception, so
+// `eligible` was unconditionally `[]` and the held-time pool silently
+// rolled to seed forever instead of paying out.
+//
+// This section builds the exact same `anchor.Program(idl, provider)` the
+// cranker constructs (same idl.json, same provider shape), round-trips a
+// synthetic RoundStats through encode/decode under the correct camelCased
+// name, and asserts the PascalCase name throws -- so this test fails loudly
+// if the casing regresses.
+
+const idl = JSON.parse(
+  fs.readFileSync(new URL("./idl.json", import.meta.url), "utf8"),
+);
+const provider = new anchor.AnchorProvider(
+  new Connection("http://127.0.0.1:8899", "confirmed"),
+  new anchor.Wallet(Keypair.generate()),
+  { commitment: "confirmed", preflightCommitment: "confirmed" },
+);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const program = new anchor.Program(idl, provider) as unknown as {
+  coder: {
+    accounts: {
+      encode: (accountName: string, account: unknown) => Promise<Buffer>;
+      decode: (accountName: string, data: Buffer) => unknown;
+    };
+  };
+};
+
+// Two "real" leaderboard entries (reusing the byte-order fixtures above)
+// plus the 4 zeroed padding entries the on-chain `top: [HeldEntry; 6]`
+// fixed-size array always carries once fewer than 6 distinct players have
+// held the crown.
+const roundStatsFixture = {
+  round: new BN(42),
+  lastEntryTs: new BN(1_700_000_000),
+  top: [
+    { player: PLAYER_BYTE_HIGH, heldSeconds: new BN(321) },
+    { player: PLAYER_BYTE_LOW, heldSeconds: new BN(123) },
+    { player: PublicKey.default, heldSeconds: new BN(0) },
+    { player: PublicKey.default, heldSeconds: new BN(0) },
+    { player: PublicKey.default, heldSeconds: new BN(0) },
+    { player: PublicKey.default, heldSeconds: new BN(0) },
+  ],
+  bump: 255,
+};
+
+const encodedRoundStats = await program.coder.accounts.encode(
+  "roundStats",
+  roundStatsFixture,
+);
+
+section(
+  'RoundStats decode: camelCased "roundStats" round-trips (D3 pool-payout regression guard)',
+  () => {
+    const decoded = program.coder.accounts.decode(
+      "roundStats",
+      encodedRoundStats,
+    ) as {
+      round: BN;
+      top: { player: PublicKey; heldSeconds: BN }[];
+    };
+
+    assertEq(decoded.round.toString(), "42", "round round-trips");
+    assertEq(
+      decoded.top[0]?.player.toBase58(),
+      PLAYER_BYTE_HIGH.toBase58(),
+      "top[0].player round-trips",
+    );
+    assertEq(
+      decoded.top[0]?.heldSeconds.toString(),
+      "321",
+      "top[0].heldSeconds round-trips",
+    );
+    assertEq(
+      decoded.top[1]?.player.toBase58(),
+      PLAYER_BYTE_LOW.toBase58(),
+      "top[1].player round-trips",
+    );
+    assertEq(
+      decoded.top[1]?.heldSeconds.toString(),
+      "123",
+      "top[1].heldSeconds round-trips",
+    );
+  },
+);
+
+section(
+  'RoundStats decode: PascalCase "RoundStats" throws (pins the exact casing bug)',
+  () => {
+    let threw = false;
+    try {
+      program.coder.accounts.decode("RoundStats", encodedRoundStats);
+    } catch {
+      threw = true;
+    }
+    assert(
+      threw,
+      'decode("RoundStats", ...) must throw -- accounts are registered ' +
+        'camelCased ("roundStats"); the pre-fix cranker called decode with ' +
+        "this exact wrong PascalCase name, which silently disabled the " +
+        "held-time pool payout on every settlement",
+    );
+  },
+);
 
 // ── Summary ────────────────────────────────────────────────────────────────
 

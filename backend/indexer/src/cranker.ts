@@ -361,7 +361,7 @@ export async function startCranker(
       const rsInfo = await conn.getAccountInfo(roundStatsPDA, "confirmed");
       if (rsInfo && rsInfo.owner.equals(programId)) {
         try {
-          const rs = program.coder.accounts.decode("RoundStats", rsInfo.data) as {
+          const rs = program.coder.accounts.decode("roundStats", rsInfo.data) as {
             round: BN;
             top: HeldEntryLike[];
           };
