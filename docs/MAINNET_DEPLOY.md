@@ -759,3 +759,14 @@ compatible either direction (`GameState` layout is unchanged by this
 upgrade, and `RoundStats` is additive — an old program simply never
 reads it). The frontend rolls back via Cloudflare Pages deployment
 history.
+
+**Ordering matters if you roll the program back.** This upgrade's
+frontend calls `enter_round` with a new account list that includes
+`round_stats` at position 6. The prior (pre-upgrade) program has no
+concept of `RoundStats` and parses whatever account sits at position 6
+as `token_program` instead — so a new frontend talking to an old
+program sends a malformed account list and every entry fails. If you
+roll the PROGRAM back to the prior `.so`, you MUST roll the FRONTEND
+back to its pre-upgrade Cloudflare Pages deployment in the same
+window — frontend first, or at minimum no later than the program.
+Never leave the new frontend live against the old program.

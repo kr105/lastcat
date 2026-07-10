@@ -35,7 +35,7 @@
 	let showRoundEnd = $state(false);
 	let showConfetti = $state(false);
 	let endSnapshot = $state({
-		round: 0, winner: '', winnerPayout: 0, seedCut: 0, burnCut: 0, totalEntries: 0, userWon: false,
+		round: 0, winner: '', winnerPayout: 0, finalPot: 0, seedCut: 0, burnCut: 0, totalEntries: 0, userWon: false,
 	});
 
 	let sawTickingDownForRound = $state(0);
@@ -59,6 +59,7 @@
 			round: settlement.round,
 			winner: settlement.winner,
 			winnerPayout: settlement.winnerPayout,
+			finalPot: settlement.finalPot,
 			seedCut: settlement.seedCut,
 			burnCut: settlement.burnCut,
 			totalEntries: settlement.totalEntries,
@@ -178,6 +179,7 @@
 	round={endSnapshot.round}
 	winner={endSnapshot.winner}
 	winnerPayout={endSnapshot.winnerPayout}
+	finalPot={endSnapshot.finalPot}
 	seedCut={endSnapshot.seedCut}
 	burnCut={endSnapshot.burnCut}
 	totalEntries={endSnapshot.totalEntries}

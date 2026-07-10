@@ -44,8 +44,10 @@
 		round: number;
 		winner: string;
 		winnerPayout: number;
+		finalPot: number;
 		seedAmount: number;
 		seedCut: number;
+		poolCut: number;
 		burnCut: number;
 		totalEntries: number;
 	}
@@ -58,8 +60,13 @@
 					round: ls.round,
 					winner: ls.winner,
 					winnerPayout: ls.winnerPayout,
+					finalPot: ls.finalPot,
 					seedAmount: ls.seedAmount,
 					seedCut: ls.seedCut,
+					// RoundWon carries seedCut/burnCut directly, so the held-time
+					// pool is exactly whatever's left of finalPot. See
+					// settlement.ts:16-20.
+					poolCut: Math.max(0, ls.finalPot - ls.winnerPayout - ls.seedCut - ls.burnCut),
 					burnCut: ls.burnCut,
 					totalEntries: ls.totalEntries,
 				};
@@ -70,8 +77,18 @@
 					round: h.round,
 					winner: h.winner,
 					winnerPayout: h.winnerPayout,
+					finalPot: h.finalPot,
 					seedAmount: h.seedAmount,
+					// The indexer API only persists a combined seed+pool
+					// remainder (PastRound has no discrete seedCut/poolCut
+					// columns), so this fallback can't split the two apart.
+					// Attribute the whole remainder to "seed" and show pool
+					// as 0 rather than guess a split -- still reconciles
+					// exactly to finalPot. This path is rare (page refresh
+					// mid-grace while the indexer lags); the live
+					// `latestSettlement` branch above has the real numbers.
 					seedCut: Math.max(0, h.finalPot - h.winnerPayout - h.burned),
+					poolCut: 0,
 					burnCut: h.burned,
 					totalEntries: h.totalEntries,
 				};
@@ -174,7 +191,11 @@
 
 			<div class="breakdown">
 				<div class="breakdown-row">
-					<span>🌱 Next round seed (10%)</span>
+					<span>⏳ Held-time pool (up to 20%)</span>
+					<span class="mono">{formatTokenAmountFull(settledView.poolCut, DECIMALS)} $CATCOIN</span>
+				</div>
+				<div class="breakdown-row">
+					<span>🌱 Next round seed (min 10%)</span>
 					<span class="mono">{formatTokenAmountFull(settledView.seedCut, DECIMALS)} $CATCOIN</span>
 				</div>
 				<div class="breakdown-row">

@@ -11,6 +11,7 @@
 		round?: number;
 		winner?: string;
 		winnerPayout?: number;
+		finalPot?: number;
 		seedCut?: number;
 		burnCut?: number;
 		totalEntries?: number;
@@ -23,12 +24,22 @@
 		round = 0,
 		winner = '',
 		winnerPayout = 0,
+		finalPot = 0,
 		seedCut = 0,
 		burnCut = 0,
 		totalEntries = 0,
 		userWon = false,
 		onNext = () => {},
 	}: Props = $props();
+
+	// The pool row isn't carried as its own prop -- it's whatever's left of
+	// finalPot after the other three cuts, per the on-chain RoundWon event
+	// (winner 60% fixed, burn 10% fixed, seed floor 10%+, held-time pool
+	// 0-20%). Computing it here instead of threading a 5th number through
+	// keeps the settlement store's shape (settlement.ts) as the single
+	// source of truth. Clamped at 0 as a defensive floor against any
+	// upstream rounding blip; it should always land exact for lamports.
+	let poolCut = $derived(Math.max(0, finalPot - winnerPayout - seedCut - burnCut));
 
 	const loserLines = [
 		'So close, yet so far...',
@@ -178,7 +189,11 @@
 					<span class="mono">{formatTokenAmountFull(winnerPayout, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row">
-					<span>Next round seed (10%)</span>
+					<span>⏳ Held-time pool (up to 20%)</span>
+					<span class="mono">{formatTokenAmountFull(poolCut, DECIMALS)}</span>
+				</div>
+				<div class="breakdown-row">
+					<span>Next round seed (min 10%)</span>
 					<span class="mono">{formatTokenAmountFull(seedCut, DECIMALS)}</span>
 				</div>
 				<div class="breakdown-row">

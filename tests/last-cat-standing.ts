@@ -1126,7 +1126,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
     let winnerBalanceBefore: bigint;
     let seedBeforeClaim = 0;
 
-    it("add entries to reach 30s timer", async () => {
+    it("add entries to decay the timer to the 5s floor", async () => {
       const current = (
         await program.account.gameState.fetch(gameStatePDA)
       ).entryCount.toNumber();
@@ -1159,7 +1159,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
       ).to.equal(150);
     });
 
-    it("one more entry → 30s timer, record state", async () => {
+    it("one more entry → 5s floor timer, record state", async () => {
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       await program.methods
         .enterRound()

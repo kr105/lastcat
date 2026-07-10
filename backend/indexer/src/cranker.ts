@@ -21,9 +21,11 @@
  *   - We cooldown for `MIN_ACTION_INTERVAL_MS` after any successful or
  *     failed action so a stale RPC read doesn't cause us to fire the
  *     same tx twice.
- *   - We never automatically top up the seed vault. If the pot is so
- *     small that 5% < min_buy, the cranker logs and stops starting
- *     rounds until a human intervenes (deposit more seed manually).
+ *   - We never automatically top up the seed vault. If the seed vault
+ *     ever drops below `min_buy` (in principle it shouldn't, now that
+ *     `start_round` always retains a `min_buy` floor), the cranker logs
+ *     and stops starting rounds until a human intervenes (deposit more
+ *     seed manually).
  */
 
 import * as fs from "fs";
