@@ -54,21 +54,22 @@ const authorityKeypair = Keypair.fromSecretKey(
 const EXPECTED_MINT = "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5";
 const EXPECTED_AUTHORITY = "73co89LNcw9S5jH5gfWNP846YchUJQByGVV5GpFrDh6i";
 
-// ── Constants (mirror the contract: 70% winner, 20% seed, 10% burn) ─────────
+// ── Constants (mirror the contract: 60% winner, 20% pool, 10% seed, 10% burn) ─
 
 const DECIMALS = 6;
 const MIN_BUY = 1000 * 10 ** DECIMALS;
-const BASE_TIME_EXTENSION = 300;
+const BASE_TIME_EXTENSION = 180;
 const MIN_TIME_EXTENSION = 5;
-const DECAY_RATE_BPS = 500;
-const WINNER_FEE_BPS = 7000; // 70%
-const SEED_FEE_BPS = 2000; // 20%
+const DECAY_RATE_BPS = 1200;
+const WINNER_FEE_BPS = 6000; // 60%
+const POOL_FEE_BPS = 2000; // 20% held-time pool (new)
+const SEED_FEE_BPS = 1000; // 10%
 const BURN_FEE_BPS = 1000; // 10%
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
 function calcTimeExtension(entries: number): number {
-  if (entries >= 150) return MIN_TIME_EXTENSION;
+  if (entries >= 40) return MIN_TIME_EXTENSION;
   let result = BASE_TIME_EXTENSION;
   const multiplier = 10000 - DECAY_RATE_BPS;
   for (let i = 0; i < entries; i++) {
@@ -614,7 +615,7 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
   // ── enter_round ───────────────────────────────────────────────────────
 
   describe("enter_round", () => {
-    it("first entry sets deadline to now + 300", async () => {
+    it("first entry sets deadline to now + 180", async () => {
       await program.methods
         .enterRound()
         .accountsStrict({
@@ -1308,17 +1309,17 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
   // ── Timer decay (pure math) ───────────────────────────────────────────
 
   describe("timer decay formula", () => {
-    it("0 entries → 300s", () => {
-      expect(calcTimeExtension(0)).to.equal(300);
+    it("0 entries → 180s", () => {
+      expect(calcTimeExtension(0)).to.equal(180);
     });
-    it("1 entry → 285s", () => {
-      expect(calcTimeExtension(1)).to.equal(285);
+    it("1 entry → 158s", () => {
+      expect(calcTimeExtension(1)).to.equal(158);
     });
-    it("20 entries → 102s", () => {
-      expect(calcTimeExtension(20)).to.equal(102);
+    it("20 entries → 10s", () => {
+      expect(calcTimeExtension(20)).to.equal(10);
     });
-    it("50 entries → 15s (above floor)", () => {
-      expect(calcTimeExtension(50)).to.equal(15);
+    it("15 entries → 23s (above floor)", () => {
+      expect(calcTimeExtension(15)).to.equal(23);
     });
     it("100 entries → 5s (floor)", () => {
       expect(calcTimeExtension(100)).to.equal(5);
@@ -1345,9 +1346,9 @@ describe("last-cat-standing (70/20/10 split, with burn)", () => {
 
   // ── Fee split math ────────────────────────────────────────────────────
 
-  describe("fee split math (70/20/10, with burn)", () => {
+  describe("fee split math (60/20/10/10, pool + seed + burn)", () => {
     it("BPS sum to 10000", () => {
-      expect(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS).to.equal(10000);
+      expect(WINNER_FEE_BPS + POOL_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS).to.equal(10000);
     });
 
     it("remainder pattern: winner + burn + seed = bal exactly, dust → seed", () => {

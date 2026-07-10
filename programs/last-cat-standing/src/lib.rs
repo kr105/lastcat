@@ -54,24 +54,27 @@ const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("BKf7yFUUSmtWRKDquiSehw7nDEW
 const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgBP5cTETM2teDocw5rs");
 
 // Fee splits (basis points, must sum to 10000).
-// Winner takes 70%, 20% rolls into the next round as seed, 10% is
-// burned (real SPL supply reduction). SEED_FEE_BPS is documentation +
-// a compile-time sanity assertion; the runtime derives seed_cut as the
-// remainder (`vault - winner_cut - burn_cut`) so rounding dust never
-// gets stuck in the game vault and is never burned.
-const WINNER_FEE_BPS: u16 = 7000; // 70%
+// Winner takes 60%, 20% is a held-time incentive pool, 10% rolls into
+// the next round as seed, 10% is burned (real SPL supply reduction).
+// SEED_FEE_BPS is documentation + a compile-time sanity assertion; the
+// runtime derives seed_cut as the remainder so rounding dust never gets
+// stuck in the game vault and is never burned. Today that remainder is
+// `vault - winner_cut - burn_cut`; task A5 adds the `- pool_distributed`
+// term when the held-time pool is wired into claim_pot.
+const WINNER_FEE_BPS: u16 = 6000; // 60%
+const POOL_FEE_BPS: u16 = 2000; // 20% held-time pool (new)
 #[allow(dead_code)]
-const SEED_FEE_BPS: u16 = 2000; // 20%
+const SEED_FEE_BPS: u16 = 1000; // 10% (documentation; seed is the runtime remainder)
 const BURN_FEE_BPS: u16 = 1000; // 10%
 
 // Timer constants
-const BASE_TIME_EXTENSION: i64 = 300; // 5 minutes (first-entry deadline)
+const BASE_TIME_EXTENSION: i64 = 180; // 3 minutes (first-entry deadline)
 const MIN_TIME_EXTENSION: i64 = 5; // 5 seconds
-const DECAY_RATE_BPS: u16 = 500; // 5% decay per entry
+const DECAY_RATE_BPS: u16 = 1200; // 12% decay per entry
 const MAX_MINT_DECIMALS: u8 = 9;
 
 // Compile-time assertions on invariants
-const _: () = assert!(WINNER_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS == 10000);
+const _: () = assert!(WINNER_FEE_BPS + POOL_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS == 10000);
 const _: () = assert!(BASE_TIME_EXTENSION > 0);
 const _: () = assert!(MIN_TIME_EXTENSION > 0);
 const _: () = assert!(BASE_TIME_EXTENSION >= MIN_TIME_EXTENSION);
@@ -127,7 +130,7 @@ fn is_allowed_mint_extension(extension: ExtensionType) -> bool {
 /// Computes the countdown timer reset for the given entry count.
 /// Uses iterative integer math to avoid overflow.
 pub fn calc_time_extension(entries: u64) -> i64 {
-    if entries >= 150 {
+    if entries >= 40 {
         return MIN_TIME_EXTENSION;
     }
     let mut result: u128 = BASE_TIME_EXTENSION as u128;
@@ -880,4 +883,22 @@ pub enum GameError {
     OperatorCosignersMustDiffer,
     #[msg("Token-2022 mint has unsupported transfer-affecting extensions")]
     UnsupportedMintExtension,
+}
+
+#[cfg(test)]
+mod pacing_tests {
+    use super::*;
+    #[test]
+    fn timer_hits_floor_by_entry_30() {
+        assert_eq!(calc_time_extension(0), 180);        // no decay applied at entry 0
+        assert!(calc_time_extension(1) < 180);
+        assert_eq!(calc_time_extension(40), MIN_TIME_EXTENSION); // cap short-circuit
+        // floor reached in the high-20s and stays there
+        assert_eq!(calc_time_extension(30), MIN_TIME_EXTENSION);
+        assert_eq!(calc_time_extension(200), MIN_TIME_EXTENSION);
+    }
+    #[test]
+    fn split_bps_sum_to_10000() {
+        assert_eq!(WINNER_FEE_BPS as u32 + POOL_FEE_BPS as u32 + SEED_FEE_BPS as u32 + BURN_FEE_BPS as u32, 10000);
+    }
 }
