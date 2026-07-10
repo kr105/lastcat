@@ -141,6 +141,51 @@ pub fn calc_time_extension(entries: u64) -> i64 {
     std::cmp::max(MIN_TIME_EXTENSION, result as i64)
 }
 
+// ── Held-time board ─────────────────────────────────────────────────────────
+
+pub const MAX_HELD_SLOTS: usize = 6;
+
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, InitSpace, PartialEq)]
+pub struct HeldEntry {
+    pub player: Pubkey,
+    pub held_seconds: u64,
+}
+
+/// Accumulate `held` for `player` in the bounded top board, no duplicate pubkeys.
+pub fn board_credit(top: &mut [HeldEntry; MAX_HELD_SLOTS], player: Pubkey, held: u64) {
+    if held == 0 { return; }
+    for e in top.iter_mut() {
+        if e.player == player {
+            e.held_seconds = e.held_seconds.saturating_add(held);
+            return;
+        }
+    }
+    // player absent: replace the smallest slot iff we beat it (empty slots hold 0).
+    let mut min_i = 0usize;
+    for i in 1..MAX_HELD_SLOTS {
+        if top[i].held_seconds < top[min_i].held_seconds { min_i = i; }
+    }
+    if held > top[min_i].held_seconds {
+        top[min_i] = HeldEntry { player, held_seconds: held };
+    }
+}
+
+/// Eligible payout set: exclude winner/default/zero; sort held DESC, pubkey ASC; take 5.
+pub fn eligible_top5(top: &[HeldEntry; MAX_HELD_SLOTS], winner: Pubkey) -> Vec<HeldEntry> {
+    let mut v: Vec<HeldEntry> = top
+        .iter()
+        .copied()
+        .filter(|e| e.player != winner && e.player != Pubkey::default() && e.held_seconds > 0)
+        .collect();
+    v.sort_by(|a, b| {
+        b.held_seconds
+            .cmp(&a.held_seconds)
+            .then_with(|| a.player.to_bytes().cmp(&b.player.to_bytes()))
+    });
+    v.truncate(5);
+    v
+}
+
 // ── Program ─────────────────────────────────────────────────────────────────
 
 #[program]
@@ -799,6 +844,15 @@ pub struct GameState {
     pub seed_vault_bump: u8, // 1
 }
 
+#[account]
+#[derive(InitSpace)]
+pub struct RoundStats {
+    pub round: u64,
+    pub last_entry_ts: i64,
+    pub top: [HeldEntry; MAX_HELD_SLOTS],
+    pub bump: u8,
+}
+
 // ── Events ──────────────────────────────────────────────────────────────────
 
 #[event]
@@ -829,6 +883,15 @@ pub struct RoundStarted {
     pub round: u64,
     pub starting_pot_amount: u64,
     pub seed_vault_remaining: u64,
+}
+
+#[event]
+pub struct HeldTimePoolPaid {
+    pub round: u64,
+    pub player: Pubkey,
+    pub recipient_ata: Pubkey,
+    pub amount: u64,
+    pub held_seconds: u64,
 }
 
 // ── Errors ──────────────────────────────────────────────────────────────────
@@ -883,6 +946,12 @@ pub enum GameError {
     OperatorCosignersMustDiffer,
     #[msg("Token-2022 mint has unsupported transfer-affecting extensions")]
     UnsupportedMintExtension,
+    #[msg("Wrong number of pool recipient accounts")]
+    PoolRecipientCountMismatch,
+    #[msg("Pool recipient is not the eligible holder's associated token account")]
+    PoolRecipientMismatch,
+    #[msg("RoundStats is stale (round mismatch)")]
+    RoundStatsStale,
 }
 
 #[cfg(test)]
@@ -900,5 +969,49 @@ mod pacing_tests {
     #[test]
     fn split_bps_sum_to_10000() {
         assert_eq!(WINNER_FEE_BPS as u32 + POOL_FEE_BPS as u32 + SEED_FEE_BPS as u32 + BURN_FEE_BPS as u32, 10000);
+    }
+
+    fn pk(n: u8) -> Pubkey { let mut b = [0u8; 32]; b[0] = n; Pubkey::new_from_array(b) }
+
+    #[test]
+    fn board_credit_accumulates_no_duplicates() {
+        let mut top = [HeldEntry::default(); MAX_HELD_SLOTS];
+        board_credit(&mut top, pk(1), 10);
+        board_credit(&mut top, pk(1), 5);            // same player accumulates
+        let count = top.iter().filter(|e| e.player == pk(1)).count();
+        assert_eq!(count, 1);
+        assert_eq!(top.iter().find(|e| e.player == pk(1)).unwrap().held_seconds, 15);
+    }
+
+    #[test]
+    fn board_credit_keeps_largest_when_full() {
+        let mut top = [HeldEntry::default(); MAX_HELD_SLOTS];
+        for i in 1..=6u8 { board_credit(&mut top, pk(i), i as u64); } // 1..6 fill board
+        board_credit(&mut top, pk(9), 100);          // beats smallest (1) -> replaces
+        assert!(top.iter().any(|e| e.player == pk(9) && e.held_seconds == 100));
+        assert!(!top.iter().any(|e| e.player == pk(1))); // pk(1) evicted
+        board_credit(&mut top, pk(10), 1);           // does not beat smallest (2) -> dropped
+        assert!(!top.iter().any(|e| e.player == pk(10)));
+    }
+
+    #[test]
+    fn eligible_top5_sorts_excludes_winner_and_ties_by_pubkey() {
+        let mut top = [HeldEntry::default(); MAX_HELD_SLOTS];
+        for i in 1..=6u8 { board_credit(&mut top, pk(i), 10); } // all tie at 10
+        let winner = pk(3);
+        let elig = eligible_top5(&top, winner);
+        assert_eq!(elig.len(), 5);                    // 6 minus winner
+        assert!(!elig.iter().any(|e| e.player == winner));
+        // ties broken by pubkey asc -> pk(1),pk(2),pk(4),pk(5),pk(6)
+        assert_eq!(elig[0].player, pk(1));
+        assert_eq!(elig[4].player, pk(6));
+    }
+
+    #[test]
+    fn eligible_top5_drops_zero_and_default() {
+        let mut top = [HeldEntry::default(); MAX_HELD_SLOTS];
+        board_credit(&mut top, pk(1), 5);
+        let elig = eligible_top5(&top, Pubkey::default());
+        assert_eq!(elig.len(), 1);                    // only pk(1); empty/zero slots excluded
     }
 }
