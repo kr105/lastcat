@@ -25,6 +25,7 @@ import { getConnection } from './connection';
 import {
 	API_BASE,
 	findGameStatePDA,
+	findRoundStatsPDA,
 	findSeedVaultPDA,
 	findVaultPDA,
 	PROGRAM_ID
@@ -32,6 +33,7 @@ import {
 import {
 	decodeEventsFromLogs,
 	decodeGameState,
+	decodeRoundStats,
 	type DecodedEvent,
 	type DecodedGameState
 } from './coder';
@@ -39,6 +41,7 @@ import { gameStore } from '$lib/stores/game';
 import { feedStore } from '$lib/stores/feed';
 import { historyStore } from '$lib/stores/history';
 import { settlementStore } from '$lib/stores/settlement';
+import { roundStatsStore } from '$lib/stores/roundStats';
 import type { FeedEntry, GameState } from '$lib/types';
 
 // ── DecodedGameState → frontend GameState adapter ──────────────────────────
@@ -100,16 +103,18 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 	const [gameStatePDA] = findGameStatePDA();
 	const [vaultPDA] = findVaultPDA(gameStatePDA);
 	const [seedVaultPDA] = findSeedVaultPDA(gameStatePDA);
+	const [roundStatsPDA] = findRoundStatsPDA(gameStatePDA);
 
 	// 1. Prime the state with ONE getMultipleAccounts call covering the
-	//    gameState PDA, vault ATA and seed vault ATA. Previously this
-	//    was 3 separate calls (getAccountInfo + 2× getTokenAccountBalance)
-	//    which burned 3× the RPC budget during first paint. The coder
-	//    already knows how to parse each account, so batching is free.
+	//    gameState PDA, vault ATA, seed vault ATA and the round_stats PDA.
+	//    Previously this was 3 separate calls (getAccountInfo +
+	//    2× getTokenAccountBalance) which burned 3× the RPC budget during
+	//    first paint. The coder already knows how to parse each account,
+	//    so batching is free.
 	let bootstrapRound: number | null = null;
 	try {
 		const infos = await conn.getMultipleAccountsInfo(
-			[gameStatePDA, vaultPDA, seedVaultPDA],
+			[gameStatePDA, vaultPDA, seedVaultPDA, roundStatsPDA],
 			'confirmed'
 		);
 
@@ -136,6 +141,17 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 		if (seedVaultInfo?.data && seedVaultInfo.data.length >= 72) {
 			const amount = Buffer.from(seedVaultInfo.data).readBigUInt64LE(64);
 			gameStore.setSeedVaultBalance(Number(amount));
+		}
+
+		const roundStatsInfo = infos[3];
+		if (roundStatsInfo?.data) {
+			try {
+				roundStatsStore.set(decodeRoundStats(Buffer.from(roundStatsInfo.data)));
+			} catch {
+				roundStatsStore.set(null);
+			}
+		} else {
+			roundStatsStore.set(null);
 		}
 	} catch (err) {
 		gameStore.setError(err instanceof Error ? err.message : 'Failed to load GameState');
@@ -209,6 +225,19 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 		'confirmed'
 	);
 
+	const roundStatsSub = conn.onAccountChange(
+		roundStatsPDA,
+		(acc) => {
+			try {
+				roundStatsStore.set(decodeRoundStats(Buffer.from(acc.data)));
+			} catch (err) {
+				console.error('RoundStats decode failed:', err);
+				roundStatsStore.set(null); // consistent with the bootstrap path
+			}
+		},
+		'confirmed'
+	);
+
 	// 4. Subscribe to vault balances. Use the token program layout. we
 	//    only need the `amount` field at offset 64 (u64 LE).
 	const subscribeVault = (pk: PublicKey, apply: (amount: number) => void): number =>
@@ -271,6 +300,7 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 		teardown: async () => {
 			try {
 				await conn.removeAccountChangeListener(gameStateSub);
+				await conn.removeAccountChangeListener(roundStatsSub);
 				await conn.removeAccountChangeListener(vaultSub);
 				await conn.removeAccountChangeListener(seedVaultSub);
 				await conn.removeOnLogsListener(logsSub);
