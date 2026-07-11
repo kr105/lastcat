@@ -13,7 +13,7 @@ everything from scratch, and reason about what each step costs and why.
 | Neon Postgres | `lastcat` DB on `ep-xxx.eastus2.azure.neon.tech` | `backend/db/migrations/0001_init.sql` |
 | API worker | `api.lastcat.gg` (Cloudflare Worker `lastcat-api-mainnet`) | `backend/api/` |
 | Indexer + settlement bot | Railway project `lastcat-mainnet`, service `lastcat-indexer-mainnet` | `backend/indexer/` |
-| Frontend | `lastcat.gg` (Cloudflare Pages project `lastcat`) | `app/` |
+| Frontend | `lastcatstanding.net` (Cloudflare Pages project `lastcatstanding`, branch `main`, **not** git-connected → deploy manually with `wrangler pages deploy`) | `app/` |
 | Operator keypairs | `ops/keys/*.json` (gitignored) + Desktop backup folder | Local + encrypted backup |
 
 ## Keys and their roles
@@ -547,16 +547,62 @@ The program is upgradeable. To push a new version:
 
 ```
 anchor build
+```
+
+**Critical: pass the program ADDRESS to `--program-id`, not the
+keypair in `target/deploy/`.** `anchor build` (re)generates
+`target/deploy/last_cat_standing-keypair.json` as a throwaway keypair
+whose pubkey is NOT the mainnet program id — the real program keypair
+only lives in the Desktop backup. Passing that keypair makes
+`solana program deploy` create a brand-new junk program at *its*
+address and never touch `9MNa…` (the deploy output's `Program Id:`
+line will show the wrong address). An upgrade needs only the program
+address plus the upgrade authority:
+
+```
 solana program deploy \
   --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME \
   --keypair ops/keys/operator-primary.json \
-  --program-id target/deploy/last_cat_standing-keypair.json \
+  --program-id 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 \
+  --upgrade-authority ops/keys/operator-primary.json \
   target/deploy/last_cat_standing.so
 ```
 
+**If the binary grew past the allocated ProgramData size, extend
+first** or the upgrade fails. Compare the new `.so` size to the current
+`Data Length` from `solana program show 9MNaoNo… -k
+ops/keys/operator-primary.json`; if the `.so` is larger:
+
+```
+solana program extend 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 <extra_bytes> \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME -k ops/keys/operator-primary.json
+```
+
+(The 2026-07 pacing+pool upgrade was 446080 bytes vs a 399192-byte
+ProgramData — it needed `extend … 50000` before the deploy.)
+
 Cost is proportional to the size delta. Same-size or smaller redeploys
 are effectively free (just the tx fee). Growing the binary pays the
-rent difference.
+extend rent (permanent); the deploy buffer rent is refunded when the
+deploy completes.
+
+**Verify the upgrade landed on `9MNa…`** by dumping and comparing:
+
+```
+solana program dump 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 /tmp/onchain.so --url <mainnet>
+cmp <(head -c "$(wc -c < target/deploy/last_cat_standing.so)" /tmp/onchain.so) \
+    target/deploy/last_cat_standing.so && echo "on-chain == built .so"
+```
+
+**If you did accidentally deploy a junk program**, close it to reclaim
+the ~3 SOL of ProgramData rent (operator-primary is its authority):
+
+```
+solana program close <JUNK_PROGRAM_ID> \
+  --recipient AjZgcsNNgq1kH6HL7otNQiVhXFtHUievHUmrdv6aVtif \
+  --authority ops/keys/operator-primary.json --bypass-warning \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME
+```
 
 **Upgrade that changes `OFFICIAL_MINT`:** between `solana program
 deploy` (which loads the new binary) and `ops/scripts/mainnet-init.ts`
@@ -680,13 +726,27 @@ the binary before shipping it.
 
 ### 4. Deploy the program
 
+Use the corrected upgrade command from "Future upgrades" above — pass
+the program **address** (not the `target/deploy` keypair, which is a
+throwaway that would deploy a junk program), add `--upgrade-authority`,
+and `extend` first because this upgrade grows the binary
+(446080 bytes) past the pre-upgrade ProgramData `Data Length`:
+
 ```
+# extend once (skip if on-chain Data Length already >= new .so size)
+solana program extend 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 50000 \
+  --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME -k ops/keys/operator-primary.json
+
 solana program deploy \
   --url https://mainnet.helius-rpc.com/?api-key=REPLACE_ME \
   --keypair ops/keys/operator-primary.json \
-  --program-id target/deploy/last_cat_standing-keypair.json \
+  --program-id 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 \
+  --upgrade-authority ops/keys/operator-primary.json \
   target/deploy/last_cat_standing.so
 ```
+
+Confirm the deploy output's `Program Id:` is `9MNa…` (not a junk
+address) and dump-and-compare to verify (see "Future upgrades").
 
 **No re-init.** `GameState`'s on-chain layout is unchanged by this
 upgrade — do not run `mainnet-init.ts` or any re-initialization step.
