@@ -32,7 +32,8 @@ import {
 	PROGRAM_ID,
 	TOKEN_MINT,
 	findGameStatePDA,
-	findVaultPDA
+	findVaultPDA,
+	findRoundStatsPDA
 } from './constants';
 import { getConnection } from './connection';
 import { walletStore } from '$lib/stores/wallet';
@@ -120,10 +121,7 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	const conn = getConnection();
 	const [gameStatePDA] = findGameStatePDA();
 	const [vaultPDA] = findVaultPDA(gameStatePDA);
-	const [roundStatsPDA] = PublicKey.findProgramAddressSync(
-		[Buffer.from('round_stats'), gameStatePDA.toBuffer()],
-		PROGRAM_ID
-	);
+	const [roundStatsPDA] = findRoundStatsPDA(gameStatePDA);
 	// ATA derivation includes the token program id in its seeds, so
 	// token-classic and Token-2022 ATAs live at different addresses for
 	// the same (mint, owner). We pick whichever program actually owns

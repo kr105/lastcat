@@ -101,3 +101,10 @@ export function findSeedVaultPDA(gameState: PublicKey): [PublicKey, number] {
 		PROGRAM_ID
 	);
 }
+
+export function findRoundStatsPDA(gameState: PublicKey): [PublicKey, number] {
+	return PublicKey.findProgramAddressSync(
+		[Buffer.from('round_stats'), gameState.toBuffer()],
+		PROGRAM_ID
+	);
+}
