@@ -194,6 +194,45 @@ export function decodeGameState(data: Buffer): DecodedGameState {
 	};
 }
 
+// ── RoundStats decoder ─────────────────────────────────────────────────────
+
+const ROUND_STATS_DISCRIMINATOR = Uint8Array.from([
+	67, 46, 30, 152, 4, 237, 111, 193
+]);
+
+export interface DecodedHeldEntry {
+	player: PublicKey;
+	heldSeconds: bigint;
+}
+
+export interface DecodedRoundStats {
+	round: bigint;
+	lastEntryTs: bigint;
+	top: DecodedHeldEntry[]; // always length 6 (fixed on-chain array)
+	bump: number;
+}
+
+/**
+ * Decode a `RoundStats` account buffer. Throws on discriminator
+ * mismatch so a wrong/foreign account fails loud instead of yielding
+ * garbage held-time rows. Layout mirrors programs/last-cat-standing:
+ * round u64, last_entry_ts i64, top [HeldEntry;6], bump u8.
+ */
+export function decodeRoundStats(data: Buffer): DecodedRoundStats {
+	if (!matchesDiscriminator(data, ROUND_STATS_DISCRIMINATOR)) {
+		throw new Error('RoundStats discriminator mismatch. wrong account?');
+	}
+	const r = new Reader(data.subarray(8));
+	const round = r.u64();
+	const lastEntryTs = r.i64();
+	const top: DecodedHeldEntry[] = [];
+	for (let i = 0; i < 6; i++) {
+		top.push({ player: r.pubkey(), heldSeconds: r.u64() });
+	}
+	const bump = r.u8();
+	return { round, lastEntryTs, top, bump };
+}
+
 // ── Event decoder ──────────────────────────────────────────────────────────
 
 function decodeKeyPurchased(body: Buffer): KeyPurchasedEvent {
