@@ -2182,17 +2182,29 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       expect(WINNER_FEE_BPS + POOL_FEE_BPS + SEED_FEE_BPS + BURN_FEE_BPS).to.equal(10000);
     });
 
-    it("remainder pattern: winner + burn + seed = bal exactly, dust → seed", () => {
+    it("remainder pattern: winner + pool + burn + seed = bal exactly, all dust → seed", () => {
       for (const bal of [
         1, 3, 7, 11, 100, 999, 10001, 1_000_000_000, 999_999_999_999,
       ]) {
         const winner = Math.floor((bal * WINNER_FEE_BPS) / 10000);
         const burn = Math.floor((bal * BURN_FEE_BPS) / 10000);
-        const seed = bal - winner - burn;
-        expect(winner).to.be.at.least(0);
-        expect(burn).to.be.at.least(0);
-        expect(seed).to.be.at.least(0);
-        expect(winner + burn + seed).to.equal(bal);
+        // pool_cut is the 20% budget; the runtime distributes anywhere
+        // from 0 (no eligible holders) up to pool_cut (fully paid), and
+        // any share-rounding dust below pool_cut rolls into seed. The
+        // remainder invariant must hold for EVERY pool_distributed in
+        // that range, not just the endpoints.
+        const poolCut = Math.floor((bal * POOL_FEE_BPS) / 10000);
+        const candidates = [0, Math.floor(poolCut / 2), poolCut];
+        for (const poolDistributed of candidates) {
+          // Mirrors claim_pot: seed_cut = bal - winner - burn - pool.
+          const seed = bal - winner - burn - poolDistributed;
+          expect(winner).to.be.at.least(0);
+          expect(burn).to.be.at.least(0);
+          expect(poolDistributed).to.be.at.least(0);
+          expect(poolDistributed).to.be.at.most(poolCut);
+          expect(seed).to.be.at.least(0);
+          expect(winner + poolDistributed + burn + seed).to.equal(bal);
+        }
       }
     });
   });

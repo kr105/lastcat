@@ -54,7 +54,8 @@
 	})());
 
 	// Retry the indexer load while we're settled but neither source
-	// has a row yet. Same pattern as RoundOverBanner.svelte.
+	// has a row yet. Same retry-until-loaded pattern the round-end
+	// screen uses.
 	let retryTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (!settled || settledView) {

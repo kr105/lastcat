@@ -58,9 +58,9 @@ const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgB
 // the next round as seed, 10% is burned (real SPL supply reduction).
 // SEED_FEE_BPS is documentation + a compile-time sanity assertion; the
 // runtime derives seed_cut as the remainder so rounding dust never gets
-// stuck in the game vault and is never burned. Today that remainder is
-// `vault - winner_cut - burn_cut`; task A5 adds the `- pool_distributed`
-// term when the held-time pool is wired into claim_pot.
+// stuck in the game vault and is never burned. That remainder is
+// `vault - winner_cut - burn_cut - pool_distributed`, so seed also
+// absorbs any held-time-pool rounding dust.
 const WINNER_FEE_BPS: u16 = 6000; // 60%
 const POOL_FEE_BPS: u16 = 2000; // 20% held-time pool (new)
 #[allow(dead_code)]
