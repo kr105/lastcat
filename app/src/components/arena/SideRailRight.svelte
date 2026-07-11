@@ -3,6 +3,7 @@
 	import { uniquePlayerCount } from '$lib/stores/feed';
 	import { formatTokenAmountFull } from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
+	import CrownPillar from './CrownPillar.svelte';
 </script>
 
 {#if $isActive}
@@ -20,6 +21,7 @@
 		<div class="rail-value">{formatTokenAmountFull($seedAmount, DECIMALS)}</div>
 	</div>
 </div>
+<CrownPillar />
 {/if}
 
 <style>
