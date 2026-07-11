@@ -112,15 +112,19 @@ export function createTelegramNotifier(
     async onRoundWon(ev, txSignature) {
       const winner = shortAddr(ev.winner);
       const payout = formatCat(ev.winnerPayout);
-      const seed = formatCat(ev.seedAmount);
+      const heldTimePool = formatCat(
+        ev.finalPot - ev.winnerPayout - ev.seedCut - ev.burnCut,
+      );
+      const seed = formatCat(ev.seedCut);
       const entries = ev.totalEntries.toString();
       await sendRaw(
         [
           `👑 <b>Round ${ev.round} · winner.</b>`,
           ``,
           `Winner · <code>${winner}</code>`,
-          `Payout · <b>${payout} $CATCOIN</b> (70%)`,
-          `Next round seed · ${seed} $CATCOIN (20%)`,
+          `Payout · <b>${payout} $CATCOIN</b> (60%)`,
+          `Held-time pool · ${heldTimePool} $CATCOIN (up to 20%)`,
+          `Next round seed · ${seed} $CATCOIN (10%)`,
           `🔥 Burned · ${formatCat(ev.burnCut)} $CATCOIN (10%)`,
           `Total entries · ${entries}`,
           ``,

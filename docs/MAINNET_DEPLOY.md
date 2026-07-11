@@ -331,12 +331,26 @@ Expect:
 
 ### What happens on-chain
 
-Every round, `claim_pot` splits the pot 70 / 20 / 10: 70% to the winner, 20% into `seed_vault`, 10% burned. The 20% seed cut rolls into `seed_vault` so the next round has an
-initial pot. If the settled pot was small enough that 20% of it is
-below `min_buy` (1000 $CATCOIN), the seed balance drops under the
-threshold. `start_round` then fails with
-`InsufficientSeedToStart` on every attempt until `seed_vault` is
-topped up.
+Every round, `claim_pot` splits the settled pot 60 / 20 / 10 / 10:
+60% to the winner, up to 20% to the held-time incentive pool (paid to
+the top-5 longest holders), 10% burned, and the rest rolls into
+`seed_vault` as this round's seed cut. Seed is a **runtime
+remainder**, not a fixed percentage — it absorbs rounding dust and
+whatever the held-time pool did not distribute, so it is often a bit
+above 10% and never gets stranded.
+
+`start_round` retains a permanent `min_buy` floor in `seed_vault`: it
+only ever moves the balance *above* `min_buy` into the new round's
+pot, always leaving at least `min_buy` behind. `claim_pot` only adds
+to `seed_vault` on top of that floor, never below it. Net effect: the
+stall this section originally documented — a small round's seed cut
+leaving `seed_vault` under `min_buy`, so `start_round` fails with
+`InsufficientSeedToStart` on every attempt until a manual top-up —
+**can no longer happen from normal round play** post the "Pacing +
+incentive upgrade" below. The rest of this section is kept as
+reference: the top-up mechanics still apply if you need to raise the
+floor manually (e.g. the bootstrap step in that upgrade's runbook) or
+recover from an operational anomaly.
 
 The scheduler respects this. At each configured slot (T+0 of
 `SCHEDULED_STARTS_UTC`, UTC) it checks `seed_vault.amount` and, if
