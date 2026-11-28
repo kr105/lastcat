@@ -93,7 +93,6 @@ select:focus-visible {
 
 .text-gold { color: var(--accent-gold); }
 .text-cyan { color: var(--accent-cyan); }
-.text-red { color: var(--critical-red); }
 
 /* ── Animations ────────────────────────────────────────────────────────── */
 
@@ -106,11 +105,6 @@ select:focus-visible {
 	0%, 100% { transform: translateX(0); }
 	10%, 30%, 50%, 70%, 90% { transform: translateX(-2px); }
 	20%, 40%, 60%, 80% { transform: translateX(2px); }
-}
-
-@keyframes shimmer {
-	0% { background-position: -200% 0; }
-	100% { background-position: 200% 0; }
 }
 
 @keyframes slideInRight {
@@ -128,11 +122,6 @@ select:focus-visible {
 	to { opacity: 1; }
 }
 
-@keyframes confettiDrop {
-	0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
-	100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
-}
-
 @keyframes pulseRing {
 	0% { transform: translate(-50%, -50%) scale(1); opacity: 0.5; }
 	100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
@@ -144,7 +133,6 @@ select:focus-visible {
 	100% { transform: scale(1); }
 }
 
-.animate-shake { animation: shake 0.5s ease-in-out infinite; }
 .animate-slide-in { animation: slideInRight 0.3s ease-out; }
 .animate-scale-in { animation: scaleIn 0.3s ease-out; }
 .animate-fade-in { animation: fadeIn 0.3s ease-out; }

@@ -5,15 +5,15 @@ import { writable } from 'svelte/store';
  *
  * The RoundEndScreen uses this to flip its payout phase from
  * "processing" to "confirmed" when the cranker's `claim_pot` lands
- * on-chain for the round that just ended. Without this store the
- * screen falls back to a 10 s timeout that shows a "cranker offline"
- * warning (see RoundEndScreen.svelte for the detection logic).
+ * on-chain for the round that just ended. If no settlement arrives
+ * within 10 s, the screen shows a "cranker offline" warning (see
+ * RoundEndScreen.svelte for the detection logic).
  */
 
 export interface SettlementRecord {
 	round: number;
 	winner: string; // base58
-	winnerPayout: number; // lamports
+	winnerPayout: number; // token base units
 	seedAmount: number;
 	finalPot: number;
 	seedCut: number;
@@ -32,10 +32,9 @@ export const settlementStore = {
 
 	/**
 	 * Record a RoundWon event. Called from the WS log subscription in
-	 * `subscription.ts`. Later events overwrite earlier ones: the only
-	 * caller that reads this store is the RoundEndScreen, which cares
-	 * about the most-recent settlement for the round it's currently
-	 * displaying.
+	 * `subscription.ts`. Later events overwrite earlier ones: readers
+	 * (RoundEndScreen, Flag, the arena page) only care about the most
+	 * recent settlement and match it against the round they display.
 	 */
 	record(record: SettlementRecord): void {
 		set(record);

@@ -13,15 +13,17 @@ const config = {
 			precompress: false,
 			strict: true
 		}),
-		// CSP via SvelteKit auto-hashing. In 'auto' mode, SvelteKit computes
-		// SHA-256 hashes for its own inline scripts and styles at build time
-		// and emits them inside a meta http-equiv tag. Doing this via the
-		// _headers file would force us to allow 'unsafe-inline'.
+		// CSP via SvelteKit auto-hashing. In 'auto' mode on prerendered
+		// pages, SvelteKit hashes its inline bootstrap script at build time
+		// and emits the policy in a <meta http-equiv> tag. Doing this via
+		// the _headers file would force us to allow 'unsafe-inline' for
+		// scripts. A meta CSP cannot carry frame-ancestors; framing is
+		// blocked by X-Frame-Options in static/_headers instead.
 		//
 		// connect-src covers: the lastcat API worker, Helius (mainnet and
 		// devnet), public Solana RPCs, and WebSocket variants of each.
-		// Wallet adapters (Phantom, Backpack, Solflare) communicate through
-		// window.postMessage and do not require any CSP allowance.
+		// Extension wallets (Phantom, Backpack, Solflare) talk to the page
+		// through window.postMessage and need no CSP allowance.
 		//
 		// Cloudflare Web Analytics: Pages auto-injects a beacon script from
 		// static.cloudflareinsights.com that reports back to
@@ -29,9 +31,9 @@ const config = {
 		// script is blocked by script-src.
 		//
 		// PostHog: product analytics + autocapture + error tracking.
-		// Serves its JS from us-assets.i.posthog.com and ingests events
-		// at us.i.posthog.com. Loaded via dynamic import at runtime, so
-		// needs both script-src and connect-src.
+		// The SDK itself is bundled, but it lazy-loads extension scripts
+		// (exception autocapture etc.) from us-assets.i.posthog.com and
+		// sends events to us.i.posthog.com, so both hosts are allowed.
 		csp: {
 			mode: 'auto',
 			directives: {
@@ -60,7 +62,6 @@ const config = {
 					'https://us-assets.i.posthog.com'
 				],
 				'worker-src': ["'self'", 'blob:'],
-				'frame-ancestors': ["'none'"],
 				'base-uri': ["'self'"],
 				'form-action': ["'self'"],
 				'object-src': ["'none'"]

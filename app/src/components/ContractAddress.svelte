@@ -59,7 +59,7 @@
 			aria-label="View on DexScreener"
 			onclick={() => track('trade_link_click', { platform: 'dexscreener' })}
 		>
-			<img src="/icons/trade/dexscreener.png" alt="DexScreener" class="trade-icon invert-on-dark" />
+			<img src="/icons/trade/dexscreener.png" alt="DexScreener" class="trade-icon" />
 			<span class="trade-name">DexScreener</span>
 		</a>
 		<a
@@ -144,7 +144,6 @@
 		font-weight: 700;
 		letter-spacing: 0.5px;
 		color: var(--accent-cyan);
-		padding-left: 4px;
 		border-left: 1px solid var(--surface-border);
 		margin-left: 4px;
 		padding-left: 12px;
@@ -201,14 +200,6 @@
 		height: 18px;
 		border-radius: 4px;
 		object-fit: cover;
-	}
-
-	/* DexScreener's official logo is a white wordmark on transparent,
-	   which disappears on dark backgrounds. No invert needed when the
-	   source is already white, but keeping the class in case the asset
-	   changes. */
-	.trade-icon.invert-on-dark {
-		background: transparent;
 	}
 
 	.trade-name {

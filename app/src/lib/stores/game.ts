@@ -59,10 +59,9 @@ export const isActive = derived(
   ($g) => $g.gameState?.isActive ?? false
 );
 // True once we've received at least one GameState from the chain.
-// Components that render end-of-round states (RoundEndScreen) must
-// gate on this, otherwise the initial loading
-// snapshot (isActive=false, round=0, pot=0) trips the "settled"
-// branch and shows "ROUND 0 OVER" before we ever fetched data.
+// Flag.svelte gates its "settled" branch on this; otherwise the initial
+// loading snapshot (isActive=false, round=0, pot=0) would render
+// "ROUND 0 OVER" before any data arrives.
 export const hasGameState = derived(
   gameStore,
   ($g) => $g.gameState !== null

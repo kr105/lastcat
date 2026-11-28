@@ -8,12 +8,11 @@
 	import Footer from '../components/Footer.svelte';
 	import Navbar from '../components/Navbar.svelte';
 
-	// Lazy-load the history once so the landing has real numbers in
-	// the teaser and the winners list. The layout gate skips this on
-	// the live wiring path; here we trigger it explicitly with a
-	// one-shot REST call (history.load is REST, not WebSocket).
+	// The landing does not boot the live data layer, so it fetches round
+	// history (REST) itself for the teaser and the winners list.
+	let loaded = $state(false);
 	onMount(() => {
-		historyStore.load().catch(() => {});
+		void historyStore.load().finally(() => (loaded = true));
 	});
 
 	let recent3 = $derived($historyStore.rounds.slice(0, 3));
@@ -36,7 +35,15 @@
 		<section class="winners">
 			<h2 class="winners-title">Last winners</h2>
 			{#if recent3.length === 0}
-				<div class="winners-empty">Loading recent rounds...</div>
+				<div class="winners-empty">
+					{#if $historyStore.error}
+						Couldn't load recent rounds. Try again in a moment.
+					{:else if !loaded || $historyStore.loading}
+						Loading recent rounds...
+					{:else}
+						No rounds finished yet.
+					{/if}
+				</div>
 			{:else}
 				<ul class="winners-list">
 					{#each recent3 as r}

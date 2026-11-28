@@ -1,16 +1,19 @@
 /**
  * Hand-rolled Borsh decoders for the on-chain GameState and RoundStats
- * accounts and the three Anchor #[event] structs emitted by the program.
+ * accounts and three of the program's four Anchor #[event] structs
+ * (KeyPurchased, RoundStarted, RoundWon). HeldTimePoolPaid is emitted
+ * during claim_pot but nothing in the UI reads it, so it is skipped.
  *
  * Why hand-rolled instead of the Anchor IDL coder?
- *   - The full IDL is ~30KB and pulls in more Anchor surface than the
+ *   - The full IDL is ~25KB and pulls in more Anchor surface than the
  *     frontend actually uses. Decoding a handful of small structs by hand
  *     keeps the frontend bundle tight.
- *   - The layout is fully determined by the #[derive(InitSpace)] in
- *     programs/last-cat-standing/src/lib.rs. If that file changes in a
- *     way that shifts the layout, this file has to be updated in the
- *     same commit. The discriminators below will detect any mismatch
- *     by failing fast at runtime.
+ *   - The layout is the Borsh field order of the structs in
+ *     programs/last-cat-standing/src/lib.rs. A change there that shifts
+ *     the layout must be mirrored here in the same commit. The
+ *     discriminators only catch a wrong account or event type (they hash
+ *     the struct name), not a layout change; a payload shorter than the
+ *     expected layout fails with a buffer underrun.
  *
  * Canonical source of truth:
  *   programs/last-cat-standing/src/lib.rs (GameState, RoundStats,
@@ -136,15 +139,6 @@ class Reader {
 	bool(): boolean {
 		return this.u8() !== 0;
 	}
-
-	skip(n: number) {
-		this.need(n);
-		this.offset += n;
-	}
-
-	remaining(): number {
-		return this.buf.length - this.offset;
-	}
 }
 
 // ── Discriminator helpers ──────────────────────────────────────────────────
@@ -266,10 +260,9 @@ function decodeRoundWon(body: Buffer): RoundWonEvent {
 	const winnerPayout = r.u64();
 	const seedAmount = r.u64();
 	const totalEntries = r.u64();
-	const hasExtendedFields = r.remaining() >= 16;
-	const finalPot = hasExtendedFields ? r.u64() : winnerPayout + seedAmount;
-	const seedCut = hasExtendedFields ? r.u64() : seedAmount;
-	const burnCut = r.remaining() >= 8 ? r.u64() : 0n;
+	const finalPot = r.u64();
+	const seedCut = r.u64();
+	const burnCut = r.u64();
 
 	return {
 		kind: 'RoundWon',

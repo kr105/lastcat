@@ -46,7 +46,7 @@ describe('computeCrownBoard freshness gate', () => {
 });
 
 describe('computeCrownBoard king live segment guards', () => {
-	it('suppresses the king row when last_entry_ts is 0 with no prior held (no 56-year row)', () => {
+	it('suppresses the king row when last_entry_ts is 0 with no prior held (no ~54-year row)', () => {
 		const b = computeCrownBoard({
 			...base,
 			lastBuyer: pk(5),
@@ -55,7 +55,7 @@ describe('computeCrownBoard king live segment guards', () => {
 		});
 		expect(b.visible).toBe(true);
 		expect(b.rows.some((r) => r.isKing)).toBe(false);
-		expect(b.rows).toHaveLength(0); // renders "esperando al primer gato"
+		expect(b.rows).toHaveLength(0); // renders "waiting for the first cat"
 	});
 	it('shows the king from prior-reign held even when last_entry_ts is 0 (no live add)', () => {
 		const b = computeCrownBoard({

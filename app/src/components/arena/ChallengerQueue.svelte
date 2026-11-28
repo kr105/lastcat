@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { isSimMode } from '$lib/dev/sim';
 	import { recentFeed, feedLoading } from '$lib/stores/feed';
 	import { isActive, entryCount } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
@@ -9,10 +10,11 @@
 	import PubkeyAvatar from '../PubkeyAvatar.svelte';
 	import { fly } from 'svelte/transition';
 
-	let simMode = $derived(page.url.searchParams.get('sim') === '1');
+	let simMode = $derived(isSimMode(page.url));
 	let simYouKey = $state<string>('');
 	$effect(() => {
-		if (!simMode) return;
+		// Static DEV check so production bundles drop the simulator.
+		if (!import.meta.env.DEV || !simMode) return;
 		import('$lib/dev/simulate').then(({ SIM_YOU_KEY }) => {
 			simYouKey = SIM_YOU_KEY;
 		});
@@ -77,7 +79,7 @@
 		</div>
 	{:else}
 		<div class="queue">
-			{#each $recentFeed.slice(0, 7) as entry, i (entry.txSignature)}
+			{#each $recentFeed as entry, i (entry.txSignature)}
 				<button
 					type="button"
 					class="seat"
@@ -162,9 +164,7 @@
 		border-radius: 50%;
 		padding: 0;
 		cursor: pointer;
-		/* Older entries fade slightly so the visual weight follows the
-		   chronology (newest on the left is the most threatening). No
-		   vertical stagger; flat row reads cleaner on the painted bg. */
+		/* Older entries fade; the newest sits on the left. */
 		opacity: calc(1 - var(--rank) * 0.08);
 		transition: transform 0.2s ease-out, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
 		box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
@@ -175,8 +175,7 @@
 		opacity: 1;
 		transform: translateY(-2px);
 	}
-	/* Rank 0 is the current king. Slight scale-up + cyan accent so
-	   it stands out without slanting the rest of the row. */
+	/* Rank 0 is the current king: slight scale-up and accent border. */
 	.seat.head {
 		border-color: rgba(103, 232, 249, 0.5);
 		box-shadow:

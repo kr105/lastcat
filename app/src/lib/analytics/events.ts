@@ -3,10 +3,12 @@
  * `capture` call. Using a union type instead of free strings keeps
  * the dashboard clean (no typos, no fork of "wallet-connect" vs
  * "wallet_connect_click") and makes it easy to find every callsite
- * when we want to deprecate or rename an event.
+ * when an event is renamed or retired.
  *
- * All events are fire-and-forget: any failure (PostHog not loaded,
- * ad-blocker, SSR context) silently no-ops.
+ * The PostHog instance is handed over by init.ts once it has loaded.
+ * Events tracked before that are buffered (bounded) and flushed on
+ * attach; if analytics is disabled (no key, or init failed) the buffer
+ * is dropped and later calls no-op.
  */
 
 export type AnalyticsEvent =
@@ -38,20 +40,44 @@ export type AnalyticsEvent =
 
 type EventProps = Record<string, string | number | boolean | null | undefined>;
 
-/**
- * Send an event to PostHog. Safe to call from anywhere, including
- * SSR (no-op) and before analytics init (queued internally).
- */
-export function track(event: AnalyticsEvent, props?: EventProps): void {
-	if (typeof window === "undefined") return;
-	// Dynamic require so we never pull posthog-js into the SSR bundle.
-	// posthog-js attaches itself to `window.posthog` on init, so we can
-	// safely read it without another dynamic import on every event.
-	const ph = (window as unknown as { posthog?: { capture: (e: string, p?: EventProps) => void } }).posthog;
-	if (!ph || typeof ph.capture !== "function") return;
+export interface AnalyticsClient {
+	capture: (event: string, props?: EventProps) => unknown;
+}
+
+const MAX_PENDING = 50;
+
+let client: AnalyticsClient | null = null;
+let disabled = false;
+let pending: Array<[AnalyticsEvent, EventProps | undefined]> = [];
+
+function send(c: AnalyticsClient, event: AnalyticsEvent, props?: EventProps): void {
 	try {
-		ph.capture(event, props);
+		c.capture(event, props);
 	} catch {
-		// ad-blocker, network error, etc.: swallow.
+		// Analytics must never break gameplay.
 	}
+}
+
+/** Called by init.ts once PostHog is initialized. Flushes buffered events. */
+export function attachAnalytics(c: AnalyticsClient): void {
+	client = c;
+	const queued = pending;
+	pending = [];
+	for (const [event, props] of queued) send(c, event, props);
+}
+
+/** Called by init.ts when analytics will not load (no key, or init failed). */
+export function disableAnalytics(): void {
+	disabled = true;
+	pending = [];
+}
+
+/** Send an event to PostHog, buffering it if init has not finished yet. */
+export function track(event: AnalyticsEvent, props?: EventProps): void {
+	if (client) {
+		send(client, event, props);
+		return;
+	}
+	if (disabled || pending.length >= MAX_PENDING) return;
+	pending.push([event, props]);
 }

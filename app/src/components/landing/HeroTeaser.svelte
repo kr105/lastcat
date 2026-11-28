@@ -5,10 +5,10 @@
 	import { goto } from '$app/navigation';
 	import { track } from '$lib/analytics/events';
 
-	// Last winner's payout shown as a representative pot. The landing
-	// intentionally does not subscribe to the on-chain live pot.
-	let lastPayout = $derived(
-		$historyStore.rounds.length > 0 ? $historyStore.rounds[0].winnerPayout : 0
+	// Final pot of the most recent round. The landing does not subscribe
+	// to the live on-chain pot.
+	let lastPot = $derived(
+		$historyStore.rounds.length > 0 ? $historyStore.rounds[0].finalPot : 0
 	);
 
 	function playNow() {
@@ -16,10 +16,8 @@
 		goto('/arena');
 	}
 
-	// Skip the heavy video when the user has Save-Data on (cellular,
-	// metered connection) or prefers reduced motion. Both cases fall
-	// back to the static poster image. Mobile network browsers and
-	// accessibility users get a leaner, calmer page.
+	// Save-Data or prefers-reduced-motion swaps the video for the static
+	// poster image.
 	let useMotion = $state(true);
 	$effect(() => {
 		const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -101,17 +99,16 @@
 	</div>
 
 		<div class="copy">
-			<h1>Be the last one standing.<br /><span class="gold">Win the entire pot.</span></h1>
+			<h1>Be the last one standing.<br /><span class="gold">Win 60% of the pot.</span></h1>
 			<p class="sub">
 				Pay 1,000 $CATCOIN to plant your flag.<br class="mobile-break" />
 				Each entry resets a shrinking timer.<br />
-				When it hits zero, the last cat<br class="mobile-break" />
-				wins 60% of the pot.
+				When it hits zero, the last cat wins.
 			</p>
 
-		{#if lastPayout > 0}
+		{#if lastPot > 0}
 			<div class="last-pot mono">
-				LAST POT: <span class="text-gold">{formatTokenAmountFull(lastPayout, DECIMALS)}</span> $CATCOIN
+				LAST POT: <span class="text-gold">{formatTokenAmountFull(lastPot, DECIMALS)}</span> $CATCOIN
 			</div>
 		{/if}
 

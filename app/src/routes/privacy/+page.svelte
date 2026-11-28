@@ -1,6 +1,3 @@
-<script lang="ts">
-</script>
-
 <svelte:head>
 	<title>Privacy Policy · Last Cat Standing</title>
 	<meta name="description" content="Privacy Policy for Last Cat Standing, an on-chain countdown game on Solana." />
@@ -9,7 +6,7 @@
 <main class="legal">
 	<a class="back" href="/">&larr; Last Cat Standing</a>
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 27 June 2026</p>
+	<p class="updated">Last updated: 28 November 2026</p>
 
 	<p>
 		Last Cat Standing is a non-custodial, on-chain game. We collect as
@@ -35,18 +32,21 @@
 	<h2>Analytics</h2>
 	<p>
 		We use privacy-respecting product analytics (PostHog) to understand
-		aggregate usage: errors, page views, and clicks. This may include a
-		truncated wallet address tied to in-app events, but we do not link it
-		to any real-world identity and we do not sell data. We also use
+		aggregate usage: errors, page views, and clicks. Click tracking
+		records the text of the element you click, which can include the
+		shortened wallet address shown on the wallet button. We do not link
+		it to any real-world identity and we do not sell data. PostHog sets a
+		first-party cookie and a local storage entry holding a random
+		anonymous ID, so it can tell repeat visits apart. We also use
 		Cloudflare for hosting and basic, cookieless traffic insights.
 	</p>
 
-	<h2>Local storage</h2>
+	<h2>Cookies and local storage</h2>
 	<p>
-		The site stores small values in your browser (for example, which
-		wallet you last used and whether you chose to disconnect) so the
-		experience works on reload. You can clear these any time from your
-		browser settings.
+		Besides the PostHog identifier above, the site stores small values in
+		your browser (which wallet you last used and whether you chose to
+		disconnect) so the experience works on reload. You can clear all of
+		these any time from your browser settings.
 	</p>
 
 	<h2>Third parties</h2>

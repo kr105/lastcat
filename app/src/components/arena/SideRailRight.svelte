@@ -1,9 +1,20 @@
 <script lang="ts">
-	import { isActive, entryCount, seedAmount } from '$lib/stores/game';
+	import { isActive, entryCount, seedAmount, potAmount } from '$lib/stores/game';
 	import { uniquePlayerCount } from '$lib/stores/feed';
 	import { formatTokenAmountFull } from '$lib/utils/format';
-	import { DECIMALS } from '$lib/solana/constants';
+	import {
+		DECIMALS, ENTRY_FEE_RAW, WINNER_FEE_BPS, POOL_FEE_BPS, BURN_FEE_BPS,
+	} from '$lib/solana/constants';
 	import CrownPillar from './CrownPillar.svelte';
+
+	// Lower bound for the next round's opening pot: the seed_vault balance
+	// above the min_buy reserve that start_round keeps, plus the seed
+	// remainder of the current pot (at least 10%).
+	const SEED_MIN_BPS = 10000 - WINNER_FEE_BPS - POOL_FEE_BPS - BURN_FEE_BPS;
+	let nextRoundMin = $derived(
+		Math.max(0, $seedAmount - ENTRY_FEE_RAW) +
+			Math.floor(($potAmount * SEED_MIN_BPS) / 10000)
+	);
 </script>
 
 {#if $isActive}
@@ -17,8 +28,8 @@
 		<div class="rail-value">{$uniquePlayerCount}</div>
 	</div>
 	<div class="rail-row">
-		<div class="rail-label">next seed</div>
-		<div class="rail-value">{formatTokenAmountFull($seedAmount, DECIMALS)}</div>
+		<div class="rail-label">next round (min)</div>
+		<div class="rail-value">{formatTokenAmountFull(nextRoundMin, DECIMALS)}</div>
 	</div>
 </div>
 <CrownPillar />

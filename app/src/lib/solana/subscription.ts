@@ -6,8 +6,9 @@
  *      pushed into `gameStore`.
  *   2. `onAccountChange(roundStatsPDA)`: decoded as DecodedRoundStats,
  *      pushed into `roundStatsStore`.
- *   3. `onAccountChange(vaultAta)` / `onAccountChange(seedVaultAta)`:
- *      token account balances, the source of truth for pot and seed.
+ *   3. `onAccountChange(vaultPDA)` / `onAccountChange(seedVaultPDA)`:
+ *      program-owned token account balances, the source of truth for
+ *      pot and seed.
  *   4. `onLogs(programId)`: KeyPurchased events for the live feed
  *      (plus RoundWon, which records the settlement and refreshes history).
  *
@@ -18,8 +19,9 @@
  *     the feed store.
  *   - Subscribes to every stream above and wires their callbacks.
  *
- * Returns a teardown function that cleanly removes all subscriptions.
- * Call it from `+layout.svelte` on mount / destroy.
+ * Returns a handle whose `teardown()` removes all subscriptions.
+ * `+layout.svelte` starts it when a live route (/arena, /live) opens and
+ * tears it down when the route is left.
  */
 
 import { PublicKey } from '@solana/web3.js';
@@ -57,9 +59,8 @@ import type { FeedEntry, GameState } from '$lib/types';
  */
 function adapt(decoded: DecodedGameState): GameState {
 	// deadline/potAmount/etc are bigint on the wire but `number` on the
-	// frontend type. Values fit in Number precision for every realistic
-	// scenario (pot_amount is at most u64, but pot is in lamports of a
-	// 6-decimal token, vastly under 2^53). We still clamp for safety.
+	// frontend type. Realistic pots (token base units at 6 decimals) sit
+	// far below 2^53; the clamp only guards against a corrupt value.
 	const clamp = (b: bigint): number => {
 		if (b > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
 		if (b < Number.MIN_SAFE_INTEGER) return Number.MIN_SAFE_INTEGER;
@@ -108,11 +109,9 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 	const [seedVaultPDA] = findSeedVaultPDA(gameStatePDA);
 	const [roundStatsPDA] = findRoundStatsPDA(gameStatePDA);
 
-	// 1. Prime the state with ONE getMultipleAccounts call covering the
-	//    gameState PDA, vault ATA, seed vault ATA and the round_stats PDA,
-	//    so first paint costs one RPC request instead of one per account.
-	//    The coder already knows how to parse each account, so batching
-	//    is free.
+	// 1. Prime the state with one getMultipleAccounts call covering the
+	//    gameState, vault, seed_vault and round_stats PDAs, so first paint
+	//    costs one RPC request instead of one per account.
 	let bootstrapRound: number | null = null;
 	try {
 		const infos = await conn.getMultipleAccountsInfo(
@@ -267,16 +266,15 @@ export async function bootstrapLive(): Promise<LiveHandle> {
 			const events = decodeEventsFromLogs(logs.logs ?? []);
 			if (events.length === 0) return;
 
-			const blockTimeSec = Math.floor(Date.now() / 1000); // approximate until we fetch the tx
+			const blockTimeSec = Math.floor(Date.now() / 1000); // local receive time, close to block time
 			for (const ev of events) {
 				if (ev.kind === 'KeyPurchased') {
 					feedStore.addEntry(eventToFeedEntry(ev, logs.signature, blockTimeSec));
 				} else if (ev.kind === 'RoundWon') {
 					// Record the settlement so RoundEndScreen can flip from
-					// "processing" to "confirmed" in real time. Numeric
-					// fields are clamped to Number: the pot is at most a
-					// u64 but always fits in Number.MAX_SAFE_INTEGER for
-					// any realistic round.
+					// "processing" to "confirmed" in real time. Amounts are
+					// converted with Number(): any realistic pot fits in
+					// Number.MAX_SAFE_INTEGER.
 					settlementStore.record({
 						round: Number(ev.round),
 						winner: ev.winner.toBase58(),

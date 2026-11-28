@@ -20,15 +20,11 @@
 	} from '$lib/utils/format';
 	import { DECIMALS } from '$lib/solana/constants';
 
-	// Broadcaster overlay page. No navbar, no wallet, no CTA. Intended
-	// to be captured full-screen for a Pump.fun / Twitch / X livestream
-	// feed. Everything here is read-only: all state comes from the
-	// live on-chain subscription that +layout.svelte already bootstraps.
+	// Read-only broadcaster overlay for livestream capture. All state,
+	// including round history, comes from the live data layer that
+	// +layout.svelte boots for this route.
 	onMount(() => {
 		clockStore.start();
-		// Kick an initial history load in case the layout one hasn't
-		// completed yet by the time the page mounts.
-		historyStore.load().catch(() => {});
 	});
 
 	onDestroy(() => {
@@ -72,7 +68,7 @@
 </script>
 
 <svelte:head>
-	<title>Last Cat Standing - Live</title>
+	<title>Live · Last Cat Standing</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
@@ -90,7 +86,7 @@
 		</div>
 		<div class="top-meta">
 			<div class="tagline mono">
-				Pay 1,000 $CATCOIN. Survive the timer. Win the pot.
+				Pay 1,000 $CATCOIN. Survive the timer. Win 60% of the pot.
 			</div>
 			<div class="live-chip">
 				<span class="live-dot" aria-hidden="true"></span>
@@ -211,24 +207,16 @@
 		<div class="foot-left">
 			<span class="foot-label mono">ALL GAME LOGIC IS ON-CHAIN</span>
 			<span class="foot-sep">·</span>
-			<span class="foot-label mono">NO ADMIN · NO CUSTODY</span>
+			<span class="foot-label mono">NO CUSTODY · PERMISSIONLESS PAYOUTS</span>
 		</div>
 		<div class="foot-right mono">lastcatstanding.net</div>
 	</footer>
 </div>
 
 <style>
-	/* Fullscreen broadcaster overlay. Designed to fill 1920x1080 cleanly
-	   when the browser is captured by OBS / Pump.fun, with graceful
-	   degradation down to ~1280x720. All sizing uses clamp() so the
-	   layout stays readable whether the user captures a window or a
-	   full display. */
+	/* Sized for a 1920x1080 capture. Smaller viewports scroll instead
+	   of clipping. */
 	.stage {
-		/* No max-height or overflow:hidden: let the content flow at
-		   whatever viewport the browser is. When OBS / Pump.fun captures
-		   at 1920x1080 fullscreen, everything fits in one screen; when
-		   a dev previews at 800px tall, the page scrolls gracefully
-		   instead of overlapping. */
 		min-height: 100vh;
 		padding: 56px 56px 20px;
 		background:
@@ -251,7 +239,7 @@
 		pointer-events: none;
 	}
 
-	/* ── top ─────────────────────────────────────────────────────── */
+	/* Top bar */
 
 	.top {
 		display: flex;
@@ -369,7 +357,7 @@
 		color: #ef4444;
 	}
 
-	/* ── main ────────────────────────────────────────────────────── */
+	/* Main */
 
 	.main {
 		display: flex;
@@ -528,7 +516,7 @@
 		margin-right: 8px;
 	}
 
-	/* ── feed row (three columns) ────────────────────────────────── */
+	/* Feed row: three columns */
 
 	.feed-row {
 		display: flex;
@@ -628,7 +616,7 @@
 		color: var(--text-secondary);
 	}
 
-	/* ── bottom ──────────────────────────────────────────────────── */
+	/* Bottom bar */
 
 	.bottom {
 		display: flex;
@@ -663,10 +651,8 @@
 		letter-spacing: 1.5px;
 	}
 
-	/* Preview / phone fallback. The capture target in production is
-	   1920x1080 so this is mainly for sanity during development. At
-	   <1200 the hero collapses into a single column and the feed row
-	   stacks vertically so nothing overlaps. */
+	/* Below 1200px (previews, phones) the hero and feed row stack into
+	   one column. */
 	@media (max-width: 1200px) {
 		.stage {
 			padding: 20px 24px;

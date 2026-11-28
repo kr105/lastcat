@@ -1,5 +1,14 @@
 import { writable } from 'svelte/store';
 import { API_BASE } from '$lib/solana/constants';
+import { rawAmountToNumber } from '$lib/utils/format';
+
+interface RecentRound {
+	round: number;
+	winner: string;
+	winnerPayout: number;
+	finalPot: number;
+	totalEntries: number;
+}
 
 export interface ProfileData {
 	player: string;
@@ -8,13 +17,26 @@ export interface ProfileData {
 	roundsWon: number;
 	totalWonCat: string; // string because the indexer returns numeric(40,0)
 	lastSeen: number;
-	recentRounds: Array<{
-		round: number;
-		winner: string;
-		winnerPayout: number;
-		finalPot: number;
-		totalEntries: number;
+	recentRounds: RecentRound[];
+}
+
+// GET /api/players/:pubkey sends round amounts as strings (u64-safe).
+interface ApiProfileData extends Omit<ProfileData, 'recentRounds'> {
+	recentRounds: Array<Omit<RecentRound, 'winnerPayout' | 'finalPot'> & {
+		winnerPayout: string;
+		finalPot: string;
 	}>;
+}
+
+function apiProfileToProfile(p: ApiProfileData): ProfileData {
+	return {
+		...p,
+		recentRounds: p.recentRounds.map((r) => ({
+			...r,
+			winnerPayout: rawAmountToNumber(r.winnerPayout),
+			finalPot: rawAmountToNumber(r.finalPot),
+		})),
+	};
 }
 
 interface ProfileState {
@@ -35,12 +57,11 @@ const initial: ProfileState = {
 
 function createProfileStore() {
 	const { subscribe, set, update } = writable<ProfileState>(initial);
-	let lastFetched: string | null = null;
 
 	async function fetchProfile(pubkey: string) {
 		if (!API_BASE) {
-			// In mock mode the modal still opens but shows "no API
-			// configured" so the dev path is obvious.
+			// Without an API base the modal still opens but says so,
+			// instead of showing an empty profile.
 			update((s) => ({
 				...s,
 				loading: false,
@@ -57,7 +78,7 @@ function createProfileStore() {
 				return;
 			}
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			const data = (await res.json()) as ProfileData;
+			const data = apiProfileToProfile((await res.json()) as ApiProfileData);
 			update((s) => ({ ...s, loading: false, data }));
 		} catch (err) {
 			const msg = err instanceof Error ? err.message : 'profile fetch failed';
@@ -75,9 +96,6 @@ function createProfileStore() {
 				error: null,
 				notFound: false,
 			});
-			if (lastFetched !== pubkey) {
-				lastFetched = pubkey;
-			}
 			fetchProfile(pubkey).catch(() => {});
 		},
 		hide() {

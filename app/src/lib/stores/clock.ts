@@ -3,15 +3,11 @@ import { deadline, isActive } from './game';
 import type { TimerUrgency } from '$lib/types';
 
 interface ClockState {
-	now: number;    // calibrated current time (unix seconds)
-	offset: number; // chain time - local time (ms)
+	now: number; // local wall-clock time (unix seconds, fractional)
 }
 
 function createClockStore() {
-	const { subscribe, update } = writable<ClockState>({
-		now: Date.now() / 1000,
-		offset: 0,
-	});
+	const { subscribe, set } = writable<ClockState>({ now: Date.now() / 1000 });
 
 	// Use setInterval rather than requestAnimationFrame so the clock keeps
 	// advancing when the tab is hidden. RAF is paused on inactive tabs, which
@@ -21,10 +17,7 @@ function createClockStore() {
 	let intervalId: ReturnType<typeof setInterval> | null = null;
 
 	function tick() {
-		update((s) => ({
-			...s,
-			now: (Date.now() + s.offset) / 1000,
-		}));
+		set({ now: Date.now() / 1000 });
 	}
 
 	return {
@@ -65,18 +58,12 @@ export const timerUrgency = derived(secondsLeft, ($s): TimerUrgency => {
 	return 'safe';
 });
 
-// True while our local countdown has hit zero but the round is still
-// active on-chain. Covers both clock-skew between local time and the
-// Solana slot clock, and the latency window between a last-second
-// enter_round landing and the new deadline reaching us over the WS.
-//
-// Critically, this is a *derived*, not a writable with a setTimeout.
-// Any writable/timeout scheme is vulnerable to different clients
-// racing differently (one fires at +5s with stale WS state, another
-// at +5.1s with fresh state, and they disagree on who won). By
-// deriving from on-chain state, every client enters and exits the
-// grace at exactly the same transition and the authoritative reveal
-// waits for the canonical `RoundWon` event via the log subscription.
+// True while the local countdown has hit zero but the round is still
+// active on-chain. Covers skew between local time and the Solana clock,
+// and the window between a last-second enter_round landing and its new
+// deadline reaching us over the WS. Entry depends on the local clock;
+// exit follows on-chain state (a new deadline, or isActive turning false
+// once claim_pot lands), and the winner reveal waits for `RoundWon`.
 export const inGracePeriod = derived(
 	[isActive, deadline, secondsLeft],
 	([$isActive, $deadline, $secondsLeft]) =>

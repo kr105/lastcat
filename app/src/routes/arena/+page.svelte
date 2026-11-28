@@ -5,7 +5,7 @@
 	import { latestSettlement } from '$lib/stores/settlement';
 	import { publicKey } from '$lib/stores/wallet';
 	import { formatTokenAmountFull } from '$lib/utils/format';
-	import { DECIMALS } from '$lib/solana/constants';
+	import { DECIMALS, ENTRY_FEE_RAW } from '$lib/solana/constants';
 	import { track } from '$lib/analytics/events';
 	import ArenaTopStrip from '../../components/arena/ArenaTopStrip.svelte';
 	import Flag from '../../components/arena/Flag.svelte';
@@ -71,10 +71,8 @@
 		track('round_end_screen_shown', { round: settlement.round, user_won: userWon });
 	});
 
-	// Same Save-Data / prefers-reduced-motion gate as the landing.
-	// When either is on, we skip the bg pan, the embers, and the
-	// rubble drift so the page stays calm and bandwidth-light. The
-	// game HUD on top is unaffected.
+	// Save-Data or prefers-reduced-motion stops the backdrop pan, embers
+	// and rubble drift. The HUD is unaffected.
 	let useMotion = $state(true);
 	$effect(() => {
 		const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
@@ -82,6 +80,10 @@
 		const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		useMotion = !saveData && !reduce;
 	});
+
+	// start_round keeps min_buy (ENTRY_FEE_RAW) in seed_vault as a
+	// reserve, so the next round opens with the rest.
+	let nextRoundSeed = $derived(Math.max(0, $seedAmount - ENTRY_FEE_RAW));
 
 	const embers = [
 		{ x: 6, y: 12, drift: 24, rise: 58, size: 2.4, duration: 8.4, delay: -1.2, alpha: 0.4 },
@@ -103,10 +105,7 @@
 </script>
 
 <div class="arena">
-	<!-- Cinematic backdrop. Same vocabulary as the landing teaser:
-	     battlefield plate panning slowly, vignette, embers rising,
-	     rubble silhouette as the foreground horizon. The game HUD
-	     (top strip, scene column, rails, CTA) lives on top. -->
+	<!-- Backdrop layers; the HUD sits above them. -->
 	<div class="backdrop" aria-hidden="true">
 		<img class="bg-plate" src="/bg-plate.jpg" alt="" class:still={!useMotion} />
 		<div class="vignette"></div>
@@ -150,8 +149,8 @@
 				{:else}
 					<div class="stay-tuned mono">
 						<span class="dot"></span>
-						{#if $seedAmount > 0}
-							next round seeded with {formatTokenAmountFull($seedAmount, DECIMALS)} $CATCOIN, starting soon
+						{#if nextRoundSeed > 0}
+							next round seeded with {formatTokenAmountFull(nextRoundSeed, DECIMALS)} $CATCOIN, starting soon
 						{:else}
 							stay tuned, a new round will begin soon
 						{/if}
@@ -207,8 +206,6 @@
 		isolation: isolate;
 	}
 
-	/* Backdrop holds the cinematic layers. Each layer is absolute and
-	   the parent fills the viewport via inset: 0. */
 	.backdrop {
 		position: absolute;
 		inset: 0;
@@ -307,9 +304,8 @@
 		gap: 8px;
 		padding: 16px 14px;
 		position: relative;
-		/* No card. A soft radial scrim keeps the hero legible over the
-		   bright battlefield while letting the scene bleed to the edges,
-		   so the King reads as standing ON the field, not in a widget. */
+		/* A radial scrim instead of a card keeps the scene legible over
+		   the bright backdrop. */
 		background:
 			radial-gradient(ellipse 78% 72% at 50% 44%,
 				rgba(8, 6, 5, 0.86) 0%,

@@ -20,4 +20,11 @@ describe('translateTxError + PreflightError', () => {
 	it('still passes through a plain rejection as userCancelled', () => {
 		expect(translateTxError(new Error('User rejected the request')).userCancelled).toBe(true);
 	});
+	it('maps a SOL fee/rent failure to the SOL message, not the token one', () => {
+		expect(translateTxError(new Error('Transaction results in an account with insufficient funds for rent')).message).toMatch(/SOL/);
+		expect(translateTxError(new Error('insufficient funds for fee')).message).toMatch(/SOL/);
+	});
+	it('maps the Token program insufficient-funds error to the token message', () => {
+		expect(translateTxError(new Error('Program log: Error: insufficient funds')).message).toMatch(/\$CATCOIN/);
+	});
 });

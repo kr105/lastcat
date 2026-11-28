@@ -30,7 +30,8 @@
 		return 'cyan';
 	});
 
-	// Tick/tock audio identical to CountdownTimer.svelte.
+	// Tick/tock audio: one tick per second from 30s to 11s, two per
+	// second from 10s to 1s.
 	let lastWhole = -1;
 	let tickToggle = false;
 	let urgentTimeout: ReturnType<typeof setTimeout> | null = null;

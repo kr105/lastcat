@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { isSimMode } from '$lib/dev/sim';
 	import { lastBuyer, isActive } from '$lib/stores/game';
 	import { publicKey } from '$lib/stores/wallet';
 	import { timerUrgency, secondsLeft } from '$lib/stores/clock';
@@ -8,21 +9,19 @@
 	import { PublicKey } from '@solana/web3.js';
 	import PubkeyAvatar from '../PubkeyAvatar.svelte';
 
-	// Defensive check: the on-chain last_buyer is Pubkey::default
-	// between rounds and at the start of a fresh round, which renders as
-	// a valid base58 string but means "no one yet". Always compare to
-	// PublicKey.default before showing.
+	// last_buyer is Pubkey::default between rounds and before the first
+	// entry, which means "no one yet".
 	let hasLeader = $derived(
 		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
 	);
 	let leaderKey = $derived(hasLeader ? $lastBuyer!.toBase58() : '');
-	// Sim mode: the human's clicks come through as SIM_YOU_KEY. Treat
-	// the leader as "you" when it matches that pseudo-pubkey, without
-	// needing the real wallet store to be connected.
-	let simMode = $derived(page.url.searchParams.get('sim') === '1');
+	// In sim mode your clicks enter as SIM_YOU_KEY, so "you" matches that
+	// key instead of the connected wallet.
+	let simMode = $derived(isSimMode(page.url));
 	let simYouKey = $state<string>('');
 	$effect(() => {
-		if (!simMode) return;
+		// Static DEV check so production bundles drop the simulator.
+		if (!import.meta.env.DEV || !simMode) return;
 		import('$lib/dev/simulate').then(({ SIM_YOU_KEY }) => {
 			simYouKey = SIM_YOU_KEY;
 		});
@@ -38,9 +37,7 @@
 			: false
 	);
 
-	// Count *your* entries this round from the full feed buffer (up to
-	// MAX_FEED_SIZE). Undercounts only on rounds with >50 entries; that
-	// is the same trade-off accepted elsewhere in the app.
+	// Counted from the feed buffer, so it undercounts past 50 entries.
 	let yourEntries = $derived(
 		$publicKey
 			? $bufferedFeed.filter((e) => e.player === $publicKey!.toBase58()).length
@@ -52,11 +49,9 @@
 	let visible = $derived($isActive);
 	let critical = $derived($timerUrgency === 'critical' && $secondsLeft > 0);
 
-	// Track the previous leader to detect a transition. When the
-	// connected user WAS the leader and is no longer, fire a 600ms
-	// dethrone flash on the throne. prevLeader is intentionally a
-	// plain let (not $state): reading + writing it inside the effect
-	// would create a reactive loop. Same for dethroneTimer.
+	// 600ms dethrone flash when the connected user loses the lead.
+	// prevLeader and dethroneTimer are plain lets: as $state, the effect
+	// that reads and writes them would loop.
 	let prevLeader = '';
 	let dethroned = $state(false);
 	let dethroneTimer: ReturnType<typeof setTimeout> | null = null;
@@ -73,11 +68,8 @@
 	});
 	$effect(() => () => { if (dethroneTimer) clearTimeout(dethroneTimer); });
 
-	// Brief scale pulse when the leader changes to anyone (not just on
-	// dethrone). Web Animations API so the avatar element keeps its
-	// identity: remounting the PubkeyAvatar on every entry (e.g. with
-	// {#key}) produces a visible blink. The avatar prop change is
-	// handled by PubkeyAvatar internally, the bounce plays on top.
+	// Scale pulse on every leader change. The Web Animations API keeps the
+	// avatar element mounted; remounting it with {#key} would blink.
 	let wrapEl: HTMLDivElement | undefined = $state();
 	let lastPulseKey = '';
 	$effect(() => {
@@ -193,11 +185,8 @@
 		filter: grayscale(0.2);
 	}
 
-	/* Fixed-height label slot so the swap between "YOU ARE THE LAST
-	   CAT" + entries (two lines, gold + muted) and the address +
-	   "current king" (two lines, cyan + muted, different font sizes)
-	   does not push the timer / queue / CTA below it up and down on
-	   every entry. */
+	/* Fixed height so swapping label variants on each entry does not
+	   shift the timer and CTA below. */
 	.label {
 		min-height: 38px;
 		display: flex;

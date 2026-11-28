@@ -4,8 +4,7 @@
 	import { track } from '$lib/analytics/events';
 
 	const programUrl = solscanAddress(PROGRAM_ID.toBase58());
-	// Catcoin Project landing lives elsewhere; swap when it's live.
-	const catcoinProjectUrl = '#';
+	const catcoinProjectUrl = 'https://www.thecatcoinproject.org/';
 </script>
 
 <footer class="footer">
@@ -38,7 +37,7 @@
 <style>
 	.footer {
 		text-align: center;
-		padding: 40px 24px 112px; /* extra bottom padding for sticky CTA */
+		padding: 40px 24px;
 		font-size: 13px;
 		color: var(--text-secondary);
 		letter-spacing: 0.4px;

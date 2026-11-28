@@ -33,7 +33,7 @@
 
 {#if board.visible}
 	<div class="pillar">
-		<div class="pillar-head">corona (20% del pot)</div>
+		<div class="pillar-head">crown pool (20% of the pot)</div>
 		{#each board.rows as row (row.player)}
 			<div class="pillar-row" class:you={isYou(row.player)} class:king={row.isKing}>
 				<span class="rk">{row.rank}</span>
@@ -42,18 +42,18 @@
 				<span class="held">{fmtHeld(row.heldSeconds)}</span>
 				<span class="share">
 					{#if row.isKing}
-						→ 60% si gana
+						→ 60% if they win
 					{:else}
-						~{formatTokenAmountFull(row.projectedShare ?? 0, DECIMALS)} CAT
+						~{formatTokenAmountFull(row.projectedShare ?? 0, DECIMALS)} $CATCOIN
 					{/if}
 				</span>
 			</div>
 		{/each}
 		{#if !board.hasChallengers}
 			{#if board.rows.some((r) => r.isKing)}
-				<div class="pillar-empty">aún sin retadores</div>
+				<div class="pillar-empty">no challengers yet</div>
 			{:else}
-				<div class="pillar-empty">esperando al primer gato</div>
+				<div class="pillar-empty">waiting for the first cat</div>
 			{/if}
 		{/if}
 	</div>

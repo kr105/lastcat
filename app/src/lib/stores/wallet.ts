@@ -7,6 +7,7 @@ import {
 } from '../solana/wallets';
 import { assertTransactionFeePayerMatchesActive } from '$lib/solana/preflightTypes';
 import { clearAllPendingDebits } from '$lib/solana/pendingDebits';
+import { track } from '$lib/analytics/events';
 
 interface WalletState {
 	connected: boolean;
@@ -25,7 +26,7 @@ interface WalletState {
 // Disconnect. Phantom's trust model is "permanent until revoked". If
 // we don't record the intent locally, autoConnect will silently bring
 // the session back on the next page load, which isn't what the user
-// asked for. All Solana dApps implement this flag for the same reason.
+// asked for.
 const MANUAL_DISCONNECT_KEY = 'lcs:walletManuallyDisconnected';
 const LAST_WALLET_KEY = 'lcs:lastWalletName';
 
@@ -125,10 +126,7 @@ function createWalletStore() {
 			booting: false,
 		});
 
-		// Analytics: fire a single connected event per session transition.
-		// Dynamic import so this store stays SSR-safe and doesn't pull
-		// posthog-js into the hot path. Failures swallowed inside track().
-		void import('$lib/analytics/events').then(({ track }) => track('wallet_connected', { wallet: walletName }));
+		track('wallet_connected', { wallet: walletName });
 
 		// Wallet Standard 'change': accounts:[] => disconnected; changed account => update.
 		offChange?.();
@@ -182,23 +180,7 @@ function createWalletStore() {
 		subscribe,
 		getActivePublicKey: (): PublicKey | null => active?.publicKey ?? null,
 
-		connect: () => {
-			if (typeof window !== 'undefined' && (window as { __MOCK_WALLET__?: boolean }).__MOCK_WALLET__) {
-				const mockPk = new PublicKey('11111111111111111111111111111112');
-				set({
-					connected: true,
-					publicKey: mockPk,
-					displayAddress: 'Mock...Wallet',
-					connecting: false,
-					walletName: 'Mock',
-					booting: false,
-				});
-				return;
-			}
-			walletModal.set({ open: true });
-		},
-
-		openModal: () => walletModal.set({ open: true }),
+		connect: () => walletModal.set({ open: true }),
 		closeModal: () => { walletModal.set({ open: false }); update((s) => ({ ...s, connecting: false })); },
 		select: (gw: GameWallet) => selectWallet(gw),
 

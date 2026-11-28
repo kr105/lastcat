@@ -8,7 +8,7 @@
 		solscanAddress,
 		solscanTx,
 	} from '$lib/utils/format';
-	import { DECIMALS } from '$lib/solana/constants';
+	import { DECIMALS, ENTRY_FEE_RAW } from '$lib/solana/constants';
 	import Navbar from '../../../components/Navbar.svelte';
 	import Footer from '../../../components/Footer.svelte';
 
@@ -17,6 +17,9 @@
 	let roundId = $derived(data.roundId);
 	let round = $derived(data.round);
 	let notFound = $derived(data.notFound);
+	// seedAmount is the seed_vault balance after settlement; start_round
+	// keeps min_buy (ENTRY_FEE_RAW) there as a reserve.
+	let nextRoundSeed = $derived(round ? Math.max(0, round.seedAmount - ENTRY_FEE_RAW) : 0);
 </script>
 
 <svelte:head>
@@ -37,7 +40,7 @@
 			<div class="state error">
 				<div class="big">Round #{roundId} not found</div>
 				<div class="sub">It may not have happened yet, or the indexer is still catching up.</div>
-				<a class="cta" href="/">Back to the game →</a>
+				<a class="cta" href="/arena">Back to the game →</a>
 			</div>
 		{:else if round}
 			<header class="round-header">
@@ -73,7 +76,7 @@
 				<div class="card">
 					<div class="card-label">Seed for next round 🌱</div>
 					<div class="card-value mono text-cyan">
-						{formatTokenAmountFull(round.seedAmount, DECIMALS)} $CATCOIN
+						{formatTokenAmountFull(nextRoundSeed, DECIMALS)} $CATCOIN
 					</div>
 				</div>
 				<div class="card">

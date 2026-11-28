@@ -64,7 +64,7 @@ export function computeCrownBoard(input: CrownInput): CrownBoard {
 	// deadline so it freezes on expiry. When last_entry_ts is still 0 (the
 	// fresh/racing state) show the king ONLY if they carry prior-reign
 	// finalized held; otherwise suppress the row so the pillar renders
-	// "esperando al primer gato" instead of a garbage 0s king.
+	// "waiting for the first cat" instead of a garbage 0s king.
 	let kingHolder: Holder | null = null;
 	if (king && kingKey) {
 		const finalized = held.get(kingKey)?.held ?? 0n;

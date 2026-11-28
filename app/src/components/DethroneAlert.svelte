@@ -36,9 +36,8 @@
 		reclaiming = true;
 		track('dethrone_reclaim_click');
 		try {
-			const sig = await sendEnterRound(pk);
+			await sendEnterRound(pk);
 			toastStore.show({ type: 'success', text: '👑 Throne reclaimed!', duration: 4000 });
-			console.log('reclaim tx:', sig);
 			hide();
 		} catch (err) {
 			const t = translateTxError(err);

@@ -4,7 +4,9 @@
 # Security headers apply to every page. Asset-specific cache rules at
 # the bottom. CSP is configured in svelte.config.js (kit.csp) so that
 # SvelteKit can auto-hash its hydration scripts. Doing CSP here would
-# require 'unsafe-inline', which defeats the purpose.
+# require 'unsafe-inline', which defeats the purpose. That CSP ships in a
+# <meta> tag, which cannot set frame-ancestors, so X-Frame-Options below
+# is what blocks framing.
 
 /*
   Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
@@ -19,7 +21,12 @@
 /_app/*
   Cache-Control: public, max-age=31536000, immutable
 
-# Fonts, icons, OG image. Long cache, rev via filename if needed.
+# Self-hosted fonts. Filenames are not hashed: rename a file to change it.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Icons, logo and OG image: cached for a day to a week. app.html links
+# the icons and OG image with a ?v= query; bump it to force a refresh.
 /og.jpg
   Cache-Control: public, max-age=86400
 /favicon.ico

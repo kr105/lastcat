@@ -4,7 +4,7 @@
  *
  * The errors surfaced by Phantom / Solflare after a failed send are a
  * messy concatenation of:
- *   - The wallet adapter's wrapper ("Failed to send transaction: ...")
+ *   - The wallet's own wrapper ("Failed to send transaction: ...")
  *   - Solana RPC's JSON-RPC error (including simulation logs)
  *   - The program's Anchor error code + message
  *   - The SPL Token program's custom error code on transfer failure
@@ -32,11 +32,19 @@ export interface TranslatedTxError {
 }
 
 /**
+ * Not enough SOL for the fee or for the account to stay rent-exempt.
+ * Checked before the token test below, because "insufficient funds for
+ * fee/rent" would otherwise match the Token program's "insufficient funds".
+ */
+function looksLikeInsufficientSol(msg: string): boolean {
+	return /insufficient lamports|insufficient funds for (fee|rent)/i.test(msg);
+}
+
+/**
  * SPL Token program's InsufficientFunds error is raised as a
- * Anchor/Solana "custom program error: 0x1" with the Token program
- * being the failing instruction. The check below intentionally looks
- * for both phrasings (hex code + plain text) since different wallet
- * adapters format the same underlying failure differently.
+ * "custom program error: 0x1" with the Token program being the failing
+ * instruction. Both phrasings (hex code + plain text) are checked since
+ * different wallets format the same underlying failure differently.
  */
 function looksLikeInsufficientTokens(msg: string): boolean {
 	// Plain-text form from the Token program's simulation logs
@@ -61,6 +69,10 @@ export function translateTxError(err: unknown): TranslatedTxError {
 		return { message: '', userCancelled: true };
 	}
 
+	if (looksLikeInsufficientSol(msg)) {
+		return { message: PREFLIGHT_MESSAGES.INSUFFICIENT_SOL, userCancelled: false };
+	}
+
 	if (looksLikeInsufficientTokens(msg)) {
 		return { message: PREFLIGHT_MESSAGES.INSUFFICIENT_TOKENS, userCancelled: false };
 	}
@@ -81,22 +93,8 @@ export function translateTxError(err: unknown): TranslatedTxError {
 			userCancelled: false,
 		};
 	}
-	if (/RoundAlreadyActive/i.test(msg)) {
-		return {
-			message: 'A round is already running.',
-			userCancelled: false,
-		};
-	}
 
-	// Not enough SOL to pay network fees.
-	if (/insufficient lamports|insufficient funds for rent/i.test(msg)) {
-		return {
-			message: "You don't have enough SOL to cover the network fee.",
-			userCancelled: false,
-		};
-	}
-
-	// Blockhash expired mid-send; usually a transient devnet issue.
+	// Blockhash expired mid-send; usually transient RPC congestion.
 	if (/blockhash|block height exceeded/i.test(msg)) {
 		return {
 			message: 'Network was busy. Try again.',

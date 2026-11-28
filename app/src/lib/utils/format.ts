@@ -13,8 +13,9 @@ export function truncateAddress(address: string, chars = 4): string {
 	return `${address.slice(0, chars)}...${address.slice(-chars)}`;
 }
 
-export function formatTokenAmountFull(lamports: number, decimals = DECIMALS): string {
-	const amount = lamports / 10 ** decimals;
+/** Format raw token base units (10^-decimals) as a whole-token amount. */
+export function formatTokenAmountFull(raw: number, decimals = DECIMALS): string {
+	const amount = raw / 10 ** decimals;
 	return amount.toLocaleString('en-US', { maximumFractionDigits: 0 });
 }
 
@@ -59,11 +60,12 @@ export function formatDateTime(unixSeconds: number): string {
 	});
 }
 
-export function formatTimerReset(seconds: number): string {
-	if (seconds >= 60) {
-		const m = Math.floor(seconds / 60);
-		const s = seconds % 60;
-		return s > 0 ? `${m}m ${s}s` : `${m}m`;
-	}
-	return `${seconds}s`;
+/**
+ * Parse a token amount the API sends as a decimal string (numeric(40,0)
+ * in Postgres) into a number of base units.
+ */
+export function rawAmountToNumber(value: string): number {
+	const n = Number(value);
+	if (!Number.isFinite(n)) throw new Error(`invalid token amount from API: ${value}`);
+	return n;
 }

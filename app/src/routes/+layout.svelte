@@ -3,37 +3,16 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import type { LiveHandle } from '$lib/solana/subscription';
+	import { isSimMode } from '$lib/dev/sim';
 	import WalletModal from '../components/WalletModal.svelte';
 
 	let { children } = $props();
-	let bufferReady: Promise<void> | null = null;
 
-	// `/` is a static teaser. It must not open a WebSocket, run the
-	// indexer history load on cold visit, or poll wallet balances. Only
-	// `/arena` and `/live` need the live data layer. Booting it
-	// globally would turn the landing into a heavy page that burns RPC
-	// budget on every casual visitor.
+	// Only /arena and /live boot the live data layer (WebSocket
+	// subscriptions). The other routes stay static and fetch round
+	// history over REST themselves, so casual visitors cost no RPC.
 	function pathNeedsLive(path: string): boolean {
 		return path.startsWith('/arena') || path.startsWith('/live');
-	}
-
-	// Dev-only simulator. `?sim=1` on /arena replaces the live
-	// subscription with a fake active round that keeps refreshing
-	// every 18 seconds. Used to visually exercise the active-round
-	// HUD when mainnet is settled.
-	function isSimMode(url: URL): boolean {
-		return url.searchParams.get('sim') === '1';
-	}
-
-	function ensureBuffer(): Promise<void> {
-		bufferReady ??= (async () => {
-			// Buffer polyfill for Solana libs. Must run before any Solana
-			// connection is created.
-			if ('Buffer' in globalThis) return;
-			const { Buffer } = await import('buffer');
-			(globalThis as unknown as { Buffer: typeof Buffer }).Buffer = Buffer;
-		})();
-		return bufferReady;
 	}
 
 	onMount(() => {
@@ -64,7 +43,10 @@
 		let routeLiveHandle: LiveHandle | null = null;
 		let routeSimCleanup: (() => void) | null = null;
 
-		if (isSimMode(url)) {
+		// Dev builds only: `?sim=1` swaps the live subscription for a fake
+		// round with a bot entry every 10 seconds. The static DEV check
+		// lets the bundler drop the simulator chunk from production builds.
+		if (import.meta.env.DEV && isSimMode(url)) {
 			import('$lib/dev/simulate')
 				.then(({ startSimulator }) => {
 					if (cancelled) return;
@@ -76,7 +58,6 @@
 				});
 		} else {
 			(async () => {
-				await ensureBuffer();
 				const [
 					{ bootstrapLive },
 					{ historyStore }
@@ -87,7 +68,7 @@
 
 				if (cancelled) return;
 
-				historyStore.load().catch(() => {});
+				void historyStore.load();
 				const handle = await bootstrapLive();
 				if (cancelled) {
 					await handle.teardown();

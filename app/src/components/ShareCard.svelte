@@ -14,7 +14,6 @@
 	let { round, winner, winnerPayout, totalEntries }: Props = $props();
 
 	let canvasEl: HTMLCanvasElement | undefined = $state();
-	let downloading = $state(false);
 	let copied = $state(false);
 
 	const W = 1200;
@@ -57,11 +56,11 @@
 		ctx.font = 'bold 44px system-ui, sans-serif';
 		ctx.fillText(`I won round #${round}`, W / 2, 330);
 
-		// Pot
+		// Winner payout
 		ctx.fillStyle = '#facc15';
 		ctx.font = 'bold 88px ui-monospace, monospace';
-		const potText = `${formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN`;
-		ctx.fillText(potText, W / 2, 440);
+		const payoutText = `${formatTokenAmountFull(winnerPayout, DECIMALS)} $CATCOIN`;
+		ctx.fillText(payoutText, W / 2, 440);
 
 		// Stats line
 		ctx.fillStyle = '#a1a1aa';
@@ -82,26 +81,21 @@
 		queueMicrotask(drawCard);
 	});
 
-	async function downloadPng() {
+	function downloadPng() {
 		const c = canvasEl;
 		if (!c) return;
-		downloading = true;
 		track('share_card_download', { round });
-		try {
-			c.toBlob((blob) => {
-				if (!blob) return;
-				const url = URL.createObjectURL(blob);
-				const a = document.createElement('a');
-				a.href = url;
-				a.download = `lastcat-win-round-${round}.png`;
-				document.body.appendChild(a);
-				a.click();
-				a.remove();
-				setTimeout(() => URL.revokeObjectURL(url), 1000);
-			}, 'image/png');
-		} finally {
-			downloading = false;
-		}
+		c.toBlob((blob) => {
+			if (!blob) return;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = `lastcat-win-round-${round}.png`;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			setTimeout(() => URL.revokeObjectURL(url), 1000);
+		}, 'image/png');
 	}
 
 	async function copyImage() {
@@ -148,8 +142,8 @@
 		<button class="share-btn share-copy" onclick={copyImage}>
 			{copied ? 'Copied!' : 'Copy image'}
 		</button>
-		<button class="share-btn share-dl" onclick={downloadPng} disabled={downloading}>
-			{downloading ? 'Saving...' : 'Save PNG'}
+		<button class="share-btn share-dl" onclick={downloadPng}>
+			Save PNG
 		</button>
 	</div>
 	<div class="share-hint">
@@ -205,8 +199,6 @@
 	.share-copy:hover, .share-dl:hover {
 		background: rgba(255, 255, 255, 0.1);
 	}
-
-	.share-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 	.share-hint {
 		font-size: 10px;

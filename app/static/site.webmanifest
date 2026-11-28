@@ -1,11 +1,11 @@
 {
   "name": "Last Cat Standing",
   "short_name": "Last Cat",
-  "description": "Be the last one standing. Win the entire pot. A Solana on-chain countdown game for $CAT.",
+  "description": "Be the last one standing and take 60% of the pot. A Solana on-chain countdown game for $CATCOIN.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#09090b",
-  "theme_color": "#09090b",
+  "background_color": "#0d0b0a",
+  "theme_color": "#0d0b0a",
   "icons": [
     {
       "src": "/icon-192.png",

@@ -6,7 +6,8 @@
  * single-endpoint Connection will surface 503s directly to the UI.
  *
  * Behavior:
- *   1. Retry up to 4 times on 5xx / 429 with exponential backoff.
+ *   1. Up to 4 attempts per endpoint on 5xx / 429 / network errors,
+ *      with exponential backoff.
  *   2. Fall back to a secondary endpoint if the primary keeps failing.
  *      On devnet we fall back to api.devnet.solana.com; on mainnet we
  *      do not fall back (only the primary is used) because the public

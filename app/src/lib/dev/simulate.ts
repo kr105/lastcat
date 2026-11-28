@@ -1,61 +1,57 @@
 /**
- * Dev-only simulator. Activated via `?sim=1` on /arena.
+ * Arena simulator for local development. Enabled by `?sim=1` in a dev
+ * build (the gate lives in sim.ts; production builds never load it).
  *
  * Pushes a fake active round into the game/feed stores so the UI can
- * be exercised without a live mainnet round. The layout gate must
- * also skip the real subscription path so the simulator's writes
- * are not overwritten.
+ * be exercised without a live mainnet round. The layout skips the real
+ * subscription path in sim mode so the simulator's writes are not
+ * overwritten.
  *
- * Everything is deterministic and visual-only. No transactions,
- * no wallet interactions.
+ * Visual-only: no transactions, no wallet interactions.
  */
 
 import { PublicKey } from '@solana/web3.js';
 import { gameStore } from '$lib/stores/game';
 import { feedStore } from '$lib/stores/feed';
 import { settlementStore } from '$lib/stores/settlement';
+import {
+	BURN_FEE_BPS,
+	DECAY_RATE_BPS,
+	DECIMALS,
+	MIN_TIME_EXTENSION,
+	POOL_FEE_BPS,
+	WINNER_FEE_BPS
+} from '$lib/solana/constants';
 
-const DECIMALS = 6;
 const display = (n: number) => n * 10 ** DECIMALS;
 
-// Sim timer model. Mirrors the on-chain decay shape (12% per entry,
-// 5s floor) but with a shorter base so a single round fits in a
-// reasonable testing window. The real chain starts each round at
-// 180s; the sim starts at 60s.
+// Sim timer model: the on-chain decay rate and floor, with a 60s base
+// (the program uses 180s) so a round fits in a short testing window.
 const SIM_BASE_RESET = 60;
-const SIM_DECAY_BPS = 1200;
-const SIM_FLOOR = 5;
 const SIM_BOT_INTERVAL_MS = 10000;
 const SIM_SETTLE_PAUSE_MS = 8000;
 const SIM_NEW_ROUND_DELAY_MS = 1500;
-// 60% to the winner, 20% to the held-time incentive pool, 10% seeds the
-// next round, 10% burned forever. Same split as the on-chain
-// WINNER_FEE_BPS/BURN_FEE_BPS.
-const SIM_WINNER_BPS = 6000;
-const SIM_BURN_BPS = 1000;
 
 function simResetFor(entriesSinceStart: number): number {
-	if (entriesSinceStart >= 40) return SIM_FLOOR;
+	if (entriesSinceStart >= 40) return MIN_TIME_EXTENSION;
 	let r = SIM_BASE_RESET;
 	for (let i = 0; i < entriesSinceStart; i++) {
-		r = Math.floor((r * (10000 - SIM_DECAY_BPS)) / 10000);
-		if (r <= SIM_FLOOR) return SIM_FLOOR;
+		r = Math.floor((r * (10000 - DECAY_RATE_BPS)) / 10000);
+		if (r <= MIN_TIME_EXTENSION) return MIN_TIME_EXTENSION;
 	}
-	return Math.max(SIM_FLOOR, r);
+	return Math.max(MIN_TIME_EXTENSION, r);
 }
 
-// A handful of valid-looking base58 pubkeys for fake players. These
-// are real keypairs that nobody controls; using them avoids triggering
-// any wallet adapter heuristics that could surface a real account.
+// Randomly generated public keys with no known owner.
 const FAKE_PLAYERS = [
-	'7xKXtg2CW3krEexkXkmkLnv5ZycH6kUm9HRr6QFTZ8Cv',
-	'GjwcWFQYzemBtpUoN5fMAP2FZviTtMRWCmrppGuTthJS',
-	'5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
-	'9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
-	'CkfatrkMHhYZrjbzVAayrvjpkXq6Sk8DJjpDUH4DhFqp',
-	'HzpwDqYNeC2yYrG48Q5KSAUq7L2vp8GMjAcXuKJoQ7p4',
-	'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
-	'So11111111111111111111111111111111111111112',
+	'HGE2Qad1ztHW1Co9jkhTpMcLRWLGGgWnA2uSAZqyyPw6',
+	'BUtwnhsDEmrdffZuDav9eWboixn1TJaJPWJ7oLfhZcpB',
+	'aFXowfxuF99sjppcc1EoAL7dTX5nJ1qsZp7cRoN8tCE',
+	'BYAUkaxaaDHSdzGuvGW3Tv39CweaRuCzm336kUan6Mce',
+	'3mwTVHsMjkJDxWoiQzEunHcVXeqQhJG6yZKPDXkeHMTL',
+	'3QmhpYinXrFeMsgXuLXv4ZaZo7jAntkBWoFsbZHfRu13',
+	'9JcjEaSB1UrG6xw8GE8gq5wBjdyLZAZVWATN1UNcN2mq',
+	'H1BNkPQvEeFCopw6avuxK4FtbEtuKiJTgg1EXFWPfYaU',
 ];
 
 // The pubkey used when the human clicks Enter in sim mode. Derived
@@ -155,10 +151,13 @@ function settleRound(): void {
 	if (!state.isActive) return;
 	if (!state.lastBuyerKey) return;
 
+	// Same split as claim_pot: winner and burn take fixed shares, the
+	// held-time pool is paid out, and seed takes the remainder.
 	const winner = state.lastBuyerKey;
-	const winnerPayout = Math.floor((state.pot * SIM_WINNER_BPS) / 10000);
-	const burnCut = Math.floor((state.pot * SIM_BURN_BPS) / 10000);
-	const seedCut = state.pot - winnerPayout - burnCut;
+	const winnerPayout = Math.floor((state.pot * WINNER_FEE_BPS) / 10000);
+	const poolCut = Math.floor((state.pot * POOL_FEE_BPS) / 10000);
+	const burnCut = Math.floor((state.pot * BURN_FEE_BPS) / 10000);
+	const seedCut = state.pot - winnerPayout - poolCut - burnCut;
 	const endedRound = state.round;
 	const totalEntries = state.entryCount;
 
@@ -241,7 +240,7 @@ function startNextRound(): void {
  * synthetic entry from the "you" pseudo-wallet. The cat throne flips
  * to the SIM_YOU pubkey, the queue gets a new head, the deadline
  * resets, and the entry count and pot both bump. No transaction, no
- * wallet adapter call.
+ * wallet call.
  */
 export function triggerSimEntryAsYou(): void {
 	pushEntry(SIM_YOU_KEY);

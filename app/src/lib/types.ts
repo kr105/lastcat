@@ -3,8 +3,8 @@ import type { PublicKey } from "@solana/web3.js";
 export interface GameState {
   lastBuyer: PublicKey;
   deadline: number; // unix timestamp (0 = waiting for first entry)
-  potAmount: number; // lamports (cached, vault balance is source of truth)
-  seedAmount: number; // lamports (cached)
+  potAmount: number; // token base units (cached, vault balance is source of truth)
+  seedAmount: number; // token base units (cached)
   entryCount: number;
   round: number;
   isActive: boolean;
@@ -29,10 +29,10 @@ export interface FeedEntry {
 export interface PastRound {
   round: number;
   winner: string;                  // base58 pubkey
-  winnerPayout: number;            // lamports, 60% of final pot
-  seedAmount: number;              // lamports, seed_vault balance after settle
-  finalPot: number;                // lamports, total pot when claim_pot ran
-  burned: number;                  // lamports burned this round (10%)
+  winnerPayout: number;            // token base units, 60% of final pot
+  seedAmount: number;              // token base units, seed_vault balance after settle
+  finalPot: number;                // token base units, total pot when claim_pot ran
+  burned: number;                  // token base units burned this round (10%)
   totalEntries: number;
   uniquePlayers: number;           // distinct buyer addresses this round
   startedAt: number;               // unix seconds, RoundStarted block time
@@ -42,9 +42,8 @@ export interface PastRound {
   winningEntryTxSignature: string; // last KeyPurchased tx (the winning entry)
 }
 
-// Sticky CTA states. Operator-gated actions (start_round, claim_pot, etc.)
-// are intentionally absent: those live in the bot cranker, never the
-// frontend.
+// Sticky CTA states. The CTA only ever sends enter_round; settlement
+// (claim_pot) and round starts are handled by the off-chain cranker.
 export type CTAState =
   | "not-connected"
   | "enter"

@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { walletStore, isConnected, isBooting, publicKey } from '$lib/stores/wallet';
-	import { round, entryCount } from '$lib/stores/game';
 	import { toastStore } from '$lib/stores/toast';
 	import { track } from '$lib/analytics/events';
 
@@ -41,10 +40,7 @@
 		menuOpen = !menuOpen;
 	}
 
-	// Close the dropdown on outside click. Attached to the document
-	// only while the menu is open to keep idle overhead at zero.
 	function onDocumentClick(ev: MouseEvent) {
-		if (!menuOpen) return;
 		const target = ev.target as Node | null;
 		if (menuEl && target && !menuEl.contains(target)) {
 			menuOpen = false;
@@ -52,14 +48,12 @@
 	}
 
 	function onKeyDown(ev: KeyboardEvent) {
-		if (ev.key === 'Escape' && menuOpen) {
+		if (ev.key === 'Escape') {
 			menuOpen = false;
 		}
 	}
 
-	// Attach document listeners only while the menu is open; the $effect
-	// cleanup fires both when menuOpen flips back to false AND when the
-	// component unmounts, so no separate onDestroy hook is needed.
+	// Outside-click and Escape listeners exist only while the menu is open.
 	$effect(() => {
 		if (!menuOpen) return;
 		document.addEventListener('click', onDocumentClick);
@@ -70,12 +64,15 @@
 		};
 	});
 
+	// Navbar pages (/ and /round/[id]) have no live round data, so the
+	// tweet carries no round numbers.
 	function shareOnX() {
-		track('share_clicked', { round: $round, entries: $entryCount });
+		track('share_clicked');
 		const text = encodeURIComponent(
-			`The Last Cat Standing game is live! Round #${$round} with ${$entryCount} entries. Can you be the last one standing? 🐱👑`
+			'Last Cat Standing is live on Solana. Pay 1,000 $CATCOIN, outlast the timer, win 60% of the pot. Can you be the last one standing? 🐱👑'
 		);
-		window.open(`https://x.com/intent/tweet?text=${text}`, '_blank', 'noopener');
+		const url = encodeURIComponent('https://lastcatstanding.net');
+		window.open(`https://x.com/intent/tweet?text=${text}&url=${url}`, '_blank', 'noopener');
 	}
 </script>
 
@@ -405,10 +402,7 @@
 		.logo-text {
 			font-size: 15px;
 		}
-		/* On phones the wallet button hugs the right and the logo hugs
-		   the left, leaving almost nothing for a centered element.
-		   Hide the BETA cluster entirely: the hero tagline below the
-		   navbar is a better place for it on mobile anyway. */
+		/* Phones have no room between the logo and the wallet button. */
 		.navbar-center {
 			display: none;
 		}

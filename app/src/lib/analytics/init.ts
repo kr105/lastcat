@@ -3,15 +3,21 @@
  *
  * Called once from +layout.svelte onMount. Guards on the env var so
  * the bundle still works without the key set (local dev, screenshot
- * takes, etc.); analytics just silently no-ops.
+ * takes, etc.); analytics then no-ops.
  *
  *   VITE_POSTHOG_KEY:  PostHog project key (pub-safe, goes in bundle)
  *   VITE_POSTHOG_HOST: defaults to https://us.i.posthog.com
  *
- * PostHog handles both product analytics AND error tracking: its
+ * PostHog handles both product analytics and error tracking: its
  * `capture_exceptions` flag hooks window.onerror and unhandled
  * rejections and groups them in the Error Tracking dashboard.
+ *
+ * Once initialized, the instance is handed to events.ts so `track()`
+ * calls reach it (the npm build of posthog-js does not set
+ * `window.posthog`).
  */
+
+import { attachAnalytics, disableAnalytics } from "./events";
 
 let initialized = false;
 
@@ -21,7 +27,10 @@ export async function initAnalytics(): Promise<void> {
 	initialized = true;
 
 	const phKey = import.meta.env.VITE_POSTHOG_KEY;
-	if (!phKey) return;
+	if (!phKey) {
+		disableAnalytics();
+		return;
+	}
 
 	try {
 		const { default: posthog } = await import("posthog-js");
@@ -52,7 +61,9 @@ export async function initAnalytics(): Promise<void> {
 				}
 			},
 		});
+		attachAnalytics(posthog);
 	} catch (err) {
+		disableAnalytics();
 		console.warn("PostHog init failed:", err);
 	}
 }

@@ -8,7 +8,7 @@
 	import {
 		formatTokenAmountFull, truncateAddress, solscanAddress,
 	} from '$lib/utils/format';
-	import { DECIMALS } from '$lib/solana/constants';
+	import { DECIMALS, ENTRY_FEE_RAW } from '$lib/solana/constants';
 
 	let { winBurst = false }: { winBurst?: boolean } = $props();
 
@@ -53,9 +53,8 @@
 		return undefined;
 	})());
 
-	// Retry the indexer load while we're settled but neither source
-	// has a row yet. Same retry-until-loaded pattern the round-end
-	// screen uses.
+	// Re-poll the indexer every 3s while settled and neither source has
+	// this round yet.
 	let retryTimer: ReturnType<typeof setTimeout> | null = null;
 	$effect(() => {
 		if (!settled || settledView) {
@@ -64,7 +63,7 @@
 		}
 		if (retryTimer !== null) return;
 		const poll = () => {
-			historyStore.load().catch(() => {});
+			void historyStore.load();
 			retryTimer = setTimeout(poll, 3000);
 		};
 		retryTimer = setTimeout(poll, 3000);
@@ -74,23 +73,24 @@
 	});
 
 	let label = $derived(waiting ? 'STARTING POT' : 'PRIZE POOL');
-	// Both states read pot_amount: start_round moves seed_vault → vault
-	// immediately, so the starting pot lives in pot_amount (seed_amount
-	// is 0 from that moment until the round settles).
+	// Both states read pot_amount: start_round moves the seed into the
+	// vault and leaves only the min_buy reserve in seed_vault.
 	let value = $derived($potAmount);
+
+	// start_round keeps min_buy (ENTRY_FEE_RAW) in seed_vault as a
+	// reserve, so the next round opens with the rest.
+	let nextRoundSeed = $derived(
+		settledView ? Math.max(0, settledView.seedAmount - ENTRY_FEE_RAW) : 0
+	);
 </script>
 
 {#if active}
-<!-- Active state: no card, no border, just the pot screaming. Three
-     centered stacked lines: tiny label, huge value, small token. -->
 <div class="pot" class:pot-waiting={waiting} class:pot-critical={critical} class:pot-burst={winBurst}>
 	<div class="label mono">{label}</div>
 	<div class="value mono">{formatTokenAmountFull(value, DECIMALS)}</div>
 	<div class="token mono">$CATCOIN</div>
 </div>
 {:else if settled}
-<!-- Settled state keeps a card because it carries multiple lines
-     (winner address, payout, seed, entries) that need a frame. -->
 <div class="settled">
 	<div class="label mono">ROUND {justEndedRound} OVER</div>
 	{#if settledView}
@@ -100,7 +100,7 @@
 			</a>
 		</div>
 		<div class="payout mono">{formatTokenAmountFull(settledView.winnerPayout, DECIMALS)} $CATCOIN</div>
-		<div class="meta mono">seed next round: {formatTokenAmountFull(settledView.seedAmount, DECIMALS)} · {settledView.totalEntries} entries</div>
+		<div class="meta mono">seed next round: {formatTokenAmountFull(nextRoundSeed, DECIMALS)} · {settledView.totalEntries} entries</div>
 	{:else}
 		<div class="meta mono">Finalizing results...</div>
 	{/if}
@@ -108,10 +108,7 @@
 {/if}
 
 <style>
-	/* Active pot. Big naked number on the dark panel. No card, no
-	   border. Three stacked lines, each centered: tiny label, huge
-	   value, small token. The whole .pot is a flex column so the
-	   children center horizontally regardless of their own widths. */
+	/* Active pot: centered label, value and token, no card. */
 	.pot {
 		position: relative;
 		display: flex;
@@ -184,7 +181,7 @@
 		.value { font-size: 38px; }
 	}
 
-	/* Settled state. Has a card because it carries 4 lines of info. */
+	/* The settled state keeps a card for its four lines. */
 	.settled {
 		position: relative;
 		padding: 16px 18px 14px;

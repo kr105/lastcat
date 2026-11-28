@@ -3,14 +3,10 @@
 	import { isActive, deadline } from '$lib/stores/game';
 	import { playHeartbeat } from '$lib/utils/tick';
 
-	// Triggers once per whole second when the timer is in the danger
-	// band (1..5 inclusive). Plays a heartbeat and flashes the screen.
-	// Mounted at the page level so the flash covers the whole viewport
-	// without affecting layout. Pointer-events: none so the StickyCTA
-	// underneath stays clickable through the flash.
-
+	// Once per whole second from 5s to 1s left: a heartbeat sound and a
+	// full-viewport red flash. pointer-events: none keeps the CTA clickable.
 	let lastBeatSec = -1;
-	let pulse = $state(0); // increments per beat to retrigger the CSS animation
+	let pulse = $state(0); // bumped per beat; {#key} remounts the flash
 
 	let inDanger = $derived.by(() => {
 		if (!$isActive) return false;
@@ -33,7 +29,9 @@
 </script>
 
 {#if inDanger}
-	<div class="flash" aria-hidden="true" data-pulse={pulse}></div>
+	{#key pulse}
+		<div class="flash" aria-hidden="true"></div>
+	{/key}
 	<div class="vignette" aria-hidden="true"></div>
 {/if}
 
@@ -49,14 +47,7 @@
 		);
 		pointer-events: none;
 		z-index: 9000;
-		animation: flash-beat 0.6s ease-out;
-	}
-
-	/* Re-trigger the animation when data-pulse flips. Each new heartbeat
-	   bumps the attribute so Svelte rewrites the DOM and the keyframe
-	   restarts. */
-	.flash[data-pulse] {
-		animation: flash-beat 0.6s ease-out;
+		animation: flash-beat 0.6s ease-out forwards;
 	}
 
 	.vignette {

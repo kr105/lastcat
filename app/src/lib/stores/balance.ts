@@ -10,7 +10,6 @@ interface BalanceState {
 	uiAmount: number; // with decimals applied
 	error: string | null;
 	lastUpdated: number;
-	hasAta: boolean; // whether the player's associated token account exists
 }
 
 const initial: BalanceState = {
@@ -19,7 +18,6 @@ const initial: BalanceState = {
 	uiAmount: 0,
 	error: null,
 	lastUpdated: 0,
-	hasAta: false,
 };
 
 const POLL_MS = 15_000;
@@ -92,7 +90,6 @@ function createBalanceStore() {
 						uiAmount: 0,
 						error: null,
 						lastUpdated: Date.now(),
-						hasAta: false,
 					});
 					return;
 				}
@@ -109,7 +106,6 @@ function createBalanceStore() {
 					uiAmount: raw / 10 ** DECIMALS,
 					error: null,
 					lastUpdated: Date.now(),
-					hasAta: true,
 				});
 			} catch (err) {
 				if (activeOwner !== ownerB58) return;
@@ -175,6 +171,4 @@ if (typeof window !== 'undefined') {
 
 export const playerBalance = derived(balanceStore, ($b) => $b.uiAmount);
 export const playerBalanceRaw = derived(balanceStore, ($b) => $b.rawAmount);
-export const balanceLoading = derived(balanceStore, ($b) => $b.loading);
-export const playerHasAta = derived(balanceStore, ($b) => $b.hasAta);
 export const balanceKnown = derived(balanceStore, ($b) => $b.lastUpdated > 0);

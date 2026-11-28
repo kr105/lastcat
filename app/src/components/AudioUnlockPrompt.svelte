@@ -67,9 +67,8 @@
 	.audio-prompt {
 		position: fixed;
 		left: 50%;
-		/* Sit just above the StickyCTA. The CTA is ~78px tall + 24px bottom
-		   padding = ~102px from viewport bottom. We anchor with calc so
-		   tweaking either value here only happens once. */
+		/* Hand-tuned offsets above the arena's bottom CTA block; the mobile
+		   query below repeats them. Retune both if that block changes. */
 		bottom: calc(78px + 24px + 8px);
 		transform: translateX(-50%);
 		display: flex;

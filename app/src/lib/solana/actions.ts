@@ -1,17 +1,18 @@
 /**
- * Hand-rolled transaction builders for the user-driven actions the
- * frontend exposes.
+ * Hand-rolled transaction builder for the one instruction the frontend
+ * sends: `enter_round`.
  *
- * The frontend deliberately bundles only the user-permissible
- * instructions, and `enter_round` is the only one. Everything
- * operator-gated (claim_pot, start_round, rotate_operators) lives in
- * the off-chain bot cranker and is never built or signed here.
+ * The operator-gated instructions (initialize_game, start_round,
+ * rotate_operators) are never built here. claim_pot is permissionless,
+ * but settlement is the off-chain cranker's job
+ * (backend/indexer/src/cranker.ts), so the frontend does not build it
+ * either. `deposit` is callable by anyone but has no UI.
  *
  * Why hand-rolled instead of @coral-xyz/anchor's Program client?
  *   - Anchor's Program client requires loading the full IDL JSON into
- *     the bundle (~30 KB). We already pay for the runtime decoder in
- *     coder.ts; this matches that style.
- *   - Avoiding the AnchorProvider/Wallet adapter wiring keeps the path
+ *     the bundle (~25 KB). The account and event decoders in coder.ts
+ *     are hand-rolled for the same reason.
+ *   - Avoiding the AnchorProvider/Wallet wiring keeps the path
  *     Transaction → walletStore → Wallet Standard `signAndSendTransaction`
  *     completely linear, which is easier to reason about than the
  *     Provider abstraction.
@@ -151,7 +152,8 @@ export async function sendEnterRound(player: PublicKey): Promise<string> {
 	const { blockhash } = await conn.getLatestBlockhash('confirmed');
 	tx.recentBlockhash = blockhash;
 
-	// The wallet adapter handles signing + broadcasting in one call.
+	// The wallet signs and broadcasts (or signs only, and the app
+	// Connection broadcasts; see signAndSend in wallets.ts).
 	const sig = await walletStore.signAndSendTransaction(tx);
 	// Optimistically reserve one entry fee against this wallet and kick the
 	// debounced refresh; it reconciles once the signature confirms on chain.

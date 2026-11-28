@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { isSimMode } from '$lib/dev/sim';
 	import { walletStore, isConnected, publicKey } from '$lib/stores/wallet';
 	import { isActive, entryCount, round } from '$lib/stores/game';
 	import { secondsLeft } from '$lib/stores/clock';
-	import { playerBalance, playerBalanceRaw, balanceKnown } from '$lib/stores/balance';
+	import { playerBalanceRaw, balanceKnown } from '$lib/stores/balance';
 	import { solBalanceLamports, solBalanceKnown } from '$lib/stores/solBalance';
 	import { track } from '$lib/analytics/events';
 	import { toastStore } from '$lib/stores/toast';
@@ -15,10 +16,9 @@
 
 	let confirming = $state(false);
 
-	// Sim mode: `?sim=1` on /arena bypasses wallet + balance checks and
-	// routes the click handler to the dev simulator. No real
-	// transaction, no signature, no wallet popup.
-	let simMode = $derived(page.url.searchParams.get('sim') === '1');
+	// Sim mode skips the wallet and balance checks and sends clicks to
+	// the dev simulator instead of the chain.
+	let simMode = $derived(isSimMode(page.url));
 
 	// Wait for the first balance fetch before deciding "insufficient".
 	// Without this gate, the warning flickers on for ~200ms after
@@ -31,25 +31,16 @@
 	// proactive heads-up.
 	let lowSol = $derived($solBalanceKnown && $solBalanceLamports < MIN_SOL_LAMPORTS);
 
-	// Show the CTA whenever the chain says the round is active. We
-	// explicitly do NOT gate on `secondsLeft > 0`: the Solana slot
-	// clock and our local clock can drift by a second or two, so the
-	// program can still accept an entry after the local countdown
-	// reads 00:00. Hiding the button at local 00:00 would lock users
-	// out of entries the chain would happily accept.
-	//
-	// Once the chain flips `is_active=false` (post-claim_pot), the
-	// round is truly done and the CTA disappears.
+	// Gate on is_active, not secondsLeft: the chain can still accept an
+	// entry for a second or two after the local clock reads 00:00.
 	let roundLive = $derived($isActive);
 
 	let ctaState: CTAState = $derived.by(() => {
 		if (!simMode && !$isConnected) return 'not-connected';
 		if (confirming) return 'confirming';
 		if (insufficientFunds) return 'enter'; // visually still gold; copy + click handler differ
-		// Treat the 15-seconds-left band AND the post-zero waiting
-		// phase as "critical" visually. `secondsLeft === -1` is the
-		// "waiting for first entry" sentinel (fresh round, deadline=0)
-		// is not urgent, so keep it out of the critical branch.
+		// Under 15s (including 00:00) is critical. secondsLeft is -1 while
+		// the round waits for its first entry, which is not urgent.
 		if ($secondsLeft >= 0 && $secondsLeft < 15) return 'enter-critical';
 		return 'enter';
 	});
@@ -78,9 +69,10 @@
 			return;
 		}
 
-		// Sim mode shortcut: no wallet, no chain, no signature. Push a
-		// synthetic entry into the dev simulator and surface a toast.
-		if (simMode) {
+		// Sim mode: push a synthetic entry into the dev simulator instead of
+		// sending a transaction. The static DEV check keeps the simulator
+		// out of production bundles.
+		if (import.meta.env.DEV && simMode) {
 			const { triggerSimEntryAsYou } = await import('$lib/dev/simulate');
 			triggerSimEntryAsYou();
 			toastStore.show({
@@ -100,28 +92,21 @@
 			seconds_left: Math.max(0, Math.floor($secondsLeft)),
 		});
 
+		// sendEnterRound resolves once the tx is sent, not confirmed. The
+		// account subscription shows the entry when it lands, so the
+		// button frees up right away for another entry.
 		confirming = true;
 		try {
-			const sig = await sendEnterRound(pk);
-			track('enter_round_submitted', {
-				round: $round,
-				signature: sig,
-			});
+			await sendEnterRound(pk);
+			track('enter_round_submitted', { round: $round });
 			toastStore.show({
 				type: 'success',
 				text: '👑 Entry submitted!',
 				duration: 4000,
 			});
-			console.log('enter_round tx:', sig);
-			// We intentionally don't await confirmation: the live
-			// onAccountChange subscription will reflect the new state as
-			// soon as the chain commits. Drop the confirming flag now so
-			// the next entry can be queued (the user might want to retry
-			// or stack entries quickly in the final seconds).
 		} catch (err) {
 			const translated = translateTxError(err);
-			// Log the raw error unconditionally: even user cancellations
-			// can be useful when debugging a flaky wallet popup.
+			// Logged even for user cancellations, to debug flaky wallet popups.
 			console.error('enter_round failed:', err);
 			track('enter_round_failed', {
 				round: $round,
