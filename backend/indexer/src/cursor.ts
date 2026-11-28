@@ -1,18 +1,22 @@
 /**
  * Persistent indexer cursor.
  *
- * One row per cluster. The cursor stores the newest signature that the
- * ordered backfill path has fully processed. Live WebSocket processing
- * deliberately does not move this high-water mark: logs can arrive out of
- * order, and advancing a restart cursor from live traffic can permanently
- * hide an older missed transaction.
+ * One row per cluster. `last_signature` / `last_slot` hold the newest
+ * signature the ordered backfill path has fully processed, which is the
+ * restart point. Live WebSocket processing deliberately does not move
+ * this high-water mark: logs can arrive out of order, and advancing a
+ * restart cursor from live traffic can permanently hide an older missed
+ * transaction.
  *
- * Because writes happen inside a transaction alongside the event inserts,
- * the cursor always reflects committed DB state, so a crashed indexer can
- * restart without duplicating or missing events.
+ * Backfill saves the cursor in the same transaction as the events it
+ * wrote, so a crashed indexer restarts from committed state without
+ * duplicating or missing events.
+ *
+ * `updated_at` doubles as the process heartbeat that /api/health reads
+ * (see `touch`).
  */
 
-import type { PgClient } from "./db.js";
+import type { Queryable } from "./db.js";
 import type { Cluster } from "./config.js";
 
 export interface Cursor {
@@ -30,12 +34,11 @@ interface CursorRow {
 }
 
 /**
- * Load the cursor for the given cluster, or return a fresh empty cursor
- * if this is the first run. Does NOT insert an empty row; the first
- * insert happens implicitly on `save()`.
+ * Load the cursor for the given cluster, or return an empty cursor when
+ * no row exists or no signature has been saved yet. Never inserts.
  */
-export async function load(client: PgClient, cluster: Cluster): Promise<Cursor> {
-  const res = await client.query<CursorRow>(
+export async function load(db: Queryable, cluster: Cluster): Promise<Cursor> {
+  const res = await db.query<CursorRow>(
     `SELECT cluster, last_signature, last_slot, updated_at
        FROM indexer_cursor
        WHERE cluster = $1`,
@@ -59,18 +62,17 @@ export async function load(client: PgClient, cluster: Cluster): Promise<Cursor> 
 }
 
 /**
- * Persist the cursor. Upserts on (cluster). Callers should pass the
- * highest signature+slot they have successfully processed. After this
- * commit, the indexer treats everything up to and including this point
- * as durably indexed.
+ * Persist the cursor. Upserts on (cluster). Callers pass the newest
+ * signature+slot they have successfully processed; from then on the
+ * indexer treats everything up to and including it as durably indexed.
  */
 export async function save(
-  client: PgClient,
+  db: Queryable,
   cluster: Cluster,
   lastSignature: string,
   lastSlot: bigint,
 ): Promise<void> {
-  await client.query(
+  await db.query(
     `INSERT INTO indexer_cursor (cluster, last_signature, last_slot, updated_at)
        VALUES ($1, $2, $3, now())
        ON CONFLICT (cluster) DO UPDATE
@@ -82,15 +84,12 @@ export async function save(
 }
 
 /**
- * Heartbeat the cursor row without moving the backfill high-water mark.
- * /api/health uses updated_at as the liveness signal, while last_signature
- * remains a conservative restart point.
+ * Heartbeat: bump `updated_at` without moving the restart point. The
+ * indexer calls this on a fixed timer while the process is up, so
+ * /api/health can tell a quiet game from a dead indexer.
  */
-export async function touch(
-  client: PgClient,
-  cluster: Cluster,
-): Promise<void> {
-  await client.query(
+export async function touch(db: Queryable, cluster: Cluster): Promise<void> {
+  await db.query(
     `INSERT INTO indexer_cursor (cluster, updated_at)
        VALUES ($1, now())
        ON CONFLICT (cluster) DO UPDATE

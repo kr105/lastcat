@@ -9,6 +9,7 @@
 
 import { Hono } from "hono";
 import { getSql } from "../db.js";
+import { toUnix } from "../shape.js";
 
 interface Env {
   Bindings: { DATABASE_URL: string };
@@ -20,7 +21,7 @@ interface LeaderboardRow {
   rounds_played: number;
   rounds_won: number;
   total_won_cat: string;
-  last_seen: string | null;
+  last_seen: Date | null;
 }
 
 const leaderboard = new Hono<Env>();
@@ -61,9 +62,7 @@ leaderboard.get("/", async (c) => {
       roundsPlayed: r.rounds_played,
       roundsWon: r.rounds_won,
       totalWonCat: r.total_won_cat,
-      lastSeen: r.last_seen
-        ? Math.floor(new Date(r.last_seen).getTime() / 1000)
-        : 0,
+      lastSeen: toUnix(r.last_seen),
     })),
   );
 });

@@ -1,14 +1,16 @@
 /**
- * /api/rounds: settled round history + per-round detail + entries.
+ * /api/rounds: settled round history, per-round detail, and entries.
  *
- * Active rounds are NOT exposed here. The frontend reads the current
- * round directly from Solana (gameStore + feedStore); this endpoint is
- * purely for historical data served from the indexer's output.
+ * `/` and `/:round` only return settled rounds; the frontend reads the
+ * live round's state directly from Solana (gameStore). `/:round/entries`
+ * serves any round, including the live one: the app uses it to backfill
+ * the current round's feed before its onLogs subscription takes over.
  */
 
 import { Hono } from "hono";
 import { getSql } from "../db.js";
 import {
+  PAST_ROUND_COLUMNS,
   toPastRound,
   toFeedEntry,
   type PastRoundRow,
@@ -42,28 +44,24 @@ rounds.get("/", async (c) => {
     if (!Number.isFinite(cursor)) {
       return c.json({ error: "invalid cursor" }, 400);
     }
-    rows = (await sql`
-      SELECT round, status, winner, winner_payout, seed_amount,
-             final_pot, burned, total_entries, unique_players,
-             started_at, ended_at, duration_sec,
-             started_tx_signature, winning_entry_tx_signature, claim_tx_signature
-        FROM rounds
-        WHERE status = 'settled'
-          AND round < ${cursor}
-        ORDER BY round DESC
-        LIMIT ${limit}
-    `) as unknown as PastRoundRow[];
+    rows = (await sql(
+      `SELECT ${PAST_ROUND_COLUMNS}
+         FROM rounds
+         WHERE status = 'settled'
+           AND round < $1
+         ORDER BY round DESC
+         LIMIT $2`,
+      [cursor, limit],
+    )) as PastRoundRow[];
   } else {
-    rows = (await sql`
-      SELECT round, status, winner, winner_payout, seed_amount,
-             final_pot, burned, total_entries, unique_players,
-             started_at, ended_at, duration_sec,
-             started_tx_signature, winning_entry_tx_signature, claim_tx_signature
-        FROM rounds
-        WHERE status = 'settled'
-        ORDER BY round DESC
-        LIMIT ${limit}
-    `) as unknown as PastRoundRow[];
+    rows = (await sql(
+      `SELECT ${PAST_ROUND_COLUMNS}
+         FROM rounds
+         WHERE status = 'settled'
+         ORDER BY round DESC
+         LIMIT $1`,
+      [limit],
+    )) as PastRoundRow[];
   }
 
   c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
@@ -80,16 +78,14 @@ rounds.get("/:round", async (c) => {
   }
 
   const sql = getSql(c.env.DATABASE_URL);
-  const rows = (await sql`
-    SELECT round, status, winner, winner_payout, seed_amount,
-           final_pot, burned, total_entries, unique_players,
-           started_at, ended_at, duration_sec,
-           started_tx_signature, winning_entry_tx_signature, claim_tx_signature
-      FROM rounds
-      WHERE round = ${round}
-        AND status = 'settled'
-      LIMIT 1
-  `) as unknown as PastRoundRow[];
+  const rows = (await sql(
+    `SELECT ${PAST_ROUND_COLUMNS}
+       FROM rounds
+       WHERE round = $1
+         AND status = 'settled'
+       LIMIT 1`,
+    [round],
+  )) as PastRoundRow[];
 
   const row = rows[0];
   if (!row) return c.json({ error: "not found" }, 404);

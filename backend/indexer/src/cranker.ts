@@ -1,17 +1,19 @@
 /**
  * Settlement cranker.
  *
- * Watches the game state on a short poll interval and runs the two
- * operator-gated instructions that move the game forward:
+ * Watches the game state on a short poll interval and sends the two
+ * instructions that move the game forward:
  *
- *   1. `claim_pot`: once a round's deadline has passed (plus a small
- *      grace window), split the pot 60/20/10/10 (winner/pool/seed/burn)
- *      and pay the winner.
- *   2. `start_round`: once the previous round has been claimed, bump
- *      to the next round so the game loop continues. Skipped with a
- *      warning if the seed vault is below `min_buy`.
+ *   1. `claim_pot` (permissionless; anyone can crank it, this loop just
+ *      makes sure someone does): once a round's deadline has passed (plus
+ *      a small grace window), pay 60% to the winner and up to 20% to the
+ *      held-time pool, burn 10%, and roll the remainder into the seed.
+ *   2. `start_round` (operator-gated, only when ENABLE_AUTO_START_ROUND
+ *      is on): once the previous round has been claimed, bump to the
+ *      next round. Skipped with a warning if the seed vault is below
+ *      `min_buy`.
  *
- * The cranker is intentionally a SINGLE background loop inside the
+ * The cranker is intentionally a single background loop inside the
  * indexer process. Running it as its own service is possible but would
  * double the number of Solana connections, and the indexer is already
  * the natural owner of the operator hot key (it's the only service
@@ -42,28 +44,23 @@ import {
 } from "@solana/web3.js";
 import bs58 from "bs58";
 import type { Cluster } from "./config.js";
-import type { PgClient } from "./db.js";
+import type { Queryable } from "./db.js";
 
-// Anchor's ESM build doesn't re-export BN at the root, so access it via
-// the namespace. Typed loosely (`any` on the Anchor side) because the
-// constructor signature we need is plain numeric.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const BN: new (n: number | string) => {
-  toNumber(): number;
-  toString(): string;
-  add(other: unknown): unknown;
-  eq(other: unknown): boolean;
-  gtn(n: number): boolean;
-  cmp(other: unknown): number;
-} = (anchor as any).BN;
+/** The bn.js methods this file calls on Anchor-decoded u64/i64 fields. */
 type BN = {
   toNumber(): number;
   toString(): string;
-  add(other: unknown): unknown;
-  eq(other: unknown): boolean;
+  eq(other: BN): boolean;
   gtn(n: number): boolean;
-  cmp(other: unknown): number;
+  cmp(other: BN): number;
 };
+
+/**
+ * Account name for decoding RoundStats. `new anchor.Program(idl, ...)`
+ * camelCases IDL names, so the coder registers it as "roundStats"; the
+ * Rust name "RoundStats" throws `Account not found`.
+ */
+export const ROUND_STATS_ACCOUNT = "roundStats";
 
 /** One held-time board entry, matching the borsh-decoded `RoundStats.top` shape. */
 export interface HeldEntryLike {
@@ -173,7 +170,7 @@ function createAssociatedTokenAccountIdempotentInstruction(
 
 export interface CrankerOptions {
   conn: Connection;
-  db: PgClient;
+  db: Queryable;
   cluster: Cluster;
   programId: PublicKey;
   tokenMint: PublicKey;
@@ -224,7 +221,6 @@ function loadOperatorKey(
 /** Minimum wait between any two actions, in milliseconds. */
 const MIN_ACTION_INTERVAL_MS = 15_000;
 
-/** Sleep helper that respects early exit via the shared `running` flag. */
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -265,9 +261,9 @@ export async function startCranker(
 
   // The IDL is a frozen copy checked in under src/idl.json (see
   // package.json's sync-idl script). Anchor's generic types can't
-  // follow a dynamically-loaded IDL, so we widen to `any` at the
-  // single creation site rather than sprinkling casts through every
-  // .methods / .account call below.
+  // follow a dynamically-loaded IDL, so the Program is cast once to a
+  // hand-written shape covering the methods and accounts used below;
+  // decoded account data is still narrowed at each read.
   const idl = JSON.parse(
     fs.readFileSync(new URL("./idl.json", import.meta.url), "utf8"),
   );
@@ -281,7 +277,6 @@ export async function startCranker(
     preInstructions: (ixs: TransactionInstruction[]) => ClaimPotBuilder;
     rpc: () => Promise<string>;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const program = new anchor.Program(idl, provider) as unknown as {
     coder: {
       accounts: {
@@ -366,7 +361,7 @@ export async function startCranker(
       const rsInfo = await conn.getAccountInfo(roundStatsPDA, "confirmed");
       if (rsInfo && rsInfo.owner.equals(programId)) {
         try {
-          const rs = program.coder.accounts.decode("roundStats", rsInfo.data) as {
+          const rs = program.coder.accounts.decode(ROUND_STATS_ACCOUNT, rsInfo.data) as {
             round: BN;
             top: HeldEntryLike[];
           };
@@ -609,7 +604,7 @@ export async function startCranker(
  * see "a row already exists" and skip.
  */
 export async function reserveSettlementAttempt(
-  db: PgClient,
+  db: Queryable,
   cluster: Cluster,
   round: string,
 ): Promise<boolean> {
@@ -626,7 +621,7 @@ export async function reserveSettlementAttempt(
 }
 
 async function updateSettlementAttempt(
-  db: PgClient,
+  db: Queryable,
   cluster: Cluster,
   round: string,
   status: "confirmed" | "failed",

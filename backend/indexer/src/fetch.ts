@@ -7,15 +7,14 @@ import {
   Connection,
   PublicKey,
   type ConfirmedSignatureInfo,
-  type VersionedTransactionResponse,
 } from "@solana/web3.js";
 import { decodeEventsFromLogs, type DecodedEvent } from "./events.js";
 import type { TxMeta } from "./writer.js";
 
 /**
  * A transaction we've fully fetched + decoded and are ready to persist.
- * `events` may be empty: for example the `initialize_game` or
- * `rotate_operators` instructions don't emit any of the indexed events.
+ * `events` may be empty: for example `initialize_game`, `deposit` and
+ * `rotate_operators` emit no events.
  */
 export interface FetchedTx {
   meta: TxMeta;
@@ -82,8 +81,8 @@ export async function listSignaturesSince(
   const all: ConfirmedSignatureInfo[] = [];
   let before: string | undefined = undefined;
 
-  // Loop is bounded by how much new history there is since `untilSig`.
-  // Stops as soon as the RPC returns an empty page.
+  // Walk newest to oldest until a page comes back short or empty, which
+  // means the RPC has reached `untilSig` (or the program's first tx).
   for (;;) {
     const page = await conn.getSignaturesForAddress(programId, {
       limit: pageSize,
@@ -94,14 +93,14 @@ export async function listSignaturesSince(
 
     all.push(...page);
 
+    if (page.length < pageSize) break;
+
     // Paginate: next page is "older than the last signature in this page".
     before = page[page.length - 1]!.signature;
-
-    // Safety valve: if the RPC ignores `until` for some reason, bail.
-    if (page.length < pageSize) break;
   }
 
-  // Chronological order: the writer depends on RoundStarted landing
-  // before its KeyPurchased events, which requires oldest-first.
+  // Chronological order: RoundWon derives unique_players and the winning
+  // entry from rows already in `entries`, so a round's entries must be
+  // written before its settlement.
   return all.reverse();
 }

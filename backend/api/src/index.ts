@@ -1,10 +1,10 @@
 /**
  * Last Cat Standing: public read-only HTTP API.
  *
- * Runs on Cloudflare Workers via Hono, but the same module runs
- * unmodified on Node/Bun/Deno/Vercel Functions. Hono abstracts the
- * runtime. Portability is explicit here: if we have to leave Cloudflare
- * tomorrow, the entry shim changes, not the routes.
+ * A Hono app, exported as the Cloudflare Worker entry (wrangler.toml
+ * `main`). Routes use only Hono and the Neon HTTP driver, so moving to
+ * another runtime means a Hono adapter plus supplying DATABASE_URL,
+ * CLUSTER and API_VERSION, which here come from Worker bindings.
  *
  * Every route is idempotent, public, and read-only. No auth, no state,
  * no writes. The indexer is the only thing that mutates the DB.
@@ -29,8 +29,8 @@ interface Env {
 const app = new Hono<Env>();
 
 // Permissive CORS: the frontend is a static site on a different origin
-// (Cloudflare Pages) and hits this API directly from the browser. The
-// API has no credentials and no auth, so reflecting the origin is safe.
+// and hits this API directly from the browser. The API has no
+// credentials and no auth, so a wildcard origin is safe.
 app.use(
   "*",
   cors({

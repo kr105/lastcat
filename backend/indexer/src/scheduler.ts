@@ -8,18 +8,26 @@
  * Config model:
  *   - `slots`: list of "HH:MM" UTC times. Each repeats daily.
  *   - At (slot - 30 min): if no round is active, post a Telegram
- *     pre-announcement. If a round is still running we skip silently so
- *     the feed doesn't tease a round that can't start yet.
+ *     pre-announcement. If a round is still running we skip it (logged,
+ *     not posted) so the feed doesn't tease a round that can't start yet.
  *   - At (slot - 5 min): same guard as T-30.
  *   - At (slot): read game state. If inactive AND seed_vault >= min_buy,
  *     fire start_round signed by the same operator hot key the cranker
  *     uses. Otherwise post a skipped-notification to Telegram so the
  *     operator sees the miss and can intervene.
  *
- * Dedupe:
- *   - Each slot has a fingerprint "YYYY-MM-DD-HH:MM". Each phase
- *     (pre30 / pre5 / fire) is fingerprint-scoped so a restart inside
- *     the same minute does not double-post or double-fire.
+ * Timing:
+ *   - The loop wakes at every UTC minute boundary. A phase runs on the
+ *     first tick at or after its target time, as long as that tick is
+ *     within CATCH_UP_MS of the target, so a late or skipped tick (slow
+ *     RPC, GC pause, restart) still runs it.
+ *   - Each phase runs once per slot occurrence, tracked in memory under
+ *     "<phase>@YYYY-MM-DD-HH:MM". A phase whose work throws is retried on
+ *     the next tick inside the window.
+ *   - The tracking does not survive a restart, so restarting inside a
+ *     window can repeat that phase's Telegram post. start_round cannot
+ *     double-fire: fireStart reads is_active first, and the program
+ *     rejects start_round while a round is active.
  *
  * Coexistence with the cranker:
  *   - The cranker may be configured with autoStartRound=true for
@@ -40,9 +48,21 @@ import {
 import bs58 from "bs58";
 import { formatCat, type TelegramNotifier } from "./telegram.js";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const BN: new (n: number | string) => { toNumber(): number; toString(): string } = (anchor as any).BN;
-type BN = { toNumber(): number; toString(): string };
+/** The bn.js methods this file calls on Anchor-decoded u64 fields. */
+type BN = { toString(): string };
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
+
+/** How late a tick may be and still run a phase it would otherwise miss. */
+const CATCH_UP_MS = 3 * MINUTE_MS;
+
+type Phase = "pre30" | "pre5" | "start";
+const PHASES: ReadonlyArray<{ phase: Phase; leadMs: number }> = [
+  { phase: "pre30", leadMs: 30 * MINUTE_MS },
+  { phase: "pre5", leadMs: 5 * MINUTE_MS },
+  { phase: "start", leadMs: 0 },
+];
 
 // The contract uses anchor_spl::token_interface which accepts both
 // classic and Token-2022 mints, but the tokenProgram account passed
@@ -126,15 +146,14 @@ function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Utility: today's date in UTC as "YYYY-MM-DD". */
-function utcDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+/** A timestamp's UTC date as "YYYY-MM-DD". */
+function utcDate(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Tomorrow's date in UTC as "YYYY-MM-DD". */
-function utcTomorrow(d: Date): string {
-  const t = new Date(d.getTime() + 86_400_000);
-  return t.toISOString().slice(0, 10);
+/** Milliseconds until the next UTC minute boundary. */
+function msUntilNextMinute(): number {
+  return MINUTE_MS - (Date.now() % MINUTE_MS);
 }
 
 export async function startScheduler(
@@ -179,7 +198,6 @@ export async function startScheduler(
   const idl = JSON.parse(
     fs.readFileSync(new URL("./idl.json", import.meta.url), "utf8"),
   );
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const program = new anchor.Program(idl, provider) as unknown as {
     methods: {
       startRound: () => {
@@ -210,11 +228,8 @@ export async function startScheduler(
     programId,
   );
 
-  // Per-fingerprint dedupe sets. Each phase is tracked separately so an
-  // ops restart in minute N doesn't skip a phase it missed in minute N-1.
-  const firedPre30 = new Set<string>();
-  const firedPre5 = new Set<string>();
-  const firedStart = new Set<string>();
+  // Phases already run, keyed "<phase>@YYYY-MM-DD-HH:MM" (slot occurrence).
+  const done = new Set<string>();
 
   let running = true;
 
@@ -285,73 +300,75 @@ export async function startScheduler(
     }
   }
 
-  /** Check every minute, fire the appropriate phase exactly once per slot. */
+  async function runPhase(phase: Phase, slotLabel: string): Promise<void> {
+    if (phase === "start") {
+      await fireStart(slotLabel);
+      return;
+    }
+    const tag = phase === "pre30" ? "T-30" : "T-5";
+    if (await isRoundActive()) {
+      log(`scheduler: ${tag} for ${slotLabel} skipped, previous round still active`);
+      return;
+    }
+    log(`scheduler: ${tag} pre-announce for ${slotLabel}`);
+    if (phase === "pre30") await telegram.onSchedulePre30(slotLabel);
+    else await telegram.onSchedulePre5(slotLabel);
+  }
+
+  /** Run every phase that is due and not yet done. */
   async function tick(): Promise<void> {
-    const now = new Date();
-    const nowH = now.getUTCHours();
-    const nowM = now.getUTCMinutes();
+    const now = Date.now();
 
     for (const slot of slots) {
       const slotLabel = fmtSlot(slot.h, slot.m);
 
-      // Minute-of-day arithmetic (UTC).
-      const slotMin = slot.h * 60 + slot.m;
-      const nowMin = nowH * 60 + nowM;
-      // Minutes-until-slot considering the slot may already be past today
-      // (in which case it belongs to tomorrow). We care about T-30, T-5,
-      // and T-0. Anything else is ignored.
-      const diffToday = slotMin - nowMin;
-      const diffTomorrow = slotMin + 1440 - nowMin;
-      const diff = diffToday >= 0 ? diffToday : diffTomorrow;
-      const slotDateStr = diffToday >= 0 ? utcDate(now) : utcTomorrow(now);
-      const fp = `${slotDateStr}-${slotLabel}`;
+      // A phase target can sit on a different UTC day than "now" (the
+      // T-30 of a 00:10 slot is 23:40 the day before, and the catch-up
+      // window of a 23:59 slot runs past midnight), so check the slot's
+      // occurrences yesterday, today and tomorrow.
+      for (const dayOffset of [-1, 0, 1]) {
+        const day = new Date(now + dayOffset * DAY_MS);
+        const slotMs = Date.UTC(
+          day.getUTCFullYear(),
+          day.getUTCMonth(),
+          day.getUTCDate(),
+          slot.h,
+          slot.m,
+        );
+        const occurrence = `${utcDate(slotMs)}-${slotLabel}`;
 
-      if (diff === 30 && !firedPre30.has(fp)) {
-        firedPre30.add(fp);
-        if (await isRoundActive()) {
-          log(
-            `scheduler: T-30 for ${slotLabel} skipped, previous round still active`,
-          );
-        } else {
-          log(`scheduler: T-30 pre-announce for ${slotLabel}`);
-          await telegram.onSchedulePre30(slotLabel);
+        for (const { phase, leadMs } of PHASES) {
+          const late = now - (slotMs - leadMs);
+          if (late < 0 || late >= CATCH_UP_MS) continue;
+          const key = `${phase}@${occurrence}`;
+          if (done.has(key)) continue;
+          try {
+            await runPhase(phase, slotLabel);
+            done.add(key);
+          } catch (err) {
+            log(
+              `scheduler[${slotLabel}]: ${phase} failed, retrying next tick: ${
+                err instanceof Error ? err.message : String(err)
+              }`,
+            );
+          }
         }
-      } else if (diff === 5 && !firedPre5.has(fp)) {
-        firedPre5.add(fp);
-        if (await isRoundActive()) {
-          log(
-            `scheduler: T-5 for ${slotLabel} skipped, previous round still active`,
-          );
-        } else {
-          log(`scheduler: T-5 pre-announce for ${slotLabel}`);
-          await telegram.onSchedulePre5(slotLabel);
-        }
-      } else if (diff === 0 && !firedStart.has(fp)) {
-        firedStart.add(fp);
-        await fireStart(slotLabel);
       }
     }
 
-    // Garbage collect dedupe sets that are older than 48h to keep
-    // memory bounded.
-    for (const set of [firedPre30, firedPre5, firedStart]) {
-      for (const fp of set) {
-        const d = fp.slice(0, 10);
-        const age = Date.now() - new Date(d + "T00:00:00Z").getTime();
-        if (age > 48 * 3600 * 1000) set.delete(fp);
-      }
+    // Forget occurrences older than 48h to keep memory bounded.
+    for (const key of done) {
+      const date = key.slice(key.indexOf("@") + 1, key.indexOf("@") + 11);
+      if (now - Date.parse(`${date}T00:00:00Z`) > 2 * DAY_MS) done.delete(key);
     }
   }
 
-  // Poll once per minute, aligned to the top of the next minute so
-  // phase detection uses fresh wall-clock reads.
+  // Sleep to the next UTC minute boundary before every tick, so ticks
+  // stay aligned no matter how long the previous one took.
   const loop = async (): Promise<void> => {
-    // Align first tick to the top of the next minute.
-    const now = new Date();
-    const wait = (60 - now.getUTCSeconds()) * 1000 - now.getUTCMilliseconds();
-    await sleep(wait);
-
     while (running) {
+      await sleep(msUntilNextMinute());
+      if (!running) break;
       try {
         await tick();
       } catch (err) {
@@ -359,12 +376,11 @@ export async function startScheduler(
           `scheduler: tick error: ${err instanceof Error ? err.message : String(err)}`,
         );
       }
-      await sleep(60_000);
     }
     log("scheduler: stopped");
   };
 
-  loop();
+  void loop();
 
   return {
     stop: () => {

@@ -12,7 +12,7 @@
  * The whole buffer is base64-encoded and emitted as
  *   "Program data: <base64>"
  *
- * Run with: `npx tsx src/events.test.ts`
+ * Run with: `npm test` (or `npx tsx src/events.test.ts`)
  */
 
 import * as borsh from "@coral-xyz/borsh";
@@ -22,6 +22,7 @@ import {
   IDL,
   decodeEventBase64,
   decodeEventsFromLogs,
+  type HeldTimePoolPaidEvent,
   type KeyPurchasedEvent,
   type RoundStartedEvent,
   type RoundWonEvent,
@@ -110,6 +111,14 @@ const roundWonLayout = borsh.struct([
   borsh.u64("burn_cut"),
 ]);
 
+const heldTimePoolPaidLayout = borsh.struct([
+  borsh.u64("round"),
+  borsh.publicKey("player"),
+  borsh.publicKey("recipient_ata"),
+  borsh.u64("amount"),
+  borsh.u64("held_seconds"),
+]);
+
 // ── KeyPurchased ───────────────────────────────────────────────────────────
 
 section("KeyPurchased round-trip", () => {
@@ -182,6 +191,29 @@ section("RoundWon round-trip including near-u64::MAX payout", () => {
   assertEq(ev.finalPot, 18_446_744_073_709_551_565n, "finalPot");
   assertEq(ev.seedCut, 50n, "seedCut");
   assertEq(ev.burnCut, 7n, "burnCut");
+});
+
+// ── HeldTimePoolPaid ───────────────────────────────────────────────────────
+
+section("HeldTimePoolPaid round-trip", () => {
+  const player = new PublicKey("FGDe3SYWcRNHVtqZ84guoUmP5EJesXpJeQitNv5FQKK5");
+  const ata = new PublicKey("HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav");
+  const payload = encodeEvent("HeldTimePoolPaid", heldTimePoolPaidLayout as AnyLayout, {
+    round: new BN(9),
+    player,
+    recipient_ata: ata,
+    amount: new BN("18446744073709551000"),
+    held_seconds: new BN(742),
+  });
+  const decoded = decodeEventBase64(payload);
+  assert(decoded?.kind === "HeldTimePoolPaid", "decoded.kind === HeldTimePoolPaid");
+
+  const ev = decoded as HeldTimePoolPaidEvent;
+  assertEq(ev.round, 9n, "round");
+  assertEq(ev.player.toBase58(), player.toBase58(), "player");
+  assertEq(ev.recipientAta.toBase58(), ata.toBase58(), "recipientAta");
+  assertEq(ev.amount, 18_446_744_073_709_551_000n, "amount (near u64::MAX)");
+  assertEq(ev.heldSeconds, 742n, "heldSeconds");
 });
 
 // ── Garbage input ──────────────────────────────────────────────────────────

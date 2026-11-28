@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "dev": "wrangler dev --env devnet",
+    "deploy:devnet": "wrangler deploy --env devnet",
+    "deploy:mainnet": "wrangler deploy --env mainnet",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

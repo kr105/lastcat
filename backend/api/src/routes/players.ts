@@ -8,7 +8,12 @@
 
 import { Hono } from "hono";
 import { getSql } from "../db.js";
-import { toPastRound, type PastRoundRow } from "../shape.js";
+import {
+  PAST_ROUND_COLUMNS,
+  toPastRound,
+  toUnix,
+  type PastRoundRow,
+} from "../shape.js";
 
 interface Env {
   Bindings: { DATABASE_URL: string };
@@ -22,7 +27,7 @@ interface StatsRow {
   rounds_played: number;
   rounds_won: number;
   total_won_cat: string;
-  last_seen: string | null;
+  last_seen: Date | null;
 }
 
 // Solana public keys are base58-encoded, 32-44 chars. We don't want the
@@ -50,20 +55,18 @@ players.get("/:pubkey", async (c) => {
   if (!stats) return c.json({ error: "not found" }, 404);
 
   // 5 most recent settled rounds where the player placed an entry.
-  const recentRows = (await sql`
-    SELECT r.round, r.status, r.winner, r.winner_payout,
-           r.seed_amount, r.final_pot, r.total_entries, r.unique_players,
-           r.started_at, r.ended_at, r.duration_sec,
-           r.started_tx_signature, r.winning_entry_tx_signature, r.claim_tx_signature
-      FROM rounds r
-      WHERE r.status = 'settled'
-        AND EXISTS (
-          SELECT 1 FROM entries e
-           WHERE e.round = r.round AND e.player = ${pubkey}
-        )
-      ORDER BY r.round DESC
-      LIMIT 5
-  `) as unknown as PastRoundRow[];
+  const recentRows = (await sql(
+    `SELECT ${PAST_ROUND_COLUMNS}
+       FROM rounds
+       WHERE status = 'settled'
+         AND EXISTS (
+           SELECT 1 FROM entries e
+            WHERE e.round = rounds.round AND e.player = $1
+         )
+       ORDER BY round DESC
+       LIMIT 5`,
+    [pubkey],
+  )) as PastRoundRow[];
 
   c.header("Cache-Control", "public, max-age=30, stale-while-revalidate=300");
   return c.json({
@@ -72,9 +75,7 @@ players.get("/:pubkey", async (c) => {
     roundsPlayed: stats.rounds_played,
     roundsWon: stats.rounds_won,
     totalWonCat: stats.total_won_cat,
-    lastSeen: stats.last_seen
-      ? Math.floor(new Date(stats.last_seen).getTime() / 1000)
-      : 0,
+    lastSeen: toUnix(stats.last_seen),
     recentRounds: recentRows.map(toPastRound),
   });
 });

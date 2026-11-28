@@ -1,24 +1,25 @@
 /**
  * Event → database writer.
  *
- * Every function here is idempotent: re-processing the same transaction
- * must leave the database in the same state. This matters because:
+ * Every handler is idempotent: re-processing the same transaction leaves
+ * the database in the same state. This matters because:
  *
- *   - Backfill and live can race on the same signature briefly.
- *   - The 30s reconcile sweep re-scans recent signatures on purpose.
+ *   - Live and reconcile both process recent signatures, so most
+ *     transactions are applied twice, sometimes concurrently.
  *   - A crash/restart mid-batch must not double-count entries.
  *
  * Idempotency strategy:
- *   - `entries` uses the transaction signature as the primary key →
- *     `ON CONFLICT DO NOTHING` makes repeated inserts a no-op.
- *   - `rounds` uses `ON CONFLICT DO UPDATE` and only overwrites fields
- *     that the event itself owns (status + per-event columns), so partial
- *     state is always monotonic.
+ *   - `entries` is keyed by transaction signature and `pool_payouts` by
+ *     (round, player); both insert with `ON CONFLICT DO NOTHING`.
+ *   - RoundStarted only fills `rounds` columns that are still NULL.
+ *   - RoundWon overwrites the settlement columns with values derived from
+ *     the event and the current `entries`, so re-running it converges.
  */
 
-import type { PgClient } from "./db.js";
+import type { Queryable } from "./db.js";
 import type {
   DecodedEvent,
+  HeldTimePoolPaidEvent,
   KeyPurchasedEvent,
   RoundStartedEvent,
   RoundWonEvent,
@@ -31,34 +32,36 @@ export interface TxMeta {
 }
 
 /**
- * Apply a single decoded event to the database. The caller is expected
- * to wrap a batch of these in a transaction (see `inTx` in db.ts) so the
- * cursor advances atomically with the writes.
+ * Apply a single decoded event to the database. Callers run a
+ * transaction's events inside one `inTx` so they commit together (and, in
+ * backfill, together with the cursor).
+ *
+ * Returns true when the call wrote state that was not there yet, false
+ * when the event had already been applied.
  */
 export async function applyEvent(
-  client: PgClient,
+  db: Queryable,
   event: DecodedEvent,
   tx: TxMeta,
-): Promise<void> {
+): Promise<boolean> {
   switch (event.kind) {
     case "RoundStarted":
-      return applyRoundStarted(client, event, tx);
+      return applyRoundStarted(db, event, tx);
     case "KeyPurchased":
-      return applyKeyPurchased(client, event, tx);
+      return applyKeyPurchased(db, event, tx);
+    case "HeldTimePoolPaid":
+      return applyHeldTimePoolPaid(db, event, tx);
     case "RoundWon":
-      return applyRoundWon(client, event, tx);
+      return applyRoundWon(db, event, tx);
   }
 }
 
 // ── Handlers ───────────────────────────────────────────────────────────────
 
-async function ensureRoundShell(
-  client: PgClient,
-  round: bigint,
-): Promise<void> {
-  // Guarantees a rounds row exists for FK targets in `entries`. Safe to
-  // call multiple times; subsequent events enrich the row.
-  await client.query(
+async function ensureRoundShell(db: Queryable, round: bigint): Promise<void> {
+  // Guarantees a rounds row exists for the FKs in `entries` and
+  // `pool_payouts`. Safe to call multiple times; later events enrich it.
+  await db.query(
     `INSERT INTO rounds (round, status)
        VALUES ($1, 'active')
        ON CONFLICT (round) DO NOTHING`,
@@ -67,26 +70,28 @@ async function ensureRoundShell(
 }
 
 async function applyRoundStarted(
-  client: PgClient,
+  db: Queryable,
   event: RoundStartedEvent,
   tx: TxMeta,
-): Promise<void> {
-  await client.query(
+): Promise<boolean> {
+  const res = await db.query(
     `INSERT INTO rounds (round, status, started_at, started_tx_signature)
        VALUES ($1, 'active', $2, $3)
        ON CONFLICT (round) DO UPDATE
          SET started_at           = COALESCE(rounds.started_at, EXCLUDED.started_at),
-             started_tx_signature = COALESCE(rounds.started_tx_signature, EXCLUDED.started_tx_signature)`,
+             started_tx_signature = COALESCE(rounds.started_tx_signature, EXCLUDED.started_tx_signature)
+         WHERE rounds.started_at IS NULL OR rounds.started_tx_signature IS NULL`,
     [event.round.toString(), tx.blockTime, tx.signature],
   );
+  return (res.rowCount ?? 0) > 0;
 }
 
 async function applyKeyPurchased(
-  client: PgClient,
+  db: Queryable,
   event: KeyPurchasedEvent,
   tx: TxMeta,
-): Promise<void> {
-  await ensureRoundShell(client, event.round);
+): Promise<boolean> {
+  await ensureRoundShell(db, event.round);
 
   // Unix seconds → Date for the new_deadline column.
   const deadline = new Date(Number(event.newDeadline) * 1000);
@@ -94,7 +99,7 @@ async function applyKeyPurchased(
   // entry_index is the value of entry_count AT the moment of this event.
   // The program increments entry_count *before* emitting KeyPurchased,
   // so entry_count == 1 on the first entry of a round.
-  await client.query(
+  const res = await db.query(
     `INSERT INTO entries (
         tx_signature, round, player, entry_index,
         pot_amount, timer_reset, new_deadline, slot, block_time
@@ -113,28 +118,61 @@ async function applyKeyPurchased(
       tx.blockTime,
     ],
   );
+  return (res.rowCount ?? 0) > 0;
+}
+
+async function applyHeldTimePoolPaid(
+  db: Queryable,
+  event: HeldTimePoolPaidEvent,
+  tx: TxMeta,
+): Promise<boolean> {
+  await ensureRoundShell(db, event.round);
+
+  // claim_pot pays each eligible player at most once per round, so
+  // (round, player) identifies the payout.
+  const res = await db.query(
+    `INSERT INTO pool_payouts (
+        round, player, recipient_ata, amount, held_seconds,
+        tx_signature, block_time
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (round, player) DO NOTHING`,
+    [
+      event.round.toString(),
+      event.player.toBase58(),
+      event.recipientAta.toBase58(),
+      event.amount.toString(),
+      event.heldSeconds.toString(),
+      tx.signature,
+      tx.blockTime,
+    ],
+  );
+  return (res.rowCount ?? 0) > 0;
 }
 
 async function applyRoundWon(
-  client: PgClient,
+  db: Queryable,
   event: RoundWonEvent,
   tx: TxMeta,
-): Promise<void> {
-  await ensureRoundShell(client, event.round);
+): Promise<boolean> {
+  await ensureRoundShell(db, event.round);
 
-  // Derive unique_players from the entries table. Ok to do inline: a
-  // single round is small (tens to hundreds of entries), index-backed.
-  const uniqRes = await client.query<{ n: string }>(
-    `SELECT COUNT(DISTINCT player)::bigint AS n
-       FROM entries
-       WHERE round = $1`,
+  // Read the current status (to report whether this settles the round)
+  // and derive unique_players from `entries`. A round is small (tens to
+  // hundreds of entries) and the count is index-backed.
+  const prev = await db.query<{ status: string; n: string }>(
+    `SELECT r.status,
+            (SELECT COUNT(DISTINCT e.player) FROM entries e WHERE e.round = r.round)::bigint AS n
+       FROM rounds r
+       WHERE r.round = $1`,
     [event.round.toString()],
   );
-  const uniquePlayers = Number(uniqRes.rows[0]?.n ?? "0");
+  const wasSettled = prev.rows[0]?.status === "settled";
+  const uniquePlayers = Number(prev.rows[0]?.n ?? "0");
 
   // duration_sec only makes sense if we have both timestamps; compute
   // inline so it always lines up with what we store.
-  await client.query(
+  await db.query(
     `UPDATE rounds
         SET status                     = 'settled',
             winner                     = $2,
@@ -173,18 +211,18 @@ async function applyRoundWon(
       event.burnCut.toString(),
     ],
   );
+  return !wasSettled;
 }
 
 // ── Stats refresh ──────────────────────────────────────────────────────────
 
 /**
  * Refresh the player_stats materialized view. Uses CONCURRENTLY so
- * /api/leaderboard never blocks on the refresh. Requires the unique
- * index `player_stats_pk` that the migration already creates.
+ * /api/leaderboard and /api/players never block on the refresh. Requires
+ * the unique index `player_stats_pk` (migration 0003).
  *
- * Kept as a standalone call so the caller can decide how often to run
- * it (the indexer does it every ~30s, see STATS_REFRESH_INTERVAL_MS).
+ * The indexer runs it on a timer (STATS_REFRESH_INTERVAL_MS, default 30s).
  */
-export async function refreshPlayerStats(client: PgClient): Promise<void> {
-  await client.query("REFRESH MATERIALIZED VIEW CONCURRENTLY player_stats");
+export async function refreshPlayerStats(db: Queryable): Promise<void> {
+  await db.query("REFRESH MATERIALIZED VIEW CONCURRENTLY player_stats");
 }

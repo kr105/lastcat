@@ -1,23 +1,22 @@
 /**
  * Row → response shape mappers.
  *
- * The API's job is to present the frontend types defined in
- * app/src/lib/types.ts verbatim. Postgres returns numeric() as strings
- * by default (via the HTTP driver), which is exactly what we want:
- * no u64 truncation risk, no BN dance. But we have to convert those
- * strings to JS `number` for the exact fields the frontend types
- * declare as numbers, and leave the big-amount fields as strings
- * (even though the frontend types say `number`, numeric amounts
- * serialize as strings to avoid precision loss; the frontend stores
- * convert them on read).
+ * Responses follow the frontend types in app/src/lib/types.ts, with one
+ * deliberate difference: token amounts (numeric(40,0) columns) go out as
+ * strings to keep u64 precision, and the app's stores convert them on read.
  *
- * Timestamps: the frontend types use unix seconds as `number`. Postgres
- * returns `timestamptz` as ISO strings; we convert to unix seconds here.
+ * The Neon HTTP driver applies pg's default type parsers: numeric and
+ * bigint columns arrive as strings, int columns as numbers, and
+ * timestamptz as Date. Timestamps leave as unix seconds.
  */
+
+/** Column list for every query whose rows go through `toPastRound`. */
+export const PAST_ROUND_COLUMNS = `round, winner, winner_payout, seed_amount, final_pot, burned,
+       total_entries, unique_players, started_at, ended_at, duration_sec,
+       winning_entry_tx_signature, claim_tx_signature`;
 
 export interface PastRoundRow {
   round: string;
-  status: string;
   winner: string | null;
   winner_payout: string | null;
   seed_amount: string | null;
@@ -25,10 +24,9 @@ export interface PastRoundRow {
   burned: string | null;
   total_entries: number | null;
   unique_players: number | null;
-  started_at: string | null;
-  ended_at: string | null;
+  started_at: Date | null;
+  ended_at: Date | null;
   duration_sec: number | null;
-  started_tx_signature: string | null;
   winning_entry_tx_signature: string | null;
   claim_tx_signature: string | null;
 }
@@ -49,9 +47,9 @@ export interface PastRoundResponse {
   winningEntryTxSignature: string;
 }
 
-function toUnix(iso: string | null): number {
-  if (!iso) return 0;
-  return Math.floor(new Date(iso).getTime() / 1000);
+export function toUnix(ts: Date | null): number {
+  if (!ts) return 0;
+  return Math.floor(ts.getTime() / 1000);
 }
 
 /**
@@ -86,7 +84,7 @@ export interface EntryRow {
   entry_index: number;
   pot_amount: string;
   timer_reset: number;
-  block_time: string;
+  block_time: Date;
 }
 
 export interface FeedEntryResponse {

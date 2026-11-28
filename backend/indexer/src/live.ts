@@ -8,11 +8,11 @@
  *
  * Notes on correctness:
  *   - `onLogs` delivers logs as soon as the tx is confirmed, but we still
- *     need to fetch the full transaction to get blockTime and slot. The
- *     decoded logs from the callback are NOT authoritative because the
- *     callback shape can vary across RPC providers.
+ *     fetch the full transaction: the callback carries no blockTime, and
+ *     its shape varies across RPC providers.
  *   - Duplicate deliveries are safe: `writer.applyEvent` is idempotent.
- *   - Missed deliveries are covered by the 30s reconcile sweep.
+ *   - Missed deliveries are covered by the reconcile sweep.
+ *   - Live never moves the cursor (see cursor.ts).
  *   - On process exit, we unsubscribe cleanly so Helius doesn't keep the
  *     connection pinned.
  *
@@ -25,10 +25,7 @@
  */
 
 import type { Connection, PublicKey } from "@solana/web3.js";
-import type { PgClient } from "./db.js";
-import { inTx } from "./db.js";
-import type { Cluster } from "./config.js";
-import { touch as touchCursor } from "./cursor.js";
+import { inTx, type Pool } from "./db.js";
 import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
 import type { Announcer } from "./announcer.js";
@@ -39,8 +36,7 @@ export interface LiveHandle {
 
 export async function startLive(
   conn: Connection,
-  client: PgClient,
-  cluster: Cluster,
+  pool: Pool,
   programId: PublicKey,
   announcer: Announcer,
   log: (msg: string) => void,
@@ -60,20 +56,17 @@ export async function startLive(
           confirmationStatus: "confirmed" as const,
         };
         const fetched = await fetchAndDecode(conn, info);
-        if (!fetched) return;
+        if (!fetched || fetched.events.length === 0) return;
 
-        await inTx(client, async (c) => {
+        await inTx(pool, async (c) => {
           for (const event of fetched.events) {
             await applyEvent(c, event, fetched.meta);
           }
-          await touchCursor(c, cluster);
         });
 
-        if (fetched.events.length > 0) {
-          log(
-            `live: ${fetched.meta.signature.slice(0, 12)}… → ${fetched.events.length} event(s)`,
-          );
-        }
+        log(
+          `live: ${fetched.meta.signature.slice(0, 12)}… → ${fetched.events.length} event(s)`,
+        );
 
         // Fire Telegram notifications AFTER the DB commit so we never
         // announce something we failed to persist. The Announcer dedupes

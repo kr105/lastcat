@@ -5,10 +5,10 @@
  * the indexer to post announcements to a channel or group when the
  * on-chain game state changes:
  *
- *   - Round started (cranker or scheduler fired start_round)
- *   - Round won (cranker settled a round)
+ *   - Round started (a RoundStarted event, whoever sent start_round)
+ *   - Round won (a RoundWon event, whoever sent claim_pot)
  *   - First entry of a round (timer started)
- *   - Scheduled round pre-announcements (T-30, T-5)
+ *   - Scheduler pre-announcements (T-30, T-5), start tx and skips
  *
  * All notifications are best-effort: if the Telegram API fails we log
  * and move on. The indexer never blocks or retries on Telegram. The
@@ -34,13 +34,12 @@ export interface TelegramConfig {
 }
 
 export interface TelegramNotifier {
-  sendRaw: (text: string) => Promise<void>;
   onRoundStarted: (ev: RoundStartedEvent) => Promise<void>;
   onRoundWon: (ev: RoundWonEvent, txSignature: string) => Promise<void>;
   onFirstEntry: (ev: KeyPurchasedEvent) => Promise<void>;
   onSchedulePre30: (slot: string) => Promise<void>;
   onSchedulePre5: (slot: string) => Promise<void>;
-  onScheduleFired: (slot: string, tx: string | null) => Promise<void>;
+  onScheduleFired: (slot: string, tx: string) => Promise<void>;
   onSchedulerSkipped: (slot: string, reason: string) => Promise<void>;
 }
 
@@ -93,8 +92,6 @@ export function createTelegramNotifier(
   }
 
   return {
-    sendRaw,
-
     async onRoundStarted(ev) {
       const pot = formatCat(ev.startingPotAmount);
       await sendRaw(
@@ -124,7 +121,7 @@ export function createTelegramNotifier(
           `Winner · <code>${winner}</code>`,
           `Payout · <b>${payout} $CATCOIN</b> (60%)`,
           `Held-time pool · ${heldTimePool} $CATCOIN (up to 20%)`,
-          `Next round seed · ${seed} $CATCOIN (10%)`,
+          `Next round seed · ${seed} $CATCOIN`,
           `🔥 Burned · ${formatCat(ev.burnCut)} $CATCOIN (10%)`,
           `Total entries · ${entries}`,
           ``,
@@ -178,19 +175,13 @@ export function createTelegramNotifier(
     },
 
     async onScheduleFired(slot, tx) {
-      if (tx) {
-        await sendRaw(
-          [
-            `🚦 <b>Scheduled round firing (${slot} UTC).</b>`,
-            ``,
-            `<a href="${solscanTx(tx)}">Start tx on Solscan</a>`,
-          ].join("\n"),
-        );
-      } else {
-        await sendRaw(
+      await sendRaw(
+        [
           `🚦 <b>Scheduled round firing (${slot} UTC).</b>`,
-        );
-      }
+          ``,
+          `<a href="${solscanTx(tx)}">Start tx on Solscan</a>`,
+        ].join("\n"),
+      );
     },
 
     async onSchedulerSkipped(slot, reason) {
@@ -223,7 +214,6 @@ function escapeHtml(s: string): string {
 function noopNotifier(): TelegramNotifier {
   const noop = async (): Promise<void> => {};
   return {
-    sendRaw: noop,
     onRoundStarted: noop,
     onRoundWon: noop,
     onFirstEntry: noop,
@@ -250,7 +240,7 @@ export function formatCat(raw: bigint): string {
   const frac = raw % scale;
   const wholeStr = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   if (frac === 0n) return wholeStr;
-  // Trim trailing zeros in fractional part, keep up to 2 significant digits.
+  // Keep at most 2 decimal places (truncated), then trim trailing zeros.
   const fracStr = frac.toString().padStart(Number(decimals), "0").slice(0, 2);
   const fracTrimmed = fracStr.replace(/0+$/, "");
   return fracTrimmed ? `${wholeStr}.${fracTrimmed}` : wholeStr;

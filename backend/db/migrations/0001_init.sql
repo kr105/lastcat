@@ -5,8 +5,10 @@ BEGIN;
 
 -- ── Indexer cursor ──────────────────────────────────────────────────────────
 -- One row per cluster. The indexer advances (last_signature, last_slot) as it
--- catches up to the chain. Using cluster as the PK protects against an
--- indexer process accidentally pointing at the wrong Neon branch.
+-- catches up to the chain and bumps updated_at as a heartbeat. Each cluster
+-- has its own Neon branch, so a branch normally holds a single row; the
+-- cluster column labels it but does not stop an indexer configured for the
+-- wrong cluster from writing here.
 CREATE TABLE indexer_cursor (
     cluster         text         PRIMARY KEY,
     last_signature  text,
@@ -19,7 +21,8 @@ CREATE TABLE indexer_cursor (
 -- ── Rounds ──────────────────────────────────────────────────────────────────
 -- A row is inserted with status='active' when RoundStarted fires, and
 -- updated to status='settled' with all the winner/payout columns populated
--- when RoundWon fires. numeric(40,0) safely holds any u64 lamport value.
+-- when RoundWon fires. numeric(40,0) safely holds any u64 token amount
+-- (base units).
 CREATE TABLE rounds (
     round                       bigint       PRIMARY KEY,
     status                      text         NOT NULL,

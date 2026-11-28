@@ -1,7 +1,10 @@
 /**
- * Offline tests for the claim_pot pool-recipient comparator.
+ * Offline tests for the settlement cranker:
+ *   - the pool-recipient comparator (`compareHeldEntries`)
+ *   - RoundStats decoding under the account name the cranker uses
+ *   - the `reserveSettlementAttempt` upsert
  *
- * The eligible held-time pool MUST be sorted in the exact same canonical
+ * The eligible held-time pool must be sorted in the exact same canonical
  * order the on-chain program uses (see `eligible_top5` in
  * programs/last-cat-standing/src/lib.rs: held DESC,
  * then pubkey BYTES ascending via `to_bytes().cmp()`). If the cranker ever
@@ -9,7 +12,7 @@
  * diverge on a held-time tie and the settlement tx reverts with
  * PoolRecipientMismatch.
  *
- * Run with: `npx tsx src/cranker.test.ts`
+ * Run with: `npm test` (or `npx tsx src/cranker.test.ts`)
  */
 
 import * as fs from "fs";
@@ -17,11 +20,12 @@ import * as anchor from "@coral-xyz/anchor";
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import BN from "bn.js";
 import {
+  ROUND_STATS_ACCOUNT,
   compareHeldEntries,
   reserveSettlementAttempt,
   type HeldEntryLike,
 } from "./cranker.js";
-import type { PgClient } from "./db.js";
+import type { Queryable } from "./db.js";
 
 // ── Test harness (mirrors events.test.ts) ───────────────────────────────────
 
@@ -124,23 +128,12 @@ section("compareHeldEntries: heldSeconds DESC takes priority over pubkey order",
   );
 });
 
-// ── RoundStats decode: pin the camelCased account name ─────────────────────
+// ── RoundStats decode under the cranker's account name ─────────────────────
 //
-// `new anchor.Program(idl, provider)` camelCases every IDL name internally
-// (see `convertIdlToCamelCase` in @coral-xyz/anchor), so the on-chain
-// `RoundStats` account type is registered under the JS-side name
-// "roundStats", NOT the IDL's raw PascalCase Rust struct name "RoundStats".
-// Calling `coder.accounts.decode("RoundStats", ...)` throws
-// `Account not found: RoundStats` on EVERY call; the surrounding try/catch
-// in runClaimPot() swallows that exception, so `eligible` would be
-// unconditionally `[]` and the held-time pool would silently roll to seed
-// forever instead of paying out.
-//
-// This section builds the exact same `anchor.Program(idl, provider)` the
-// cranker constructs (same idl.json, same provider shape), round-trips a
-// synthetic RoundStats through encode/decode under the correct camelCased
-// name, and asserts the PascalCase name throws, so this test fails loudly
-// if the casing regresses.
+// runClaimPot() decodes RoundStats with ROUND_STATS_ACCOUNT inside a
+// try/catch that treats any failure as "no eligible pool", so a wrong name
+// would silently roll the held-time pool into seed on every settlement.
+// Round-trip a fixture through the same Program setup with that constant.
 
 const idl = JSON.parse(
   fs.readFileSync(new URL("./idl.json", import.meta.url), "utf8"),
@@ -150,7 +143,6 @@ const provider = new anchor.AnchorProvider(
   new anchor.Wallet(Keypair.generate()),
   { commitment: "confirmed", preflightCommitment: "confirmed" },
 );
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const program = new anchor.Program(idl, provider) as unknown as {
   coder: {
     accounts: {
@@ -178,16 +170,28 @@ const roundStatsFixture = {
   bump: 255,
 };
 
-const encodedRoundStats = await program.coder.accounts.encode(
-  "roundStats",
-  roundStatsFixture,
-);
+let encodedRoundStats: Buffer | null = null;
+let encodeError = "";
+try {
+  encodedRoundStats = await program.coder.accounts.encode(
+    ROUND_STATS_ACCOUNT,
+    roundStatsFixture,
+  );
+} catch (err) {
+  encodeError = err instanceof Error ? err.message : String(err);
+}
 
 section(
-  'RoundStats decode: camelCased "roundStats" round-trips (pool-payout regression guard)',
+  `RoundStats round-trips under ROUND_STATS_ACCOUNT ("${ROUND_STATS_ACCOUNT}")`,
   () => {
+    assert(
+      encodedRoundStats !== null,
+      `encode(ROUND_STATS_ACCOUNT) failed: ${encodeError}`,
+    );
+    if (!encodedRoundStats) return;
+
     const decoded = program.coder.accounts.decode(
-      "roundStats",
+      ROUND_STATS_ACCOUNT,
       encodedRoundStats,
     ) as {
       round: BN;
@@ -218,25 +222,6 @@ section(
   },
 );
 
-section(
-  'RoundStats decode: PascalCase "RoundStats" throws (pins the exact casing bug)',
-  () => {
-    let threw = false;
-    try {
-      program.coder.accounts.decode("RoundStats", encodedRoundStats);
-    } catch {
-      threw = true;
-    }
-    assert(
-      threw,
-      'decode("RoundStats", ...) must throw: accounts are registered ' +
-        'camelCased ("roundStats"), and decoding with this wrong PascalCase ' +
-        "name in the cranker silently disables the held-time pool payout " +
-        "on every settlement",
-    );
-  },
-);
-
 // ── reserveSettlementAttempt: retry failed/stale attempts ──────────────────
 //
 // A plain `INSERT ... ON CONFLICT (cluster, round) DO NOTHING` would treat
@@ -259,14 +244,14 @@ section(
 
 type FakeQueryCall = { sql: string; params: unknown[] };
 
-function makeFakeDb(rowCount: number): { db: PgClient; calls: FakeQueryCall[] } {
+function makeFakeDb(rowCount: number): { db: Queryable; calls: FakeQueryCall[] } {
   const calls: FakeQueryCall[] = [];
   const db = {
     query: async (sql: string, params: unknown[]) => {
       calls.push({ sql, params });
       return { rowCount, rows: [] };
     },
-  } as unknown as PgClient;
+  } as unknown as Queryable;
   return { db, calls };
 }
 
@@ -339,5 +324,5 @@ if (failures > 0) {
   console.error(`\n${failures} assertion(s) failed`);
   process.exit(1);
 } else {
-  console.log("\nAll claim_pot comparator tests passed ✓");
+  console.log("\nAll cranker tests passed ✓");
 }

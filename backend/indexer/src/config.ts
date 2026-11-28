@@ -24,9 +24,10 @@ export interface IndexerConfig {
   // equivalent). Default: false. Mainnet runs manual so round kick-offs
   // can be tied to announcements; devnet/dev loops can opt in.
   autoStartRound: boolean;
-  // Exactly one of these two must be set when the settlement bot is on.
-  // Path is the dev convenience (points at the JSON keyfile used by the
-  // ops scripts); B58 is what prod uses (injected as a secret).
+  // At least one of these must be set when the settlement bot or the
+  // scheduler is on; the path wins if both are set. Path is the dev
+  // convenience (points at the JSON keyfile used by the ops scripts);
+  // B58 is what prod uses (injected as a secret).
   operatorHotKeyPath: string | null;
   operatorHotKeyB58: string | null;
   settlementGraceSec: number;
@@ -35,8 +36,9 @@ export interface IndexerConfig {
   statsRefreshIntervalMs: number;
 
   // Telegram announcements. When enabled the indexer posts round
-  // lifecycle events (started / first entry / won) to the configured
-  // chat. When disabled (default) all Telegram calls are no-ops.
+  // lifecycle events (started / first entry / won) and scheduler notices
+  // to the configured chat. When disabled (default) all Telegram calls
+  // are no-ops.
   enableTelegram: boolean;
   telegramBotToken: string | null;
   telegramChatId: string | null;

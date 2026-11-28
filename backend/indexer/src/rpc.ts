@@ -1,23 +1,22 @@
 /**
  * Resilient fetch wrapper for Solana RPC endpoints.
  *
- * Devnet RPC providers (Helius, public devnet, QuickNode's free tier)
- * are all flaky enough that a single-endpoint Connection will lose data
- * during transient 5xx bursts. This wrapper:
+ * RPC providers return transient 5xx/429 bursts often enough that a bare
+ * Connection drops backfill and reconcile calls. This wrapper:
  *
- *   1. Retries up to 4 times on 5xx / 429 with exponential backoff
- *   2. Falls back to a secondary endpoint (public devnet by default)
- *      if the primary keeps failing
+ *   1. Makes up to 4 attempts per endpoint on 5xx / 429 / network errors,
+ *      with exponential backoff.
+ *   2. On devnet only, falls back to the public devnet RPC if the primary
+ *      keeps failing. Mainnet uses the primary alone: the program ID is
+ *      the same on both clusters, so a fallback to any other cluster
+ *      would return that cluster's history for the same address.
  *
- * The same pattern is used by ops/scripts/devnet-restart-round.ts; if
- * you change behavior here, audit that script too.
- *
- * Usage:
- *   const conn = new Connection(rpcUrl, {
- *     commitment: "confirmed",
- *     fetch: makeResilientFetch(rpcUrl) as typeof fetch,
- *   });
+ * The browser has the same wrapper in app/src/lib/solana/rpcFetch.ts, and
+ * ops/scripts/devnet-restart-round.ts uses the devnet variant; keep them
+ * in step when changing behavior here.
  */
+
+import type { Cluster } from "./config.js";
 
 const PUBLIC_DEVNET = "https://api.devnet.solana.com";
 const MAX_ATTEMPTS = 4;
@@ -25,9 +24,12 @@ const BACKOFF_BASE_MS = 500;
 
 export function makeResilientFetch(
   primary: string,
-  fallback: string = PUBLIC_DEVNET,
+  cluster: Cluster,
 ): typeof fetch {
-  const targets = primary === fallback ? [primary] : [primary, fallback];
+  const targets =
+    cluster === "devnet" && primary !== PUBLIC_DEVNET
+      ? [primary, PUBLIC_DEVNET]
+      : [primary];
 
   type FetchInput = Parameters<typeof fetch>[0];
   type FetchInit = Parameters<typeof fetch>[1];

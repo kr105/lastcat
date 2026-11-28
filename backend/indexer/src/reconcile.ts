@@ -1,16 +1,14 @@
 /**
  * Reconcile sweep.
  *
- * Every ~30s, re-fetch recent program signatures from the RPC and make
- * sure every one of them is reflected in the DB. This catches:
+ * On a timer (RECONCILE_INTERVAL_MS, default 30s), re-fetch the most recent
+ * program signatures and apply them again. This catches:
  *   - Events the WebSocket dropped (transient network hiccup, provider
  *     falling behind, etc.)
- *   - Out-of-order deliveries where `live.ts` processed a later slot
- *     before an earlier one
- *   - Anything that slipped through during a brief indexer restart
+ *   - Anything that landed while the indexer was restarting
  *
- * The writer is idempotent, so re-processing is cheap: rows already
- * present hit ON CONFLICT DO NOTHING and exit early.
+ * The writer is idempotent, so re-processing is cheap and only rows that
+ * were missing get written. The sweep logs how many it filled.
  *
  * Telegram path:
  *   Reconcile also feeds the Announcer (source="reconcile") so the
@@ -26,9 +24,7 @@
  */
 
 import type { Connection, PublicKey } from "@solana/web3.js";
-import type { PgClient } from "./db.js";
-import { inTx } from "./db.js";
-import type { Cluster } from "./config.js";
+import { inTx, type Pool } from "./db.js";
 import { fetchAndDecode } from "./fetch.js";
 import { applyEvent } from "./writer.js";
 import type { Announcer } from "./announcer.js";
@@ -37,32 +33,28 @@ const SWEEP_LIMIT = 100; // last 100 signatures, covers ~minutes of activity
 
 export async function runReconcileOnce(
   conn: Connection,
-  client: PgClient,
-  cluster: Cluster,
+  pool: Pool,
   programId: PublicKey,
   announcer: Announcer,
   log: (msg: string) => void,
-): Promise<{ scanned: number; applied: number; skipped: number }> {
+): Promise<void> {
   const sigs = await conn.getSignaturesForAddress(programId, {
     limit: SWEEP_LIMIT,
   });
 
-  // Process oldest-first so the FK ordering holds if we ever pick up a
-  // round's opening event through reconcile.
+  // Oldest first, so a round's entries are written before its RoundWon
+  // (which derives unique_players and the winning entry from them).
   const chronological = [...sigs].reverse();
 
-  let scanned = 0;
-  let applied = 0;
+  let filled = 0;
 
   for (const info of chronological) {
-    scanned++;
     const fetched = await fetchAndDecode(conn, info);
     if (!fetched || fetched.events.length === 0) continue;
 
-    await inTx(client, async (c) => {
+    await inTx(pool, async (c) => {
       for (const event of fetched.events) {
-        await applyEvent(c, event, fetched.meta);
-        applied++;
+        if (await applyEvent(c, event, fetched.meta)) filled++;
       }
     });
 
@@ -76,8 +68,9 @@ export async function runReconcileOnce(
     );
   }
 
-  if (applied > 0) {
-    log(`reconcile: scanned=${scanned}, reapplied=${applied}`);
+  if (filled > 0) {
+    log(
+      `reconcile: wrote ${filled} event(s) not yet indexed (scanned ${chronological.length} signatures)`,
+    );
   }
-  return { scanned, applied, skipped: 0 };
 }
