@@ -20,7 +20,8 @@ settlement bot, the read API and the web app.
 
 ## How the game works
 
-1. An operator starts a round. The seed vault's balance becomes the opening pot.
+1. An operator starts a round. Everything in the seed vault above a 1,000
+   $CATCOIN reserve becomes the opening pot.
 2. Anyone enters by paying a fixed fee of 1,000 $CATCOIN. That player becomes
    the "last cat".
 3. The first entry sets a 3-minute deadline. Each later entry resets it to a
@@ -35,7 +36,8 @@ settlement bot, the read API and the web app.
    | 10% | Burned (real SPL supply reduction) |
 
 The seed share is computed as the remainder, so rounding dust never gets stuck
-in the vault.
+in the vault. When no player qualifies for the held-time pool, its 20% rolls
+into the seed as well.
 
 ## Architecture
 
@@ -71,7 +73,7 @@ WebSocket, and uses the API only for history, leaderboards and stats.
 | `backend/db/` | Plain SQL migrations for Postgres. |
 | `app/` | SvelteKit web app, built as a static site. |
 | `ops/scripts/` | Operator scripts for devnet bring-up and mainnet operations. |
-| `docs/` | Design system and the mainnet deploy runbook. |
+| `docs/` | Mainnet deploy and operations runbook. |
 
 ## On-chain program
 
@@ -83,8 +85,8 @@ Written in Rust with Anchor 0.32. Start reading at
 | Instruction | Who can call it | What it does |
 |-|-|-|
 | `initialize_game` | A hardcoded operator | Creates the game state and the two vaults for the official mint. |
-| `deposit` | Anyone | Adds tokens to the seed vault between rounds, or to the pot during a round. |
-| `start_round` | Any of the 3 operators | Moves the seed into the pot and opens the round. Fails if the seed is below one entry fee. |
+| `deposit` | Anyone | Adds tokens to the pot while a round's timer is running, otherwise to the seed vault. |
+| `start_round` | Any of the 3 operators | Moves the seed above the 1,000 $CATCOIN reserve into the pot and opens the round. Fails if the seed is below the reserve. |
 | `enter_round` | Anyone | Pays the entry fee, becomes the last cat and resets the deadline. |
 | `claim_pot` | Anyone | Settles an expired round: pays the winner and the held-time pool, burns, and reseeds. |
 | `rotate_operators` | 2 of the 3 operators | Replaces the operator keys, to recover from a compromised hot key. |
@@ -95,7 +97,8 @@ Written in Rust with Anchor 0.32. Start reading at
   parameters are compile-time constants, checked with `const` assertions.
   Nothing economic can be changed without a program upgrade.
 - **Vaults are PDAs.** The pot and the seed live in token accounts owned by the
-  program; no operator key can move them.
+  program. Only program instructions can move them; operator keys cannot,
+  short of a program upgrade signed by the upgrade authority.
 - **Balances are read, not trusted.** After every transfer the program re-reads
   the vault balance instead of relying on its cached counters.
 - **Permissionless settlement.** `claim_pot` can be called by anyone, so a round
@@ -164,19 +167,22 @@ logs for live updates.
 ### Requirements
 
 - Rust 1.89 (pinned in `rust-toolchain.toml`)
-- Solana CLI and Anchor 0.32.1
+- Solana CLI (provides `cargo-build-sbf` and `solana-test-validator`) and
+  Anchor 0.32.1
 - Node.js and npm
+- A local keypair at `~/.config/solana/id.json` (`solana-keygen new`)
 
 ### Program
 
 ```bash
 npm install
-anchor build
-anchor test -- --features testing   # full integration suite, about 4 minutes
+anchor test -- --features testing   # builds, then runs the integration suite (~10 min)
 ```
 
-The `testing` feature swaps the official mint and operator keys for test ones.
-The mainnet build never uses it.
+The `testing` feature swaps the official mint and operator keys for test keys.
+The ones the suite signs with are inlined in the test file, so it needs no
+other key files. The mainnet build never uses the feature: with Solana CLI
+4.0.2, `anchor build` reproduces the deployed program byte for byte.
 
 ### Indexer
 
@@ -185,6 +191,7 @@ cd backend/indexer
 npm install
 cp .env.example .env    # fill in RPC URLs, program id, mint and DATABASE_URL
 npm run dev
+npm test                # offline decoder and settlement tests
 ```
 
 ### API
@@ -192,7 +199,7 @@ npm run dev
 ```bash
 cd backend/api
 npm install
-npm run dev
+npm run dev             # local Worker against the devnet environment
 ```
 
 ### Web app
@@ -200,8 +207,8 @@ npm run dev
 ```bash
 cd app
 npm install
-cp .env.example .env.devnet
-npm run dev
+cp .env.example .env.devnet   # devnet RPC, program id and mint
+npm run dev:devnet
 npm run test
 ```
 
