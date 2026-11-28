@@ -1,7 +1,7 @@
 /**
  * Pure pre-flight decision logic. This module is a LEAF: it imports only
  * @solana/web3.js and ./constants. It must never import a store or
- * preflight.ts/walletRefresh.ts — keeping it leaf-only is what prevents an
+ * preflight.ts/walletRefresh.ts: keeping it leaf-only is what prevents an
  * ESM import cycle through wallet.ts (which needs the fee-payer assert).
  */
 
@@ -52,7 +52,7 @@ export function assertTransactionFeePayerMatchesActive(
 /**
  * Pure decision over warm balances. Token balance has the just-submitted
  * (but not-yet-confirmed) entries subtracted via `pendingTokenRaw`; SOL does
- * not — its threshold sits ~200x above the real fee (see constants.ts).
+ * not, because its threshold sits ~200x above the real fee (see constants.ts).
  */
 export function evaluatePreflight(input: {
 	activePk: PublicKey | null;

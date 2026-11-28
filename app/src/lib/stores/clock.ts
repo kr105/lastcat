@@ -16,7 +16,7 @@ function createClockStore() {
 	// Use setInterval rather than requestAnimationFrame so the clock keeps
 	// advancing when the tab is hidden. RAF is paused on inactive tabs, which
 	// would freeze the countdown (and silence the tick/tock audio). setInterval
-	// is throttled to ~1Hz in background tabs. still enough to cross whole
+	// is throttled to ~1Hz in background tabs, still enough to cross whole
 	// seconds and fire ticks. 50ms (~20fps) is plenty smooth when visible.
 	let intervalId: ReturnType<typeof setInterval> | null = null;
 
@@ -70,7 +70,7 @@ export const timerUrgency = derived(secondsLeft, ($s): TimerUrgency => {
 // Solana slot clock, and the latency window between a last-second
 // enter_round landing and the new deadline reaching us over the WS.
 //
-// Critically, this is a *derived*. not a writable with a setTimeout.
+// Critically, this is a *derived*, not a writable with a setTimeout.
 // Any writable/timeout scheme is vulnerable to different clients
 // racing differently (one fires at +5s with stale WS state, another
 // at +5.1s with fresh state, and they disagree on who won). By

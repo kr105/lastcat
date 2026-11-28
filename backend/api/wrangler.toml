@@ -1,11 +1,11 @@
-# Last Cat Standing API. Cloudflare Worker config.
+# Last Cat Standing API: Cloudflare Worker config.
 #
 # Two deployed workers, one per cluster, each pointing at a different
 # Neon branch. Secrets are set per-environment with:
 #   wrangler secret put DATABASE_URL --env devnet
 #   wrangler secret put DATABASE_URL --env mainnet
 #
-# Never put DATABASE_URL in this file. it's committed.
+# Never put DATABASE_URL in this file: it's committed.
 
 name = "lastcat-api"
 main = "src/index.ts"
@@ -14,7 +14,7 @@ compatibility_flags = ["nodejs_compat"]
 
 # ── Environments ───────────────────────────────────────────────────────────
 # `vars` at the top level are NOT inherited by `[env.*]` blocks in
-# wrangler. every env has to declare its full set.
+# wrangler; every env has to declare its full set.
 
 [env.devnet]
 name = "lastcat-api-devnet"

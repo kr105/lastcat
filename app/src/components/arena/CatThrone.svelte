@@ -8,10 +8,10 @@
 	import { PublicKey } from '@solana/web3.js';
 	import PubkeyAvatar from '../PubkeyAvatar.svelte';
 
-	// Same defensive check as PrizePoolCard.svelte: the on-chain
-	// last_buyer is Pubkey::default between rounds and at the start of
-	// a fresh round, which renders as a valid base58 string but means
-	// "no one yet". Always compare to PublicKey.default before showing.
+	// Defensive check: the on-chain last_buyer is Pubkey::default
+	// between rounds and at the start of a fresh round, which renders as
+	// a valid base58 string but means "no one yet". Always compare to
+	// PublicKey.default before showing.
 	let hasLeader = $derived(
 		$lastBuyer && !$lastBuyer.equals(PublicKey.default)
 	);
@@ -75,10 +75,9 @@
 
 	// Brief scale pulse when the leader changes to anyone (not just on
 	// dethrone). Web Animations API so the avatar element keeps its
-	// identity (no DOM remount); the previous {#key} approach
-	// destroyed and recreated the PubkeyAvatar on every entry which
-	// produced a visible blink. The avatar prop change is handled by
-	// PubkeyAvatar internally, the bounce plays on top.
+	// identity: remounting the PubkeyAvatar on every entry (e.g. with
+	// {#key}) produces a visible blink. The avatar prop change is
+	// handled by PubkeyAvatar internally, the bounce plays on top.
 	let wrapEl: HTMLDivElement | undefined = $state();
 	let lastPulseKey = '';
 	$effect(() => {

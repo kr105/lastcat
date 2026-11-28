@@ -22,7 +22,7 @@
 
 	// Broadcaster overlay page. No navbar, no wallet, no CTA. Intended
 	// to be captured full-screen for a Pump.fun / Twitch / X livestream
-	// feed. Everything here is read-only. all state comes from the
+	// feed. Everything here is read-only: all state comes from the
 	// live on-chain subscription that +layout.svelte already bootstraps.
 	onMount(() => {
 		clockStore.start();
@@ -224,7 +224,7 @@
 	   layout stays readable whether the user captures a window or a
 	   full display. */
 	.stage {
-		/* No max-height or overflow:hidden. let the content flow at
+		/* No max-height or overflow:hidden: let the content flow at
 		   whatever viewport the browser is. When OBS / Pump.fun captures
 		   at 1920x1080 fullscreen, everything fits in one screen; when
 		   a dev previews at 800px tall, the page scrolls gracefully

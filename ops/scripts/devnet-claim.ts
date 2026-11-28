@@ -41,11 +41,11 @@ interface HeldEntryLike {
  * Canonical eligible-pool ordering. MUST match the on-chain `eligible_top5`
  * sort (programs/last-cat-standing/src/lib.rs) byte-for-byte: held DESC,
  * then pubkey BYTES ascending. Comparing `toBase58()` strings instead
- * diverges from the contract on ties -- base58's variable-length encoding
- * does not preserve byte order -- and the settlement tx reverts with
+ * diverges from the contract on ties (base58's variable-length encoding
+ * does not preserve byte order), and the settlement tx reverts with
  * PoolRecipientMismatch. Mirrors backend/indexer/src/cranker.ts's
- * `compareHeldEntries` exactly (that copy is the reviewed reference; keep
- * the two in sync if the on-chain sort ever changes).
+ * `compareHeldEntries` exactly (keep the two in sync if the on-chain sort
+ * ever changes).
  */
 function compareHeldEntries(a: HeldEntryLike, b: HeldEntryLike): number {
   return (
@@ -58,7 +58,7 @@ function compareHeldEntries(a: HeldEntryLike, b: HeldEntryLike): number {
  * Hand-built "CreateIdempotent" instruction for the associated-token-account
  * program (variant index 1 of `AssociatedTokenAccountInstruction`). Mirrors
  * the cranker's pool-recipient ATA pre-create step. Safe to send even when
- * the ATA already exists -- it's a no-op in that case.
+ * the ATA already exists: it's a no-op in that case.
  *
  * Accounts (per the SPL associated-token-account program):
  *   0. [writable, signer] payer
@@ -167,11 +167,11 @@ async function main() {
   console.log(`last_buyer=${(gameState.lastBuyer as PublicKey).toBase58()}`);
 
   if (!gameState.isActive) {
-    console.log("\n✓ round is not active. nothing to claim");
+    console.log("\n✓ round is not active, nothing to claim");
     return;
   }
   if (deadline === 0 || deadline >= now) {
-    console.log("\n✓ deadline has not passed yet. refusing to claim");
+    console.log("\n✓ deadline has not passed yet, refusing to claim");
     return;
   }
 
@@ -187,11 +187,10 @@ async function main() {
 
   // Tolerant RoundStats read, mirroring backend/indexer/src/cranker.ts's
   // runClaimPot. `program.account.roundStats.fetch()` THROWS on a
-  // missing/uninitialized PDA -- exactly the pre-upgrade first-settlement
-  // case the on-chain degradation exists to handle. Missing / wrong-owner /
-  // decode-failure / stale-round all collapse to an empty eligible set,
-  // matching the contract's own fallback so this script settles instead of
-  // crashing.
+  // missing/uninitialized PDA, a case the contract tolerates, so read and
+  // decode manually. Missing / wrong-owner / decode-failure / stale-round
+  // all collapse to an empty eligible set, matching the contract's own
+  // fallback so this script settles instead of crashing.
   let eligible: HeldEntryLike[] = [];
   const rsInfo = await connection.getAccountInfo(roundStatsPDA, "confirmed");
   if (rsInfo && rsInfo.owner.equals(PROGRAM_ID)) {
@@ -223,7 +222,7 @@ async function main() {
   }));
 
   // Pre-create any missing pool-recipient ATAs in a SEPARATE tx before the
-  // settlement tx (idempotent -- a no-op for ATAs that already exist).
+  // settlement tx (idempotent: a no-op for ATAs that already exist).
   if (poolEntries.length > 0) {
     const ataInfos = await connection.getMultipleAccountsInfo(
       poolEntries.map((e) => e.ata),

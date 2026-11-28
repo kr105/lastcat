@@ -33,13 +33,10 @@
 
 	// Show the CTA whenever the chain says the round is active. We
 	// explicitly do NOT gate on `secondsLeft > 0`: the Solana slot
-	// clock and our local clock can drift by a second or two, and
-	// even past the on-chain deadline the program keeps accepting
-	// entries until `claim_pot` actually runs (cranker grace window
-	// + RPC latency). Hiding the button at local 00:00 locks users
-	// out of entries the chain would happily accept. that was a
-	// real incident where players "lost" rounds they thought they
-	// were in time for.
+	// clock and our local clock can drift by a second or two, so the
+	// program can still accept an entry after the local countdown
+	// reads 00:00. Hiding the button at local 00:00 would lock users
+	// out of entries the chain would happily accept.
 	//
 	// Once the chain flips `is_active=false` (post-claim_pot), the
 	// round is truly done and the CTA disappears.
@@ -116,14 +113,14 @@
 				duration: 4000,
 			});
 			console.log('enter_round tx:', sig);
-			// We intentionally don't await confirmation. the live
+			// We intentionally don't await confirmation: the live
 			// onAccountChange subscription will reflect the new state as
 			// soon as the chain commits. Drop the confirming flag now so
 			// the next entry can be queued (the user might want to retry
 			// or stack entries quickly in the final seconds).
 		} catch (err) {
 			const translated = translateTxError(err);
-			// Log the raw error unconditionally. even user cancellations
+			// Log the raw error unconditionally: even user cancellations
 			// can be useful when debugging a flaky wallet popup.
 			console.error('enter_round failed:', err);
 			track('enter_round_failed', {
@@ -163,7 +160,7 @@
 
 	{#if lowSol}
 		<div class="cta-balance cta-balance-low">
-			⚠ Low SOL for network fees — top up to enter
+			⚠ Low SOL for network fees. Top up to enter
 		</div>
 	{/if}
 

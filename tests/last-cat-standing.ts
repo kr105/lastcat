@@ -62,7 +62,7 @@ const BASE_TIME_EXTENSION = 180;
 const MIN_TIME_EXTENSION = 5;
 const DECAY_RATE_BPS = 1200;
 const WINNER_FEE_BPS = 6000; // 60%
-const POOL_FEE_BPS = 2000; // 20% held-time pool (new)
+const POOL_FEE_BPS = 2000; // 20% held-time pool
 const SEED_FEE_BPS = 1000; // 10%
 const BURN_FEE_BPS = 1000; // 10%
 
@@ -137,7 +137,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   const player3 = Keypair.generate();
   const player4 = Keypair.generate();
   const cranker = Keypair.generate();
-  // Extra funded players for the full-board (5-recipient) pool test below —
+  // Extra funded players for the full-board (5-recipient) pool test below:
   // that test needs 6 distinct entrants (5 eligible non-winner holders + 1
   // winner), and player1..player3 alone aren't enough.
   const player5 = Keypair.generate();
@@ -394,7 +394,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     ).supply;
   });
 
-  // ── A5 held-time pool helpers ─────────────────────────────────────────
+  // ── Held-time pool helpers ────────────────────────────────────────────
 
   function ata(owner: PublicKey): PublicKey {
     return getAssociatedTokenAddressSync(
@@ -589,7 +589,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   // ── initialize_game ───────────────────────────────────────────────────
 
   describe("initialize_game", () => {
-    it("initializes correctly (no house wallet in state)", async () => {
+    it("initializes correctly", async () => {
       await program.methods
         .initializeGame()
         .accountsStrict({
@@ -1232,7 +1232,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
         );
       }
 
-      // Cranker (not winner) claims and distributes the pool. permissionless
+      // Cranker (not winner) claims and distributes the pool (permissionless).
       await claimWithPool(gameStatePDA, winner, eligibleAtas);
 
       // Verify state reset
@@ -1497,14 +1497,12 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   });
 
   describe("claim_pot security and payout edge cases", () => {
-    // Un-skipped: this used to require ~45 entries before a flat 35s sleep
-    // would land an expired deadline (several minutes). Since the faster
-    // timer (BASE_TIME_EXTENSION=180s, DECAY_RATE_BPS=12%) landed, decaying
-    // to the 5s floor takes ~29-34 rapid entries — the same decay-loop +
-    // waitForExpiry() pattern already used throughout this file (e.g.
-    // "zero eligible denominator" below). player4 is the sole entrant, so
-    // it's both winner and excluded from eligible_top5 (pool denom == 0),
-    // matching the existing remainingAccounts([]) call below.
+    // With BASE_TIME_EXTENSION=180s and DECAY_RATE_BPS=12%, decaying to the
+    // 5s floor takes ~29-34 rapid entries: the same decay-loop +
+    // waitForExpiry() pattern used throughout this file (e.g. "zero
+    // eligible denominator" below). player4 is the sole entrant, so it's
+    // both winner and excluded from eligible_top5 (pool denom == 0), hence
+    // the empty remainingAccounts([]) call below.
     it("claim_pot creates the winner ATA when missing (init_if_needed)", async () => {
       await settleActiveRound();
       await ensureSeedAndStart();
@@ -1835,18 +1833,17 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     });
   });
 
-  // ── Held-time pool adversarial (B1) ────────────────────────────────────
-  // Remaining edge cases not covered by the A5 happy/theft/omission suite
-  // above. On-chain tie-ordering is intentionally NOT tested here (forcing
+  // ── Held-time pool adversarial ────────────────────────────────────────
+  // Edge cases not covered by the happy/theft/omission suite above.
+  // On-chain tie-ordering is intentionally NOT tested here (forcing
   // exactly-equal held_seconds via real wall-clock Clock::get() is
   // unreliable); determinism of the held-desc/pubkey-asc sort is covered by
-  // the A2 Rust unit test `eligible_top5_sorts_excludes_winner_and_ties_by_pubkey`
-  // and the D3 backend comparator unit test. Genuinely-uninitialized/stale
-  // RoundStats is likewise not reachable in-flow post-upgrade (start_round
-  // always creates it fresh); that branch is covered by the pure
-  // `eligible_top5` empty-board unit test and by the Phase E devnet
-  // rehearsal (deploy over a snapshot with an active round but no
-  // RoundStats, then settle).
+  // the Rust unit test `eligible_top5_sorts_excludes_winner_and_ties_by_pubkey`
+  // and the backend comparator unit test. Uninitialized/stale RoundStats is
+  // likewise not reachable in-flow (start_round always creates it fresh);
+  // that branch is covered by the pure `eligible_top5` empty-board unit
+  // test, and can be exercised on devnet by deploying over a snapshot with
+  // an active round but no RoundStats, then settling.
   describe("held-time pool adversarial", () => {
     it("non-ATA recipient owned by the right player → PoolRecipientMismatch", async () => {
       // Build a round with >=1 eligible non-winner holder.
@@ -1919,7 +1916,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       // real 180s single-entry deadline. eligible_top5 always drops board
       // entries where `player == winner`, so no matter how much held-time
       // player1 accrues crediting themself out, the eligible denominator is
-      // zero — this is the real single-entrant degradation path, reached
+      // zero. This is the real single-entrant degradation path, reached
       // quickly instead of via one lone 180s-deadline entry.
       let gs = await program.account.gameState.fetch(gameStatePDA);
       const ec = gs.entryCount.toNumber();
@@ -1988,16 +1985,16 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       await ensureSeedAndStart();
 
       // player1 takes the throne, gets outbid (credited ~3s onto the
-      // board), and later reclaims the throne to become the winner — so
+      // board), and later reclaims the throne to become the winner, so
       // player1 ends the round BOTH as the winner AND as a real, nonzero
       // board entry. player2's credit similarly comes from a real sleep,
       // so it stays deterministically nonzero regardless of decay-loop
       // timing.
       await enterRound(player1, player1ATA); // p1 takes throne (no credit yet)
       await sleep(3000);
-      await enterRound(player2, player2ATA); // credits p1 (~3s) — p1 now on board
+      await enterRound(player2, player2ATA); // credits p1 (~3s); p1 now on board
       await sleep(3000);
-      await enterRound(player3, player3ATA); // credits p2 (~3s) — p2 now on board
+      await enterRound(player3, player3ATA); // credits p2 (~3s); p2 now on board
 
       let gs = await program.account.gameState.fetch(gameStatePDA);
       const players = [
@@ -2056,7 +2053,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
 
       await claimWithPool(gameStatePDA, winner, eligibleAtas);
 
-      // Winner got exactly 60% — no pool share leaked to them despite
+      // Winner got exactly 60%: no pool share leaked to them despite
       // being on the board.
       const expectedWinner = Math.floor((vaultBal * WINNER_FEE_BPS) / 10000);
       const winnerAfter = Number(
@@ -2085,7 +2082,7 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       // round_stats is pinned in the ClaimPot context via
       // seeds = [b"round_stats", game_state.key().as_ref()], bump on an
       // UncheckedAccount. Anchor validates that seeds constraint while
-      // resolving accounts, BEFORE claim_pot's handler body runs — so a
+      // resolving accounts, BEFORE claim_pot's handler body runs, so a
       // bogus/non-canonical address must be rejected with ConstraintSeeds
       // regardless of round/deadline state. Build a genuinely settleable
       // round anyway so this proves rejection in the exact scenario an
@@ -2209,14 +2206,14 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     });
   });
 
-  // ── Full-board pool payout + compute budget (F2) ───────────────────────
+  // ── Full-board pool payout + compute budget ───────────────────────────
   // The suites above never pay more than 2-3 pool recipients because they
-  // cycle at most 3 distinct players. The spec requires proving "a
-  // full-board claim succeeds under a measured compute budget": a round
-  // with 6 distinct funded players (5 eligible non-winner holders + 1
-  // winner) so all 5 pool slots pay out in a single claim_pot, with the
-  // settlement tx's consumed compute units measured against the 400_000
-  // budget the cranker requests via preInstructions.
+  // cycle at most 3 distinct players. This suite proves a full-board claim
+  // succeeds under a measured compute budget: a round with 6 distinct
+  // funded players (5 eligible non-winner holders + 1 winner) so all 5
+  // pool slots pay out in a single claim_pot, with the settlement tx's
+  // consumed compute units measured against the 400_000 budget the cranker
+  // requests via preInstructions.
   describe("full-board pool payout (5 recipients) + compute budget", () => {
     it("pays all 5 eligible holders, winner 60%, vault drains, CU < 400_000", async () => {
       await settleActiveRound();

@@ -19,7 +19,7 @@ export function getConnection(): Connection {
 	_conn = new Connection(RPC_URL, {
 		commitment: 'confirmed',
 		wsEndpoint: WS_URL,
-		// Longer confirmation tolerance. devnet RPCs can be flaky.
+		// Longer confirmation tolerance: devnet RPCs can be flaky.
 		confirmTransactionInitialTimeout: 60_000,
 		// Wrap fetch with retry + (on devnet) public-devnet fallback so
 		// transient 5xx bursts from Helius don't surface as "Connection

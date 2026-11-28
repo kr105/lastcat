@@ -9,9 +9,10 @@
  *
  * Safe by design: the vault is a PDA-owned Token-2022 account, so any
  * balance sitting there is absorbed into the live pot by start_round
- * (it reads vault.amount, not game.pot_amount) and distributed 90/10
- * by claim_pot (which also reads the live vault balance). The
- * comment at lib.rs:187-190 documents this as an intended pattern.
+ * (it reads vault.amount, not game.pot_amount) and distributed by
+ * claim_pot (which also reads the live vault balance). The NOTE in
+ * start_round (programs/last-cat-standing/src/lib.rs) documents this as
+ * an intended pattern.
  *
  * Usage:
  *   1. Transfer the $CATCOIN you want to add to the pot (plus ~0.001 SOL

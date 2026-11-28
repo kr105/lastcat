@@ -11,15 +11,28 @@ One process per cluster (devnet/mainnet).
 ```
 backend/indexer/
 ├── src/
-│   ├── idl.json         # Frozen copy of target/idl/last_cat_standing.json
-│   ├── events.ts        # BorshEventCoder-based event decoder
-│   ├── events.test.ts   # Offline round-trip tests for the decoder
-│   ├── config.ts        # Env var loading (fail-fast)
-│   └── index.ts         # Entrypoint (to be written in step 3)
+│   ├── index.ts           # Entrypoint: config, DB, backfill, then live + reconcile loops
+│   ├── config.ts          # Env var loading (fail-fast)
+│   ├── db.ts              # Direct (non-pooled) Postgres connection
+│   ├── cursor.ts          # Persistent per-cluster signature cursor
+│   ├── rpc.ts             # Resilient fetch wrapper with retry + fallback endpoint
+│   ├── fetch.ts           # Signature -> decoded events, shared by all three paths
+│   ├── events.ts          # BorshEventCoder-based event decoder
+│   ├── writer.ts          # Idempotent event -> database writer
+│   ├── backfill.ts        # Ordered walk of every signature after the cursor
+│   ├── live.ts            # onLogs WebSocket subscription
+│   ├── reconcile.ts       # Periodic sweep that fills gaps the WebSocket dropped
+│   ├── cranker.ts         # Settlement bot: claim_pot, optional start_round
+│   ├── scheduler.ts       # Starts rounds at fixed UTC times
+│   ├── announcer.ts       # Round announcements, deduplicated across paths
+│   ├── telegram.ts        # Telegram Bot API client
+│   ├── idl.json           # Frozen copy of target/idl/last_cat_standing.json
+│   ├── events.test.ts     # Offline round-trip tests for the decoder
+│   └── cranker.test.ts    # Pool-recipient ordering tests
+├── Dockerfile
 ├── package.json
 ├── tsconfig.json
-├── .env.example
-└── README.md
+└── .env.example
 ```
 
 ## Scripts
@@ -27,7 +40,8 @@ backend/indexer/
 ```bash
 npm install
 npm run typecheck          # tsc --noEmit
-npx tsx src/events.test.ts # offline decoder tests
+npx tsx src/events.test.ts  # offline decoder tests
+npx tsx src/cranker.test.ts # offline pool-ordering tests
 npm run sync-idl           # copy target/idl/last_cat_standing.json → src/idl.json
 npm run build              # compile to dist/
 npm run dev                # tsx watch src/index.ts
@@ -43,7 +57,7 @@ structs change:
 1. `cd <repo root>`
 2. `anchor build` (regenerates `target/idl/last_cat_standing.json`)
 3. `cd backend/indexer && npm run sync-idl`
-4. `npx tsx src/events.test.ts`. the tests will fail loudly if the shape
+4. `npx tsx src/events.test.ts`: the tests will fail loudly if the shape
    drifted in a way the decoder can't handle.
 5. Commit the updated `src/idl.json` alongside the program changes.
 
@@ -55,10 +69,10 @@ devnet round-trip.
 
 See `.env.example` for the full list. Required:
 
-- `CLUSTER`. `devnet` | `mainnet`
+- `CLUSTER`: `devnet` | `mainnet`
 - `HELIUS_RPC_URL`, `HELIUS_RPC_WS_URL`
 - `PROGRAM_ID`, `TOKEN_MINT`
-- `DATABASE_URL`. **direct** (non-pooled) Neon connection string for this
+- `DATABASE_URL`: **direct** (non-pooled) Neon connection string for this
   cluster's branch
 
 Optional:

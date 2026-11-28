@@ -1,5 +1,5 @@
 /**
- * /api/stats. lifetime totals for the game.
+ * /api/stats: lifetime totals for the game.
  *
  * Used by the Hero section and any "since launch" copy in the UI.
  * Cheap aggregate over rounds + entries; cached briefly at the edge.

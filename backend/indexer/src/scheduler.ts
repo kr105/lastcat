@@ -2,9 +2,8 @@
  * Round scheduler.
  *
  * Fires start_round on a fixed daily UTC schedule so rounds happen at
- * predictable times the community can plan around (per the kr105
- * feedback that "not knowing when the next round starts" was killing
- * momentum).
+ * predictable times the community can plan around (not knowing when the
+ * next round starts kills momentum).
  *
  * Config model:
  *   - `slots`: list of "HH:MM" UTC times. Each repeats daily.
@@ -26,8 +25,8 @@
  *   - The cranker may be configured with autoStartRound=true for
  *     devnet or quick-loop testing. On mainnet we expect
  *     autoStartRound=false and the scheduler to drive start_round.
- *     This scheduler does NOT settle rounds. that's still the
- *     cranker's job.
+ *     This scheduler does NOT settle rounds; that's the cranker's
+ *     job.
  */
 
 import * as anchor from "@coral-xyz/anchor";

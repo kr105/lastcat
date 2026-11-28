@@ -5,8 +5,8 @@ import { PublicKey } from '@solana/web3.js';
  *
  * Values come from Vite env vars (`VITE_*`) at build time. Fallbacks
  * match the mainnet deployment so local `vite dev` against mainnet
- * works without any .env. For devnet, use `.env.devnet` (committed as
- * a template) or set the vars in Cloudflare Pages per branch.
+ * works without any .env. For devnet, copy `.env.example` to `.env.devnet`
+ * or set the vars in Cloudflare Pages per branch.
  */
 
 // Vite exposes env vars via import.meta.env; fall back to production
@@ -41,7 +41,7 @@ export const ENTRY_FEE_RAW = 1000 * 10 ** DECIMALS;
 // entry. The base fee is ~5,000 lamports, but a system account left below
 // the rent-exempt minimum (~890,880 lamports) is what triggers Phantom's
 // "insufficient funds for rent" warning. 0.001 SOL clears fee + rent-exempt
-// minimum with headroom, and sits ~200x above the real per-entry fee — which
+// minimum with headroom, and sits ~200x above the real per-entry fee, which
 // is why SOL needs no pending-debit accounting (see pendingDebits.ts).
 export const MIN_SOL_LAMPORTS = 1_000_000;
 
@@ -53,7 +53,7 @@ export const POOL_FEE_BPS = 2000;
 export const SEED_FEE_BPS = 1000;
 export const BURN_FEE_BPS = 1000;
 
-// RPC endpoints. default to mainnet-beta, override via env for devnet
+// RPC endpoints: default to mainnet-beta, override via env for devnet
 // or a private provider (Helius / Triton / QuickNode).
 export const RPC_URL = env.VITE_RPC_URL ?? 'https://api.mainnet-beta.solana.com';
 export const WS_URL = env.VITE_RPC_WS_URL ?? 'wss://api.mainnet-beta.solana.com';
@@ -62,7 +62,7 @@ export const WS_URL = env.VITE_RPC_WS_URL ?? 'wss://api.mainnet-beta.solana.com'
 // Empty string means "skip API calls" (history store falls back to mock).
 export const API_BASE = env.VITE_API_BASE ?? '';
 
-// Block explorer. defaults to solscan.
+// Block explorer: Solscan.
 export const SOLSCAN_BASE = 'https://solscan.io';
 
 // Countdown urgency thresholds (in whole seconds remaining)

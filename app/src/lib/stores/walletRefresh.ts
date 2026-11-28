@@ -3,7 +3,7 @@
  * another entry arrives within the window), so rapid stacked entries coalesce
  * into one refresh. First reconcile submitted signatures with the chain, then
  * refresh SOL + token balances. Refresh after reconcile so the balance read is
- * guaranteed to be at-or-after any confirmation we just observed — clearing a
+ * guaranteed to be at-or-after any confirmation we just observed. Clearing a
  * pending debit and then reading a still-stale pre-entry balance would briefly
  * reopen the double-submit hole the debit exists to close.
  */

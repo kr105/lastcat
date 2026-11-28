@@ -171,7 +171,7 @@
         {
           "name": "round_stats",
           "docs": [
-            "(pre-upgrade first settlement) or stale — handled in the handler."
+            "May be uninitialized or stale; the handler treats either as an empty board."
           ],
           "pda": {
             "seeds": [
@@ -603,7 +603,7 @@
     {
       "name": "start_round",
       "docs": [
-        "Starts a new round. Moves seed_vault balance → vault."
+        "Starts a new round. Moves seed_vault balance → vault, keeping min_buy in seed_vault."
       ],
       "discriminator": [
         144,

@@ -8,7 +8,7 @@
  * Processes transactions one-by-one inside per-tx transactions so a
  * crash mid-batch leaves the DB consistent. This is slower than batch
  * inserts but much simpler to reason about, and we're bounded by RPC
- * latency anyway. the DB is not the bottleneck.
+ * latency anyway; the DB is not the bottleneck.
  */
 
 import type { Connection, PublicKey } from "@solana/web3.js";
@@ -38,7 +38,7 @@ export async function runBackfill(
     `cursor at startup: ${
       cursor.lastSignature
         ? `${cursor.lastSignature.slice(0, 12)}… (slot ${cursor.lastSlot})`
-        : "(empty. first run)"
+        : "(empty, first run)"
     }`,
   );
 

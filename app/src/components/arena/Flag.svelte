@@ -184,7 +184,7 @@
 		.value { font-size: 38px; }
 	}
 
-	/* Settled state. Card kept because it carries 4 lines of info. */
+	/* Settled state. Has a card because it carries 4 lines of info. */
 	.settled {
 		position: relative;
 		padding: 16px 18px 14px;

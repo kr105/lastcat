@@ -4,10 +4,10 @@
  * Watches the game state on a short poll interval and runs the two
  * operator-gated instructions that move the game forward:
  *
- *   1. `claim_pot`. once a round's deadline has passed (plus a small
+ *   1. `claim_pot`: once a round's deadline has passed (plus a small
  *      grace window), split the pot 60/20/10/10 (winner/pool/seed/burn)
  *      and pay the winner.
- *   2. `start_round`. once the previous round has been claimed, bump
+ *   2. `start_round`: once the previous round has been claimed, bump
  *      to the next round so the game loop continues. Skipped with a
  *      warning if the seed vault is below `min_buy`.
  *
@@ -22,7 +22,7 @@
  *     failed action so a stale RPC read doesn't cause us to fire the
  *     same tx twice.
  *   - We never automatically top up the seed vault. If the seed vault
- *     ever drops below `min_buy` (in principle it shouldn't, now that
+ *     ever drops below `min_buy` (in principle it shouldn't, since
  *     `start_round` always retains a `min_buy` floor), the cranker logs
  *     and stops starting rounds until a human intervenes (deposit more
  *     seed manually).
@@ -44,7 +44,7 @@ import bs58 from "bs58";
 import type { Cluster } from "./config.js";
 import type { PgClient } from "./db.js";
 
-// Anchor's ESM build doesn't re-export BN at the root. access via
+// Anchor's ESM build doesn't re-export BN at the root, so access it via
 // the namespace. Typed loosely (`any` on the Anchor side) because the
 // constructor signature we need is plain numeric.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -75,8 +75,8 @@ export interface HeldEntryLike {
  * Canonical eligible-pool ordering. MUST match the on-chain `eligible_top5`
  * sort (programs/last-cat-standing/src/lib.rs) byte-for-byte: held DESC,
  * then pubkey BYTES ascending. Comparing `toBase58()` strings instead
- * diverges from the contract on ties -- base58's variable-length encoding
- * does not preserve byte order -- and the settlement tx reverts with
+ * diverges from the contract on ties (base58's variable-length encoding
+ * does not preserve byte order), and the settlement tx reverts with
  * PoolRecipientMismatch.
  */
 export function compareHeldEntries(a: HeldEntryLike, b: HeldEntryLike): number {
@@ -138,7 +138,7 @@ function getAssociatedTokenAddress(
 /**
  * Hand-built "CreateIdempotent" instruction for the associated-token-account
  * program (variant index 1 of `AssociatedTokenAccountInstruction`). No
- * `@solana/spl-token` dependency needed -- this mirrors the hand-derive
+ * `@solana/spl-token` dependency needed; this mirrors the hand-derive
  * style `getAssociatedTokenAddress` above already uses. Safe to send even
  * when the ATA already exists; it's a no-op in that case.
  *
@@ -196,7 +196,7 @@ export interface CrankerHandle {
 
 /**
  * Load the operator hot key from whichever source the caller
- * configured. Path takes precedence if both are set. only devs should
+ * configured. Path takes precedence if both are set: only devs should
  * be pointing at a path on disk, and a dev who set both almost
  * certainly wants the path variant.
  */
@@ -263,8 +263,8 @@ export async function startCranker(
     preflightCommitment: "confirmed",
   });
 
-  // The IDL is a frozen copy checked in under src/idl.json. see
-  // package.json's sync-idl script. Anchor's generic types can't
+  // The IDL is a frozen copy checked in under src/idl.json (see
+  // package.json's sync-idl script). Anchor's generic types can't
   // follow a dynamically-loaded IDL, so we widen to `any` at the
   // single creation site rather than sprinkling casts through every
   // .methods / .account call below.
@@ -285,9 +285,9 @@ export async function startCranker(
   const program = new anchor.Program(idl, provider) as unknown as {
     coder: {
       accounts: {
-        // Throws on a discriminator mismatch -- callers catch this and
+        // Throws on a discriminator mismatch; callers catch this and
         // treat a stale/foreign RoundStats layout as "no eligible pool"
-        // rather than crashing (Codex-C1 tolerant read).
+        // rather than crashing (tolerant read).
         decode: (accountName: string, data: Buffer) => unknown;
       };
     };
@@ -304,7 +304,7 @@ export async function startCranker(
     };
   };
 
-  // Derived PDAs. Computed once. the game state address never moves.
+  // Derived PDAs. Computed once: the game state address never moves.
   const [gameStatePDA] = PublicKey.findProgramAddressSync(
     [Buffer.from("game"), tokenMint.toBuffer()],
     programId,
@@ -356,9 +356,9 @@ export async function startCranker(
     }
 
     try {
-      // Tolerant RoundStats read (Codex-C1). `program.account.roundStats.fetch()`
-      // THROWS on a missing/uninitialized PDA -- exactly the pre-upgrade
-      // first-settlement case the on-chain degradation exists to handle.
+      // Tolerant RoundStats read. `program.account.roundStats.fetch()`
+      // THROWS on a missing/uninitialized PDA, a state the contract accepts
+      // (the pool rolls into seed instead of being distributed).
       // Missing / wrong-owner / decode-failure / stale-round all collapse
       // to an empty eligible set, mirroring the contract's own fallback so
       // the cranker settles instead of crashing.
@@ -384,7 +384,7 @@ export async function startCranker(
       }
 
       // Canonical order MUST match the contract's `to_bytes().cmp()` byte
-      // order (Codex-C2), or settlement reverts with PoolRecipientMismatch.
+      // order, or settlement reverts with PoolRecipientMismatch.
       eligible.sort(compareHeldEntries);
       const top5 = eligible.slice(0, 5);
       const poolEntries = top5.map((e) => ({
@@ -393,9 +393,10 @@ export async function startCranker(
       }));
 
       // Pre-create any missing pool-recipient ATAs in a SEPARATE tx before
-      // the settlement tx (idempotent -- a no-op for ATAs that already
+      // the settlement tx (idempotent: a no-op for ATAs that already
       // exist). A recipient closing their ATA between the two txs surfaces
-      // as a settlement failure, which D4's retry loop covers.
+      // as a settlement failure, which the retry in
+      // reserveSettlementAttempt covers.
       if (poolEntries.length > 0) {
         const ataInfos = await conn.getMultipleAccountsInfo(
           poolEntries.map((e) => e.ata),
@@ -476,7 +477,7 @@ export async function startCranker(
       if (lastSeedTooLowFor !== fp) {
         const nextRound = BigInt(prevRound) + 1n;
         log(
-          `cranker: seed ${seed} < min_buy ${minBuy}, cranker is NOT starting round ${nextRound}. top up the seed vault manually`,
+          `cranker: seed ${seed} < min_buy ${minBuy}, cranker is NOT starting round ${nextRound}: top up the seed vault manually`,
         );
         lastSeedTooLowFor = fp;
       }
@@ -514,7 +515,7 @@ export async function startCranker(
   }
 
   async function tick(): Promise<void> {
-    // Respect the cooldown no matter what. if we just fired, give the
+    // Respect the cooldown no matter what: if we just fired, give the
     // chain a chance to reflect the new state before we read it again.
     if (Date.now() - lastFiredAt < MIN_ACTION_INTERVAL_MS) return;
 
@@ -534,7 +535,7 @@ export async function startCranker(
 
     if (game.isActive) {
       // Round is running. Claim only once the deadline (+ grace) has
-      // passed. `deadline === 0` means "waiting for first entry". not
+      // passed. `deadline === 0` means "waiting for first entry"; not
       // our problem.
       if (deadlineSec > 0 && deadlineSec + graceSec <= now) {
         await runClaimPot(game);
@@ -549,7 +550,7 @@ export async function startCranker(
       const fp = `round:${game.round.toString()}`;
       if (lastManualWaitFor !== fp) {
         log(
-          `cranker: round ${game.round.toString()} settled, auto-start disabled. waiting for manual start_round`,
+          `cranker: round ${game.round.toString()} settled, auto-start disabled, waiting for manual start_round`,
         );
         lastManualWaitFor = fp;
       }
@@ -594,19 +595,18 @@ export async function startCranker(
  * Reserve a settlement attempt for (cluster, round), claiming the right to
  * fire claim_pot for it this tick.
  *
- * At-most-once via `ON CONFLICT DO NOTHING` used to mean a single transient
- * failure (RPC hiccup, dropped tx, crashed process mid-flight) permanently
- * wedged the round: the first attempt's row would sit there forever and
- * every later tick would see "a row already exists" and skip (Task D4).
- *
- * Now the upsert's DO UPDATE only fires -- and only then counts as
- * "reserved" -- when the existing row is `failed`, or `sent` but stale
- * (no `updateSettlementAttempt` landed within the retry window, i.e. the
+ * The upsert's DO UPDATE only fires (and only then counts as "reserved")
+ * when the existing row is `failed`, or `sent` but stale (no
+ * `updateSettlementAttempt` landed within the retry window, i.e. the
  * previous attempt likely crashed/hung before confirming or failing). A
  * `confirmed` row, or a `sent` row still inside the window, matches
  * neither WHERE arm, so Postgres performs no update and `rowCount` comes
- * back 0 -- `confirmed` is therefore permanently terminal, exactly like a
- * fresh INSERT conflict used to be for every status.
+ * back 0: `confirmed` is permanently terminal.
+ *
+ * This is why a plain `ON CONFLICT DO NOTHING` is not enough: it would let
+ * a single transient failure (RPC hiccup, dropped tx, crashed process
+ * mid-flight) permanently wedge the round, since every later tick would
+ * see "a row already exists" and skip.
  */
 export async function reserveSettlementAttempt(
   db: PgClient,

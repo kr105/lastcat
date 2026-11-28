@@ -18,9 +18,8 @@
 		});
 	});
 
-	// Streak detection. Mirrors the logic in LiveFeed.svelte: count
-	// consecutive entries by the same player starting from the most
-	// recent. 3-in-a-row triggers the streak chip.
+	// Streak detection: count consecutive entries by the same player
+	// starting from the most recent. 3-in-a-row triggers the streak chip.
 	let streak = $derived.by(() => {
 		const list = $recentFeed;
 		if (list.length === 0) return null;
@@ -33,8 +32,8 @@
 		return n >= 3 ? { player: top, count: n } : null;
 	});
 
-	// Per-entry chime, deterministic on player pubkey. Same gating as
-	// LiveFeed.svelte: skip the initial backfill, only chime live arrivals.
+	// Per-entry chime, deterministic on player pubkey. Skip the initial
+	// backfill, only chime live arrivals.
 	let mounted = $state(false);
 	let lastHeadSig: string | null = null;
 	$effect(() => { mounted = true; });

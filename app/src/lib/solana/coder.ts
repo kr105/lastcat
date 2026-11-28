@@ -1,20 +1,20 @@
 /**
- * Hand-rolled Borsh decoders for the on-chain GameState account and the
- * three Anchor #[event] structs emitted by the program.
+ * Hand-rolled Borsh decoders for the on-chain GameState and RoundStats
+ * accounts and the three Anchor #[event] structs emitted by the program.
  *
  * Why hand-rolled instead of the Anchor IDL coder?
  *   - The full IDL is ~30KB and pulls in more Anchor surface than the
- *     frontend actually uses. Decoding 4 small structs by hand keeps
- *     the frontend bundle tight.
+ *     frontend actually uses. Decoding a handful of small structs by hand
+ *     keeps the frontend bundle tight.
  *   - The layout is fully determined by the #[derive(InitSpace)] in
  *     programs/last-cat-standing/src/lib.rs. If that file changes in a
  *     way that shifts the layout, this file has to be updated in the
- *     same commit. the discriminators below will detect any mismatch
+ *     same commit. The discriminators below will detect any mismatch
  *     by failing fast at runtime.
  *
  * Canonical source of truth:
- *   programs/last-cat-standing/src/lib.rs (GameState, KeyPurchased,
- *   RoundStarted, RoundWon).
+ *   programs/last-cat-standing/src/lib.rs (GameState, RoundStats,
+ *   KeyPurchased, RoundStarted, RoundWon).
  */
 
 import { PublicKey } from '@solana/web3.js';
@@ -168,7 +168,7 @@ function matchesDiscriminator(buf: Buffer, disc: Uint8Array): boolean {
  */
 export function decodeGameState(data: Buffer): DecodedGameState {
 	if (!matchesDiscriminator(data, GAME_STATE_DISCRIMINATOR)) {
-		throw new Error('GameState discriminator mismatch. wrong account?');
+		throw new Error('GameState discriminator mismatch. Wrong account?');
 	}
 	const body = data.subarray(8);
 	const r = new Reader(body);
@@ -220,7 +220,7 @@ export interface DecodedRoundStats {
  */
 export function decodeRoundStats(data: Buffer): DecodedRoundStats {
 	if (!matchesDiscriminator(data, ROUND_STATS_DISCRIMINATOR)) {
-		throw new Error('RoundStats discriminator mismatch. wrong account?');
+		throw new Error('RoundStats discriminator mismatch. Wrong account?');
 	}
 	const r = new Reader(data.subarray(8));
 	const round = r.u64();

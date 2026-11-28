@@ -8,17 +8,16 @@
 
 :root {
 	/* "The Throne Won Through War": warm ash base, antiqued regal gold,
-	   ember urgency. No cold neon. The `--accent-cyan` name is retained
-	   for compatibility but now points at light gilt so every old
-	   cyan usage reads warm. */
+	   ember urgency. No cold neon. Despite its name, `--accent-cyan`
+	   holds light gilt, so every usage of it reads warm. */
 	--bg: #0d0b0a;
 	--surface: #1a1512;
 	--surface-border: #2a221c;
 	--text-primary: #ece1cf;     /* bone/parchment */
 	--text-secondary: #c2b6a3;   /* warm secondary, AA on --bg */
 	--text-muted: #9a8e7e;       /* warm muted, AA on --bg */
-	--accent-gold: #d9a441;      /* antiqued regal gold (was neon #facc15) */
-	--accent-cyan: #e9c46a;      /* repointed to light gilt (was cold #67e8f9) */
+	--accent-gold: #d9a441;      /* antiqued regal gold */
+	--accent-cyan: #e9c46a;      /* light gilt (see note above) */
 	--warning-orange: #f0531c;   /* molten ember */
 	--critical-red: #e0452e;     /* blood */
 	--success-green: #8a9a46;    /* warm olive 'live' signal */

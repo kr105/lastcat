@@ -22,7 +22,7 @@ interface WalletState {
 }
 
 // localStorage key used to remember that the user *explicitly* clicked
-// Disconnect. Phantom's trust model is "permanent until revoked". if
+// Disconnect. Phantom's trust model is "permanent until revoked". If
 // we don't record the intent locally, autoConnect will silently bring
 // the session back on the next page load, which isn't what the user
 // asked for. All Solana dApps implement this flag for the same reason.
@@ -33,8 +33,8 @@ function markManuallyDisconnected(): void {
 	try {
 		localStorage.setItem(MANUAL_DISCONNECT_KEY, '1');
 	} catch {
-		// Private mode / storage quota errors. ignore; worst case
-		// autoConnect re-runs next load, same as before the flag existed.
+		// Private mode / storage quota errors: ignore. Worst case,
+		// autoConnect silently reconnects on the next load.
 	}
 }
 
@@ -70,7 +70,7 @@ function redirectToPhantomBrowser(): void {
 	window.location.href = `https://phantom.app/ul/browse/${encoded}?ref=${encoded}`;
 }
 
-// Store state at page load. we haven't yet attempted autoConnect so
+// Store state at page load: we haven't yet attempted autoConnect so
 // `booting` is true, which keeps the navbar showing a spinner instead
 // of flashing "Connect Wallet".
 const initial: WalletState = {
@@ -83,7 +83,7 @@ const initial: WalletState = {
 };
 
 // State used whenever we *post-boot* clear the wallet (user disconnect,
-// accountChanged(null), reset). Same shape as `initial` but with
+// or the wallet reporting no accounts). Same shape as `initial` but with
 // `booting: false` so the navbar jumps straight to "Connect Wallet".
 const disconnected: WalletState = { ...initial, booting: false };
 
@@ -125,7 +125,7 @@ function createWalletStore() {
 			booting: false,
 		});
 
-		// Analytics. fire a single connected event per session transition.
+		// Analytics: fire a single connected event per session transition.
 		// Dynamic import so this store stays SSR-safe and doesn't pull
 		// posthog-js into the hot path. Failures swallowed inside track().
 		void import('$lib/analytics/events').then(({ track }) => track('wallet_connected', { wallet: walletName }));
@@ -216,8 +216,8 @@ function createWalletStore() {
 		autoConnect: async () => {
 			if (wasManuallyDisconnected()) { update((s) => ({ ...s, booting: false })); return; }
 			const last = readLast();
-			// Wallets inject async; poll briefly, preferring the remembered wallet
-			// but still preserving silent reconnect for users from before this key existed.
+			// Wallets inject async; poll briefly, trying the remembered wallet (if
+			// any) first, then every other installed wallet.
 			for (let i = 0; i < 20; i++) {
 				const candidates = autoConnectCandidates(last);
 				for (const gw of candidates) {

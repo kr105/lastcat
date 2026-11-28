@@ -1,7 +1,7 @@
 /**
  * Database client for the API worker.
  *
- * Uses @neondatabase/serverless' HTTP driver. purpose-built for
+ * Uses @neondatabase/serverless' HTTP driver, purpose-built for
  * Cloudflare Workers, no TCP pooling required. One fetch per query,
  * compatible with the Workers request model.
  */

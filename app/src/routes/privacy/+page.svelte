@@ -35,7 +35,7 @@
 	<h2>Analytics</h2>
 	<p>
 		We use privacy-respecting product analytics (PostHog) to understand
-		aggregate usage. errors, page views, and clicks. This may include a
+		aggregate usage: errors, page views, and clicks. This may include a
 		truncated wallet address tied to in-app events, but we do not link it
 		to any real-world identity and we do not sell data. We also use
 		Cloudflare for hosting and basic, cookieless traffic insights.

@@ -58,7 +58,7 @@
 		<span class="entries">{$entryCount} {$entryCount === 1 ? 'entry' : 'entries'}</span>
 	</div>
 
-	<a class="wordmark" href="/" aria-label="Last Cat Standing. home">
+	<a class="wordmark" href="/" aria-label="Last Cat Standing, home">
 		<span class="wm-mark" aria-hidden="true">⚔</span>
 		<span class="wm-text">Last Cat Standing</span>
 	</a>

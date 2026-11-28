@@ -13,13 +13,12 @@
 
 	let displayTime = $derived(formatTimer($secondsLeft));
 	let waiting = $derived($isActive && $deadline === 0);
-	// Show the timer block whenever the round is active. either ticking
+	// Show the timer block whenever the round is active: either ticking
 	// down (`secondsLeft > 0`), waiting for the first entry
 	// (`deadline === 0`, which makes `secondsLeft === -1`), or in the
 	// post-zero grace window where we're holding off the round-end
-	// reveal to see if a late entry extended the deadline. Previously
-	// the waiting state was hidden entirely, which left the page blank
-	// between rounds.
+	// reveal to see if a late entry extended the deadline. Hiding the
+	// waiting state would leave the page blank between rounds.
 	let visible = $derived(
 		$isActive && (waiting || $secondsLeft > 0 || $inGracePeriod)
 	);

@@ -4,7 +4,7 @@
  * Subscribes to `onLogs(programId)` and processes every transaction whose
  * logs mention the program. Because the program is single-mint and the
  * subscription is program-scoped, every event we see belongs to the
- * canonical game. no filtering needed.
+ * canonical game, so no filtering is needed.
  *
  * Notes on correctness:
  *   - `onLogs` delivers logs as soon as the tx is confirmed, but we still
@@ -48,7 +48,7 @@ export async function startLive(
   const subId = conn.onLogs(
     programId,
     async (logs, ctx) => {
-      if (logs.err) return; // failed tx. nothing to index
+      if (logs.err) return; // failed tx, nothing to index
       try {
         // Hand-roll a ConfirmedSignatureInfo-like shape for fetchAndDecode.
         const info = {
@@ -103,7 +103,7 @@ export async function startLive(
       try {
         await conn.removeOnLogsListener(subId);
       } catch {
-        // Ignore. the connection may already be closed during shutdown.
+        // Ignore: the connection may already be closed during shutdown.
       }
     },
   };

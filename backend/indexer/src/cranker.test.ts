@@ -1,9 +1,9 @@
 /**
  * Offline tests for the claim_pot pool-recipient comparator.
  *
- * This guards Codex-C2: the eligible held-time pool MUST be sorted in the
- * exact same canonical order the on-chain program uses (see
- * `eligible_top5` in programs/last-cat-standing/src/lib.rs -- held DESC,
+ * The eligible held-time pool MUST be sorted in the exact same canonical
+ * order the on-chain program uses (see `eligible_top5` in
+ * programs/last-cat-standing/src/lib.rs: held DESC,
  * then pubkey BYTES ascending via `to_bytes().cmp()`). If the cranker ever
  * sorts by `toBase58()` strings instead, the two orders can silently
  * diverge on a held-time tie and the settlement tx reverts with
@@ -52,7 +52,7 @@ function section(name: string, fn: () => void) {
 // their base58-STRING order: byte-wise A > B (A's first byte 120 > B's
 // first byte 3), but base58-wise "97QRS..." < "E2agY..." because base58's
 // leading-digit magnitude doesn't line up with the leading byte's value.
-// This is exactly the divergence Codex-C2 flags: a base58 sort would put
+// This is exactly the divergence that matters: a base58 sort would put
 // A before B on a held-time tie; the contract (and this comparator) put B
 // before A.
 const PLAYER_BYTE_HIGH = new PublicKey(
@@ -124,22 +124,22 @@ section("compareHeldEntries: heldSeconds DESC takes priority over pubkey order",
   );
 });
 
-// ── RoundStats decode: pin the camelCased account name (Task D3) ───────────
+// ── RoundStats decode: pin the camelCased account name ─────────────────────
 //
 // `new anchor.Program(idl, provider)` camelCases every IDL name internally
 // (see `convertIdlToCamelCase` in @coral-xyz/anchor), so the on-chain
 // `RoundStats` account type is registered under the JS-side name
 // "roundStats", NOT the IDL's raw PascalCase Rust struct name "RoundStats".
-// The pre-fix cranker called `coder.accounts.decode("RoundStats", ...)`,
-// which threw `Account not found: RoundStats` on EVERY call; the
-// surrounding try/catch in runClaimPot() swallowed that exception, so
-// `eligible` was unconditionally `[]` and the held-time pool silently
-// rolled to seed forever instead of paying out.
+// Calling `coder.accounts.decode("RoundStats", ...)` throws
+// `Account not found: RoundStats` on EVERY call; the surrounding try/catch
+// in runClaimPot() swallows that exception, so `eligible` would be
+// unconditionally `[]` and the held-time pool would silently roll to seed
+// forever instead of paying out.
 //
 // This section builds the exact same `anchor.Program(idl, provider)` the
 // cranker constructs (same idl.json, same provider shape), round-trips a
 // synthetic RoundStats through encode/decode under the correct camelCased
-// name, and asserts the PascalCase name throws -- so this test fails loudly
+// name, and asserts the PascalCase name throws, so this test fails loudly
 // if the casing regresses.
 
 const idl = JSON.parse(
@@ -184,7 +184,7 @@ const encodedRoundStats = await program.coder.accounts.encode(
 );
 
 section(
-  'RoundStats decode: camelCased "roundStats" round-trips (D3 pool-payout regression guard)',
+  'RoundStats decode: camelCased "roundStats" round-trips (pool-payout regression guard)',
   () => {
     const decoded = program.coder.accounts.decode(
       "roundStats",
@@ -229,27 +229,27 @@ section(
     }
     assert(
       threw,
-      'decode("RoundStats", ...) must throw -- accounts are registered ' +
-        'camelCased ("roundStats"); the pre-fix cranker called decode with ' +
-        "this exact wrong PascalCase name, which silently disabled the " +
-        "held-time pool payout on every settlement",
+      'decode("RoundStats", ...) must throw: accounts are registered ' +
+        'camelCased ("roundStats"), and decoding with this wrong PascalCase ' +
+        "name in the cranker silently disables the held-time pool payout " +
+        "on every settlement",
     );
   },
 );
 
-// ── reserveSettlementAttempt: retry failed/stale attempts (Task D4) ────────
+// ── reserveSettlementAttempt: retry failed/stale attempts ──────────────────
 //
-// Before D4, `reserveSettlementAttempt` did a plain
-// `INSERT ... ON CONFLICT (cluster, round) DO NOTHING`: ANY pre-existing
-// row -- 'sent', 'failed', even a stray leftover from a crashed process --
-// was treated as "already reserved" and claim_pot was never retried, so a
-// single transient failure (dropped tx, RPC hiccup) permanently wedged
-// that round. The fix makes 'failed' and stale 'sent' rows (no
-// `updateSettlementAttempt` landed within the retry window) retryable via
-// `ON CONFLICT ... DO UPDATE ... WHERE <retry-eligible>`, while a
-// 'confirmed' row (or a fresh 'sent' still inside the window) matches
-// neither WHERE arm, so Postgres performs no update -- `rowCount` comes
-// back 0 and the caller correctly sees "not reserved".
+// A plain `INSERT ... ON CONFLICT (cluster, round) DO NOTHING` would treat
+// ANY pre-existing row ('sent', 'failed', even a stray leftover from a
+// crashed process) as "already reserved" and never retry claim_pot, so a
+// single transient failure (dropped tx, RPC hiccup) would permanently
+// wedge that round. `reserveSettlementAttempt` instead makes 'failed' and
+// stale 'sent' rows (no `updateSettlementAttempt` landed within the retry
+// window) retryable via `ON CONFLICT ... DO UPDATE ... WHERE
+// <retry-eligible>`, while a 'confirmed' row (or a fresh 'sent' still
+// inside the window) matches neither WHERE arm, so Postgres performs no
+// update: `rowCount` comes back 0 and the caller correctly sees "not
+// reserved".
 //
 // There's no live Postgres here, so this can't exercise the actual WHERE
 // evaluation; it pins (a) the SQL text so a regression back to
@@ -290,9 +290,8 @@ section(
     const sql = retryableDb.calls[0]?.sql ?? "";
     assert(
       sql.includes("ON CONFLICT (cluster, round) DO UPDATE"),
-      'must upsert on conflict, not "DO NOTHING" -- DO NOTHING is the ' +
-        "pre-D4 bug that let a single stuck row permanently block " +
-        "settlement of that round",
+      'must upsert on conflict, not "DO NOTHING": DO NOTHING lets a ' +
+        "single stuck row permanently block settlement of that round",
     );
     assert(
       sql.includes("status = 'failed'"),
@@ -328,7 +327,7 @@ section(
       terminalReserved,
       false,
       "a confirmed round (or a fresh in-flight 'sent' attempt) must never " +
-        "be reported as reserved -- confirmed stays terminal and claim_pot " +
+        "be reported as reserved: confirmed stays terminal and claim_pot " +
         "is never re-fired against it",
     );
   },

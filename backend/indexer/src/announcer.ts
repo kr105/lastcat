@@ -9,7 +9,7 @@
  * Why reconcile is a source at all:
  *   Helius' public WebSocket occasionally drops the onLogs subscription
  *   (rate limiting, transient disconnects). When that happens, live
- *   misses the tx entirely. the DB still catches up through the 30s
+ *   misses the tx entirely. The DB still catches up through the 30s
  *   reconcile sweep, but without a Telegram path from reconcile the
  *   announcement is lost forever. Routing reconcile through the
  *   announcer fills that gap.
@@ -21,7 +21,7 @@
  *     block_time to be within the last `RECONCILE_MAX_AGE_MS` so that a
  *     fresh indexer restart does not re-announce hours of historical
  *     activity by re-scanning the last 100 signatures.
- *   - Live announcements always go through regardless of age. an
+ *   - Live announcements always go through regardless of age: an
  *     onLogs delivery is by definition brand-new.
  *
  * Failure mode:

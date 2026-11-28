@@ -32,7 +32,7 @@ COPY --from=build /app/dist ./dist
 # Run as the unprivileged `node` user that the official image ships.
 USER node
 
-# No HTTP port — the indexer is a background worker. Railway detects
+# No HTTP port: the indexer is a background worker. Railway detects
 # "no port exposed" and treats it as a worker service automatically.
 
 CMD ["node", "dist/index.js"]

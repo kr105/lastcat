@@ -3,10 +3,10 @@
  *
  * Called once from +layout.svelte onMount. Guards on the env var so
  * the bundle still works without the key set (local dev, screenshot
- * takes, etc.). analytics just silently no-ops.
+ * takes, etc.); analytics just silently no-ops.
  *
- *   VITE_POSTHOG_KEY  . PostHog project key (pub-safe, goes in bundle)
- *   VITE_POSTHOG_HOST . defaults to https://us.i.posthog.com
+ *   VITE_POSTHOG_KEY:  PostHog project key (pub-safe, goes in bundle)
+ *   VITE_POSTHOG_HOST: defaults to https://us.i.posthog.com
  *
  * PostHog handles both product analytics AND error tracking: its
  * `capture_exceptions` flag hooks window.onerror and unhandled
@@ -28,7 +28,7 @@ export async function initAnalytics(): Promise<void> {
 		posthog.init(phKey, {
 			api_host:
 				import.meta.env.VITE_POSTHOG_HOST ?? "https://us.i.posthog.com",
-			// Autocapture catches every click on a rendered element.
+			// Autocapture catches every click on a rendered element,
 			// great for "which buttons do users hit" without adding an
 			// event for each one. Custom events in events.ts cover the
 			// conversion funnel on top of that.
@@ -42,9 +42,9 @@ export async function initAnalytics(): Promise<void> {
 			// wallet address (they're already public on-chain, but
 			// tying session → address here would look creepy).
 			person_profiles: "identified_only",
-			// Session replay off for the beta. re-enable later if we
-			// need to debug a specific UX problem. Stores a lot of
-			// data per session and inflates the free tier fast.
+			// Session replay off: it stores a lot of data per session
+			// and inflates the free tier fast. Enable it only to debug
+			// a specific UX problem.
 			disable_session_recording: true,
 			loaded: (ph) => {
 				if (import.meta.env.DEV) {

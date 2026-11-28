@@ -1,11 +1,11 @@
 # Catcoin Project design system
 
-A working reference for the look and feel shared across `lastcat.gg` and
+A working reference for the look and feel shared across `lastcatstanding.net` and
 reused on `thecatcoinproject.org`. Copy the tokens, patterns, and
 copywriting rules here into any new property so the ecosystem feels
 like one thing.
 
-Everything in this doc is pulled from the live `lastcat.gg` codebase
+Everything in this doc is pulled from the live `lastcatstanding.net` codebase
 (`app/src/app.css` and component styles). When a token changes in the
 code, update this file in the same PR.
 
@@ -230,7 +230,7 @@ or docs pages, it gets visually noisy.
 
 ## 6. Component patterns
 
-These are the shapes that repeat across `lastcat.gg`. Reuse them on
+These are the shapes that repeat across `lastcatstanding.net`. Reuse them on
 any sibling site for visual continuity.
 
 ### 6.1 Pill / chip (round-cap)
@@ -548,7 +548,7 @@ BEEN CROWNED`.
 ## 10. Copy snippets for reuse
 
 Drop-in taglines, disclaimers, and CTAs that already live on
-`lastcat.gg`:
+`lastcatstanding.net`:
 
 ```
 Pay 1,000 $CATCOIN. Survive the timer. Win the pot.
@@ -701,7 +701,7 @@ Plus the Google Fonts link in your HTML head (see section 3).
 - Dark / light toggle. The brand is dark-mode only on purpose. If a
   sibling site needs a light variant, we will define it in a separate
   doc and almost certainly keep gold and cyan untouched.
-- Mobile navigation patterns. `lastcat.gg` hides most chrome on
+- Mobile navigation patterns. `lastcatstanding.net` hides most chrome on
   narrow screens because its job on mobile is "play the game", not
   browse. A content-heavy sibling site will need a drawer pattern,
   add it here when you design it.

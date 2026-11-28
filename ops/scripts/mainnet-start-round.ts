@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   console.log(`  min_buy:      ${minBuy}`);
 
   if (isActive) {
-    console.log("\nround already active. nothing to do.");
+    console.log("\nround already active, nothing to do.");
     return;
   }
 

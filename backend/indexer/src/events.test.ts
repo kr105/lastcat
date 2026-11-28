@@ -82,7 +82,7 @@ function encodeEvent(eventName: string, layout: AnyLayout, data: unknown): strin
 // Layouts mirror the #[event] structs field-for-field, in declaration order.
 // Borsh is order-sensitive, so this has to match programs/last-cat-standing
 // exactly. If the IDL regenerates and the fields reorder, the tests here
-// will start failing loudly. which is the point.
+// will start failing loudly, which is the point.
 const keyPurchasedLayout = borsh.struct([
   borsh.publicKey("player"),
   borsh.u64("round"),
@@ -140,7 +140,7 @@ section("KeyPurchased round-trip", () => {
 
 // ── RoundStarted ───────────────────────────────────────────────────────────
 
-section("RoundStarted round-trip (3-field shape after IDL refresh)", () => {
+section("RoundStarted round-trip (3-field shape)", () => {
   const payload = encodeEvent("RoundStarted", roundStartedLayout as AnyLayout, {
     round: new BN(4),
     starting_pot_amount: new BN("500000000000"),

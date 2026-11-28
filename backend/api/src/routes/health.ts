@@ -1,9 +1,9 @@
 /**
- * /api/health. indexer + DB liveness.
+ * /api/health: indexer + DB liveness.
  *
  * Surfaces the indexer cursor's age for the current cluster so we (or a
- * monitoring cron) can alert when the indexer falls behind. This is the
- * endpoint the spec says should trigger an alert if `indexerLagSec > 60`.
+ * monitoring cron) can alert when the indexer falls behind. `ok` turns
+ * false once `indexerLagSec` reaches 60, which is the alert threshold.
  */
 
 import { Hono } from "hono";

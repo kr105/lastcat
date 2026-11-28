@@ -19,7 +19,7 @@ interface PendingDebit {
 	firstSeenAt: number;
 }
 
-// Keyed by transaction signature — the natural idempotency key.
+// Keyed by transaction signature, the natural idempotency key.
 const pending = new Map<string, PendingDebit>();
 
 export function addPendingDebit(player: string, signature: string, rawAmount: number, now: number): void {

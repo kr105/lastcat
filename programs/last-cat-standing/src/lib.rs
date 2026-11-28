@@ -24,12 +24,6 @@ declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 /// but the hardcoded `OFFICIAL_MINT` here pins us to the Token-2022 mint whose
 /// owner is `TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb`.
 ///
-/// The previous deployment used the Token Classic mint
-/// `HzrKQBgrAXyhNAs8Tgy4ZjvHoE9DKPaYw96zZkUpYwav`. Its game_state,
-/// vault, and seed_vault PDAs still exist on-chain (derived with that
-/// mint as seed) and hold a small abandoned balance that this program
-/// cannot recover: there is no admin sweep instruction. Accepted loss.
-///
 /// The `testing` mint below matches the keypair baked into
 /// `tests/last-cat-standing.ts` so `anchor test` can call
 /// `initialize_game` against a mint it controls.
@@ -62,7 +56,7 @@ const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgB
 // `vault - winner_cut - burn_cut - pool_distributed`, so seed also
 // absorbs any held-time-pool rounding dust.
 const WINNER_FEE_BPS: u16 = 6000; // 60%
-const POOL_FEE_BPS: u16 = 2000; // 20% held-time pool (new)
+const POOL_FEE_BPS: u16 = 2000; // 20% held-time pool
 #[allow(dead_code)]
 const SEED_FEE_BPS: u16 = 1000; // 10% (documentation; seed is the runtime remainder)
 const BURN_FEE_BPS: u16 = 1000; // 10%
@@ -302,7 +296,7 @@ pub mod last_cat_standing {
         Ok(())
     }
 
-    /// Starts a new round. Moves seed_vault balance → vault.
+    /// Starts a new round. Moves seed_vault balance → vault, keeping min_buy in seed_vault.
     pub fn start_round(ctx: Context<StartRound>) -> Result<()> {
         let game = &mut ctx.accounts.game_state;
 
@@ -310,7 +304,7 @@ pub mod last_cat_standing {
 
         // NOTE: we intentionally do NOT require the vault to be empty here.
         // The vault is a PDA-owned SPL account, so anyone can transfer tokens
-        // directly to it. a 1-unit donation could otherwise permanently brick
+        // directly to it; a 1-unit donation could otherwise permanently brick
         // start_round. Any stray balance is simply absorbed into the new pot.
         ctx.accounts.seed_vault.reload()?;
         require!(
@@ -445,7 +439,7 @@ pub mod last_cat_standing {
         require!(game.deadline > 0, GameError::NoEntriesYet);
         require!(game.deadline < now, GameError::RoundNotExpired);
 
-        // Read live vault balance. source of truth
+        // Read live vault balance (source of truth)
         ctx.accounts.vault.reload()?;
         let vault_balance = ctx.accounts.vault.amount;
         require!(vault_balance > 0, GameError::EmptyVault);
@@ -488,8 +482,8 @@ pub mod last_cat_standing {
             .unwrap();
 
         // Read the board only if the canonical (address-pinned) RoundStats is
-        // program-owned, initialized, and for THIS round. Otherwise (pre-upgrade
-        // uninitialized, or stale) the eligible set is empty -> pool rolls to seed.
+        // program-owned, initialized, and for THIS round. Otherwise
+        // (uninitialized or stale) the eligible set is empty -> pool rolls to seed.
         let eligible: Vec<HeldEntry> = {
             let rs_info = ctx.accounts.round_stats.to_account_info();
             if rs_info.owner == ctx.program_id && !rs_info.data_is_empty() {
@@ -928,8 +922,8 @@ pub struct ClaimPot<'info> {
     )]
     pub seed_vault: InterfaceAccount<'info, TokenAccount>,
 
-    /// CHECK: address-pinned to the canonical RoundStats PDA; may be uninitialized
-    /// (pre-upgrade first settlement) or stale — handled in the handler.
+    /// CHECK: address-pinned to the canonical RoundStats PDA.
+    /// May be uninitialized or stale; the handler treats either as an empty board.
     #[account(
         seeds = [b"round_stats", game_state.key().as_ref()],
         bump,
@@ -1146,7 +1140,7 @@ mod pacing_tests {
 
         // pk(1) ties on held_seconds but ranks BETTER than pk(7) (lower
         // pubkey) under the canonical order -> must evict pk(7), not be
-        // dropped by the old strict `held > worst` check.
+        // dropped as a tie.
         board_credit(&mut top, pk(1), 10);
         assert!(
             top.iter().any(|e| e.player == pk(1) && e.held_seconds == 10),

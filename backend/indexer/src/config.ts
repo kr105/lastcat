@@ -26,7 +26,7 @@ export interface IndexerConfig {
   autoStartRound: boolean;
   // Exactly one of these two must be set when the settlement bot is on.
   // Path is the dev convenience (points at the JSON keyfile used by the
-  // ops scripts); B58 is what we'll ship to prod (injected as a secret).
+  // ops scripts); B58 is what prod uses (injected as a secret).
   operatorHotKeyPath: string | null;
   operatorHotKeyB58: string | null;
   settlementGraceSec: number;

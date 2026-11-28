@@ -1,16 +1,16 @@
 /**
  * Anchor event decoder for the last-cat-standing program.
  *
- * The IDL is frozen locally at ./idl.json. it is copied from
+ * The IDL is frozen locally at ./idl.json, copied from
  * target/idl/last_cat_standing.json during `npm run sync-idl`. Freezing
  * means the Docker image does not need the Anchor build artifacts at
  * runtime, and the deployed indexer is pinned to the IDL shape it was
  * built against.
  *
  * Three event types are emitted by the program:
- *   - KeyPurchased  . every successful enter_round
- *   - RoundStarted  . every successful start_round
- *   - RoundWon      . every successful claim_pot
+ *   - KeyPurchased: every successful enter_round
+ *   - RoundStarted: every successful start_round
+ *   - RoundWon:     every successful claim_pot
  *
  * Anchor encodes events as base64-encoded payloads inside a log line of
  * the form `Program data: <base64>`. Each payload is an 8-byte
@@ -82,7 +82,7 @@ interface RawDecoded {
  * Decode a single base64 event payload (the string that follows
  * "Program data: " in a log line) into a typed `DecodedEvent`.
  *
- * Returns `null` if the payload does not match any known event. for
+ * Returns `null` if the payload does not match any known event, for
  * example logs emitted by CPIs to token/ATA programs, or non-event
  * `Program data:` lines from unrelated programs.
  */
@@ -137,7 +137,7 @@ function toBigInt(value: unknown, field: string): bigint {
     "toString" in value &&
     typeof (value as BnLike).toString === "function"
   ) {
-    // bn.js BN. safe to stringify in base 10.
+    // bn.js BN: safe to stringify in base 10.
     return BigInt((value as BnLike).toString(10));
   }
   throw new Error(`Cannot coerce ${field} to bigint (got ${typeof value})`);
@@ -199,9 +199,10 @@ function normalize(raw: RawDecoded): DecodedEvent | null {
           d.totalEntries ?? d.total_entries,
           "RoundWon.totalEntries",
         ),
-        // finalPot/seedCut were appended to the event after launch. If
-        // an old tx is decoded through an old IDL during a migration, keep
-        // the decoder tolerant; new txs use the exact on-chain value.
+        // finalPot/seedCut/burnCut are the trailing RoundWon fields. If
+        // the event is decoded through an IDL that lacks them, fall back
+        // to values derived from the other fields; otherwise use the
+        // exact on-chain value.
         finalPot:
           d.finalPot !== undefined || d.final_pot !== undefined
             ? toBigInt(d.finalPot ?? d.final_pot, "RoundWon.finalPot")

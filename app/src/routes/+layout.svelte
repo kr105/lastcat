@@ -10,9 +10,8 @@
 
 	// `/` is a static teaser. It must not open a WebSocket, run the
 	// indexer history load on cold visit, or poll wallet balances. Only
-	// `/arena` and `/live` need the live data layer. The previous
-	// implementation booted everything globally; that turned the
-	// landing into a heavy page that connected wallets and burned RPC
+	// `/arena` and `/live` need the live data layer. Booting it
+	// globally would turn the landing into a heavy page that burns RPC
 	// budget on every casual visitor.
 	function pathNeedsLive(path: string): boolean {
 		return path.startsWith('/arena') || path.startsWith('/live');

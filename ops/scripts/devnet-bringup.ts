@@ -5,14 +5,14 @@
  * inits), then walks through the lifecycle:
  *
  *   1. initialize_game   (signed by operator primary)
- *   2. deposit(MIN_BUY)  (signed by default wallet. has the $CATCOIN supply)
+ *   2. deposit(MIN_BUY)  (signed by default wallet, the $CATCOIN holder)
  *   3. start_round       (signed by operator primary)
  *   4. enter_round       (signed by default wallet)
  *
  * After step 4 the game has:
  *   - An active round with entry_count = 1
  *   - A KeyPurchased event in the tx logs
- *   - deadline = now + BASE_TIME_EXTENSION (5 minutes)
+ *   - deadline = now + BASE_TIME_EXTENSION (3 minutes)
  *
  * Which is exactly what the indexer needs to see in order to populate
  * `rounds` + `entries` rows for end-to-end verification.
@@ -162,7 +162,7 @@ async function main() {
 
   const existing = await connection.getAccountInfo(gameStatePDA);
   if (existing) {
-    console.log("\n⚠  GameState already exists. skipping initialize_game");
+    console.log("\n⚠  GameState already exists, skipping initialize_game");
   } else {
     // ── 1. Fund the operator primary so it can pay for 3 PDA inits ────────
 
@@ -286,7 +286,7 @@ async function main() {
   console.log(`  deadline:     ${gameState.deadline.toString()}`);
   console.log(`  last_buyer:   ${gameState.lastBuyer.toBase58()}`);
 
-  // Silence unused var warnings for the backup/tertiary operators.
+  // Silence unused var warnings for the backup/tertiary operators:
   // they exist to document the deployed key set even though this script
   // only uses the primary.
   void operatorBackup;

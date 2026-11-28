@@ -4,8 +4,8 @@
  * One-shot: deposits the full $CATCOIN balance of the single-use
  * seed-deposit wallet into the program's seed_vault. Routes to
  * seed_vault (not vault) because is_active=false at the moment this
- * runs. After this, start_round can be called and the whole balance
- * becomes the initial pot.
+ * runs. After this, start_round can be called and the balance (minus
+ * the min_buy floor kept in seed_vault) becomes the initial pot.
  */
 import * as anchor from "@coral-xyz/anchor";
 import { BN, Program } from "@coral-xyz/anchor";

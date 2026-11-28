@@ -3,17 +3,16 @@
  * frontend exposes.
  *
  * The frontend deliberately bundles only the user-permissible
- * instructions. `enter_round` is the only one wired today. Everything
+ * instructions, and `enter_round` is the only one. Everything
  * operator-gated (claim_pot, start_round, rotate_operators) lives in
- * the off-chain bot cranker and is never built or signed here. See
- * memory feedback_settlement_bot_only for the rationale.
+ * the off-chain bot cranker and is never built or signed here.
  *
  * Why hand-rolled instead of @coral-xyz/anchor's Program client?
  *   - Anchor's Program client requires loading the full IDL JSON into
  *     the bundle (~30 KB). We already pay for the runtime decoder in
  *     coder.ts; this matches that style.
  *   - Avoiding the AnchorProvider/Wallet adapter wiring keeps the path
- *     wallet-adapter → Transaction → injected `signAndSendTransaction`
+ *     Transaction → walletStore → Wallet Standard `signAndSendTransaction`
  *     completely linear, which is easier to reason about than the
  *     Provider abstraction.
  *

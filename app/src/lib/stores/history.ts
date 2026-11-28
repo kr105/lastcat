@@ -5,7 +5,7 @@ import { API_BASE, DECIMALS } from '$lib/solana/constants';
 /**
  * Store for the history of finished rounds.
  *
- * On-chain there is NO persistent record of past rounds. only the current
+ * On-chain there is NO persistent record of past rounds: only the current
  * GameState lives in account storage. The indexer service (see
  * backend/indexer) watches RoundWon events and populates a Postgres table,
  * which the Hono API (backend/api) exposes as GET /api/rounds.
@@ -141,7 +141,7 @@ function createHistoryStore() {
 		/**
 		 * Fetch a single round by number for the /round/[id] detail page.
 		 * In MOCK_MODE we lazy-load the list and pick from it; with a real
-		 * backend this would hit GET /api/rounds/:id directly.
+		 * backend it hits GET /api/rounds/:id directly.
 		 *
 		 * Returns null only for 404 (round doesn't exist). Network and
 		 * non-404 HTTP errors throw so the caller can distinguish "not found"

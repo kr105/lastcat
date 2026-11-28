@@ -1,10 +1,9 @@
--- Last Cat Standing — initial schema
--- Applies to: Neon Postgres, branch `devnet` (and later `main`)
--- Spec: docs/superpowers/specs/2026-04-09-backend-data-integration.md §4
+-- Last Cat Standing: initial schema
+-- Applies to: Neon Postgres, one branch per cluster (`devnet`, `main`)
 
 BEGIN;
 
--- ── 4.1 Indexer cursor ──────────────────────────────────────────────────────
+-- ── Indexer cursor ──────────────────────────────────────────────────────────
 -- One row per cluster. The indexer advances (last_signature, last_slot) as it
 -- catches up to the chain. Using cluster as the PK protects against an
 -- indexer process accidentally pointing at the wrong Neon branch.
@@ -17,7 +16,7 @@ CREATE TABLE indexer_cursor (
         CHECK (cluster IN ('devnet', 'mainnet'))
 );
 
--- ── 4.2 Rounds ──────────────────────────────────────────────────────────────
+-- ── Rounds ──────────────────────────────────────────────────────────────────
 -- A row is inserted with status='active' when RoundStarted fires, and
 -- updated to status='settled' with all the winner/payout columns populated
 -- when RoundWon fires. numeric(40,0) safely holds any u64 lamport value.
@@ -48,7 +47,7 @@ CREATE INDEX rounds_ended_at_idx
     ON rounds (ended_at DESC NULLS LAST)
     WHERE status = 'settled';
 
--- ── 4.3 Entries ─────────────────────────────────────────────────────────────
+-- ── Entries ─────────────────────────────────────────────────────────────────
 -- One row per KeyPurchased event. Primary source for live feed history and
 -- for the player_stats materialized view.
 CREATE TABLE entries (
@@ -69,10 +68,11 @@ CREATE INDEX entries_round_idx  ON entries (round, entry_index);
 CREATE INDEX entries_player_idx ON entries (player);
 CREATE INDEX entries_time_idx   ON entries (block_time DESC);
 
--- ── 4.4 Settlement bot dedup ────────────────────────────────────────────────
--- At-most-once guarantee for claim_pot. The settlement bot writes a row with
--- status='sent' before broadcasting, upgrades to 'confirmed' on success, or
--- 'failed' if the chain rejects. PK (cluster, round) prevents double-claim.
+-- ── Settlement bot dedup ────────────────────────────────────────────────────
+-- Dedup for claim_pot. The settlement bot writes a row with status='sent'
+-- before broadcasting, moves it to 'confirmed' on success, or 'failed' if
+-- the chain rejects. PK (cluster, round) keeps one row per round: 'failed'
+-- and stale 'sent' rows can be retried, 'confirmed' is terminal.
 CREATE TABLE settlement_attempts (
     cluster       text         NOT NULL,
     round         bigint       NOT NULL,
@@ -87,7 +87,7 @@ CREATE TABLE settlement_attempts (
         CHECK (status IN ('sent', 'confirmed', 'failed'))
 );
 
--- ── 4.5 Player stats (materialized view) ────────────────────────────────────
+-- ── Player stats (materialized view) ────────────────────────────────────────
 -- Refreshed by the indexer every ~30s. A MV (not a regular view) so
 -- /api/leaderboard stays cheap under load.
 CREATE MATERIALIZED VIEW player_stats AS

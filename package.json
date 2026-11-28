@@ -1,5 +1,7 @@
 {
-  "license": "ISC",
+  "name": "last-cat-standing",
+  "private": true,
+  "license": "UNLICENSED",
   "scripts": {
     "lint:fix": "prettier */*.js \"*/**/*{.js,.ts}\" -w",
     "lint": "prettier */*.js \"*/**/*{.js,.ts}\" --check"

@@ -11,10 +11,10 @@ everything from scratch, and reason about what each step costs and why.
 | Anchor program | Solana mainnet-beta, id `9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286` | `programs/last-cat-standing/` |
 | $CATCOIN mint | `5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatcoin` (existing token, we do not own mint authority) | On-chain |
 | Neon Postgres | `lastcat` DB on `ep-xxx.eastus2.azure.neon.tech` | `backend/db/migrations/0001_init.sql` |
-| API worker | `api.lastcat.gg` (Cloudflare Worker `lastcat-api-mainnet`) | `backend/api/` |
+| API worker | `api.lastcatstanding.net` (Cloudflare Worker `lastcat-api-mainnet`) | `backend/api/` |
 | Indexer + settlement bot | Railway project `lastcat-mainnet`, service `lastcat-indexer-mainnet` | `backend/indexer/` |
 | Frontend | `lastcatstanding.net` (Cloudflare Pages project `lastcatstanding`, branch `main`, **not** git-connected → deploy manually with `wrangler pages deploy`) | `app/` |
-| Operator keypairs | `ops/keys/*.json` (gitignored) + Desktop backup folder | Local + encrypted backup |
+| Operator keypairs | `ops/keys/*.json` (gitignored) + offline backup folder | Local + encrypted backup |
 
 ## Keys and their roles
 
@@ -25,9 +25,8 @@ everything from scratch, and reason about what each step costs and why.
 | `ops/keys/operator-tertiary.json` | `BKf7yFUUSmtWRKDquiSehw7nDEWgJXPE4ZzdyWFZyLgC` | Settlement bot / cranker hot key on Railway | Warm (always online) |
 | `target/deploy/last_cat_standing-keypair.json` | `9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286` | Defines the program ID only | Cold, archival |
 
-All four were copied to the Desktop backup folder the day of the first
-deploy, with a README explaining each. See
-`$KEYS_BACKUP_DIR`.
+All four were copied to an offline backup folder the day of the first
+deploy, with a README explaining each.
 
 The tertiary key also has a base58 copy (`tertiary-base58.txt`) so it
 can be pasted into Railway's `OPERATOR_HOT_KEY_B58` env var without
@@ -155,15 +154,15 @@ time reuses it. `wrangler.toml` already has:
 
 - `workers_dev = false` (so `lastcat-api-mainnet.<account>.workers.dev`
   returns 404; only the custom domain serves traffic)
-- `routes = [{ pattern = "api.lastcat.gg", custom_domain = true }]`
+- `routes = [{ pattern = "api.lastcatstanding.net", custom_domain = true }]`
   (Wrangler sets up the DNS and cert automatically because the zone is
   in the same Cloudflare account)
 
 Smoke test:
 
 ```
-curl https://api.lastcat.gg/api/health
-curl https://api.lastcat.gg/api/rounds
+curl https://api.lastcatstanding.net/api/health
+curl https://api.lastcatstanding.net/api/rounds
 ```
 
 Health should return `{"ok":true,"dbOk":true,...}` once the indexer has
@@ -225,25 +224,25 @@ cd app
 rm -rf build
 npm run build                    # reads .env.production (committed)
 npx wrangler pages deploy build \
-  --project-name=lastcat \
-  --branch=master \
+  --project-name=lastcatstanding \
+  --branch=main \
   --commit-dirty=true
 ```
 
-The Pages project `lastcat` is pre-created with production branch
-`master`. The first deploy creates `lastcat.pages.dev`. Custom domains
-`lastcat.gg` and `www.lastcat.gg` have to be added via the Pages
+The Pages project `lastcatstanding` is pre-created with production branch
+`main`. The first deploy creates `lastcatstanding.pages.dev`. Custom domains
+`lastcatstanding.net` and `www.lastcatstanding.net` have to be added via the Pages
 dashboard (Custom domains tab) because wrangler does not expose a CLI
 command for Pages custom domains.
 
-Redirect `www.lastcat.gg` → `lastcat.gg`: Cloudflare **Rules → Redirect
+Redirect `www.lastcatstanding.net` → `lastcatstanding.net`: Cloudflare **Rules → Redirect
 Rules** at the zone level, not a `_redirects` file in the Pages build
 (that format is path-based within a single host and cannot do
 cross-host 301s). Rule:
 
 ```
-When:   (http.host eq "www.lastcat.gg")
-Then:   Static redirect → https://lastcat.gg${http.request.uri.path}
+When:   (http.host eq "www.lastcatstanding.net")
+Then:   Static redirect → https://lastcatstanding.net${http.request.uri.path}
         Status 301, preserve query string on
 ```
 
@@ -290,7 +289,7 @@ first player.
 ### 9. Enable the settlement bot
 
 ```
-B58=$(cat $KEYS_BACKUP_DIR/tertiary-base58.txt)
+B58=$(cat "$KEYS_BACKUP_DIR/tertiary-base58.txt")
 railway variables --service lastcat-indexer-mainnet \
   --set "ENABLE_SETTLEMENT_BOT=true" \
   --set "OPERATOR_HOT_KEY_B58=$B58"
@@ -318,7 +317,7 @@ End-to-end verification that the data path works:
 NON_POOLED=$(grep '^neon non pooled' .env | sed 's/^neon non pooled *= *//')
 psql "$NON_POOLED" -c "SELECT round,status,started_tx_signature FROM rounds;"
 psql "$NON_POOLED" -c "SELECT * FROM indexer_cursor;"
-curl https://api.lastcat.gg/api/health
+curl https://api.lastcatstanding.net/api/health
 ```
 
 Expect:
@@ -335,7 +334,7 @@ Every round, `claim_pot` splits the settled pot 60 / 20 / 10 / 10:
 60% to the winner, up to 20% to the held-time incentive pool (paid to
 the top-5 longest holders), 10% burned, and the rest rolls into
 `seed_vault` as this round's seed cut. Seed is a **runtime
-remainder**, not a fixed percentage — it absorbs rounding dust and
+remainder**, not a fixed percentage: it absorbs rounding dust and
 whatever the held-time pool did not distribute, so it is often a bit
 above 10% and never gets stranded.
 
@@ -343,9 +342,9 @@ above 10% and never gets stranded.
 only ever moves the balance *above* `min_buy` into the new round's
 pot, always leaving at least `min_buy` behind. `claim_pot` only adds
 to `seed_vault` on top of that floor, never below it. Net effect: the
-stall this section originally documented — a small round's seed cut
+stall this section originally documented (a small round's seed cut
 leaving `seed_vault` under `min_buy`, so `start_round` fails with
-`InsufficientSeedToStart` on every attempt until a manual top-up —
+`InsufficientSeedToStart` on every attempt until a manual top-up)
 **can no longer happen from normal round play** post the "Pacing +
 incentive upgrade" below. The rest of this section is kept as
 reference: the top-up mechanics still apply if you need to raise the
@@ -552,8 +551,8 @@ anchor build
 **Critical: pass the program ADDRESS to `--program-id`, not the
 keypair in `target/deploy/`.** `anchor build` (re)generates
 `target/deploy/last_cat_standing-keypair.json` as a throwaway keypair
-whose pubkey is NOT the mainnet program id — the real program keypair
-only lives in the Desktop backup. Passing that keypair makes
+whose pubkey is NOT the mainnet program id. The real program keypair
+only lives in the offline backup. Passing that keypair makes
 `solana program deploy` create a brand-new junk program at *its*
 address and never touch `9MNa…` (the deploy output's `Program Id:`
 line will show the wrong address). An upgrade needs only the program
@@ -579,7 +578,7 @@ solana program extend 9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286 <extra_bytes>
 ```
 
 (The 2026-07 pacing+pool upgrade was 446080 bytes vs a 399192-byte
-ProgramData — it needed `extend … 50000` before the deploy.)
+ProgramData, so it needed `extend … 50000` before the deploy.)
 
 Cost is proportional to the size delta. Same-size or smaller redeploys
 are effectively free (just the tx fee). Growing the binary pays the
@@ -659,33 +658,31 @@ Bundled mainnet upgrade covering three changes in one program deploy:
 faster round pacing (180s / 12% decay / cap 40), a 60/20/10/10 fee
 split with a new held-time pool paid to the top-5 longest holders
 (new `RoundStats` PDA, `GameState` itself is unchanged), and a
-permanent `min_buy` seed floor so the game can never stall. Full
-rationale: `docs/superpowers/specs/2026-07-06-contract-pacing-incentive-design.md`
-(§Rollout). This section is the copy-pasteable checklist derived from
-that spec, folding in what the implementation actually landed.
+permanent `min_buy` seed floor so the game can never stall. This
+section is the copy-pasteable checklist for that rollout.
 
-This is an extension of "Future upgrades" above, not a replacement —
-follow the general upgrade shape there, with the extra steps below
+This is an extension of "Future upgrades" above, not a replacement.
+Follow the general upgrade shape there, with the extra steps below
 because this upgrade adds a new account (`RoundStats`) and changes the
 `enter_round`/`claim_pot` account lists.
 
 ### 0. Rehearse on devnet/localnet
 
-Required before touching mainnet — this is the largest change shipped
+Required before touching mainnet: this is the largest change shipped
 to this program to date. Deploy the new `.so` over a state snapshot
 that mimics mainnet (existing `GameState`, seed below `min_buy`), then
 run the full sequence end to end:
 
 - bootstrap `deposit` to bring the seed up to `min_buy`,
 - the first `start_round` after the upgrade (this is what creates
-  `RoundStats` — confirm it does not error on the fresh account),
+  `RoundStats`; confirm it does not error on the fresh account),
 - a multi-entry round where the throne changes hands at least once
   (so the held-time board actually has eligible entries), and
 - settlement (`claim_pot`) with real pool payouts, confirming the
   `HeldTimePoolPaid` events fire and the top-5 ATAs are credited.
 
 `ops/scripts/devnet-bringup.ts` drives most of this. **Known follow-up:**
-its `enter_round` call does not pass `round_stats` explicitly — it
+its `enter_round` call does not pass `round_stats` explicitly. It
 relies on Anchor's account resolver to derive the PDA from the IDL
 seeds. Verify during this rehearsal that the resolver actually fills
 it in; if it doesn't, the script needs an explicit `round_stats:
@@ -694,9 +691,9 @@ to reuse against mainnet-shaped state.
 
 ### 1. Deploy during no live round (strongly recommended)
 
-A mid-round deploy is **fund-safe** — `claim_pot` degrades gracefully
-(pool→seed) so the in-flight round still settles and `is_active`
-clears — but it **freezes `enter_round`** until that round expires:
+A mid-round deploy is **fund-safe** (`claim_pot` degrades gracefully,
+pool→seed, so the in-flight round still settles and `is_active`
+clears), but it **freezes `enter_round`** until that round expires:
 the new `enter_round` hard-requires an initialized `RoundStats` for
 the *current* round, and only the next `start_round` creates one. So
 entries pause between the deploy and the round's natural expiry.
@@ -718,7 +715,7 @@ step 5 below has run) is exactly the failure mode this step avoids.
 anchor build
 ```
 
-No `--features testing` — that flag is only for the local suite
+No `--features testing`: that flag is only for the local suite
 (`anchor test -- --features testing`); the deployed artifact never
 carries it. Same chunk-verification approach as the "Build the
 program for mainnet" section above applies if you want to double-check
@@ -726,7 +723,7 @@ the binary before shipping it.
 
 ### 4. Deploy the program
 
-Use the corrected upgrade command from "Future upgrades" above — pass
+Use the corrected upgrade command from "Future upgrades" above. Pass
 the program **address** (not the `target/deploy` keypair, which is a
 throwaway that would deploy a junk program), add `--upgrade-authority`,
 and `extend` first because this upgrade grows the binary
@@ -749,13 +746,13 @@ Confirm the deploy output's `Program Id:` is `9MNa…` (not a junk
 address) and dump-and-compare to verify (see "Future upgrades").
 
 **No re-init.** `GameState`'s on-chain layout is unchanged by this
-upgrade — do not run `mainnet-init.ts` or any re-initialization step.
+upgrade. Do not run `mainnet-init.ts` or any re-initialization step.
 The new `RoundStats` account is a *separate* PDA created later, by
 `start_round` (step 7), not by an init script.
 
 ### 5. Bootstrap the seed floor
 
-Read the **live** on-chain values first — do not assume the literal
+Read the **live** on-chain values first. Do not assume the literal
 numbers from a previous deploy:
 
 - `game.min_buy`
@@ -765,10 +762,10 @@ numbers from a previous deploy:
 If `seed_vault.amount < game.min_buy`, `deposit` the difference so the
 seed holds at least `game.min_buy`. This is the permanent floor
 bootstrap: after this top-up, `start_round` always leaves exactly
-`min_buy` behind (see the spec's §4), so the vault should never need a
+`min_buy` behind, so the vault should never need a
 manual top-up again barring an operational anomaly. Use the same
 `deposit`-routing pattern as "Operations: seed_vault below min_buy"
-above (`ops/scripts/mainnet-seed.ts`, Option A) — `deposit` routes to
+above (`ops/scripts/mainnet-seed.ts`, Option A). `deposit` routes to
 `seed_vault` whenever there's no live round with a started timer.
 
 ### 6. Deploy the cranker
@@ -779,7 +776,7 @@ the service.
 
 Note from the implementation: the cranker now **pre-creates any
 missing top-5 recipient ATAs in a separate transaction before
-settlement** (`backend/indexer/src/cranker.ts`, `runClaimPot`) — a
+settlement** (`backend/indexer/src/cranker.ts`, `runClaimPot`). A
 pool recipient with no canonical ATA would otherwise revert
 `claim_pot` entirely (mandatory full distribution), so the cranker
 idempotently creates missing ATAs first and only then sends the
@@ -796,15 +793,14 @@ npx tsx ops/scripts/mainnet-start-round.ts
 Or let the cranker fire it on its next poll/scheduled slot. This
 `start_round` call **creates and resets `RoundStats`** for the new
 round (`round`, `last_entry_ts = 0`, cleared `top` board) and retains
-the `min_buy` floor per step 5/§4 of the spec.
+the `min_buy` floor per step 5.
 
 ### 8. Deploy the frontend
 
 Update `app/src/lib/solana/constants.ts` (timer + split constants),
 `app/src/lib/solana/actions.ts` (`sendEnterRound` now includes the
-`round_stats` account), and the hardcoded split copy (the "70%"
-references called out in the design's Frontend ripple section — now
-60/20/10/10). Then:
+`round_stats` account), and the hardcoded split copy (every "70%"
+reference becomes 60/20/10/10). Then:
 
 ```
 cd app
@@ -817,20 +813,15 @@ npx wrangler pages deploy build \
   --commit-dirty=true
 ```
 
-(Post-relaunch the live Pages project is `lastcatstanding`, branch
-`main` — see `docs/RELAUNCH_DEPLOY.md` Phase 4 — not the original
-`lastcat` project referenced earlier in this doc's "Deploy the
-frontend" section.)
-
 Deploy the frontend **after** the contract and cranker (steps 1–7),
-never before — a frontend that references rules the chain hasn't
+never before. A frontend that references rules the chain hasn't
 adopted yet is worse than one lagging briefly behind.
 
 ### Rollback
 
 The program is upgradeable: redeploy the prior `.so`. State is
 compatible either direction (`GameState` layout is unchanged by this
-upgrade, and `RoundStats` is additive — an old program simply never
+upgrade, and `RoundStats` is additive: an old program simply never
 reads it). The frontend rolls back via Cloudflare Pages deployment
 history.
 
@@ -838,16 +829,16 @@ history.
 frontend calls `enter_round` with a new account list that includes
 `round_stats` at position 6. The prior (pre-upgrade) program has no
 concept of `RoundStats` and parses whatever account sits at position 6
-as `token_program` instead — so a new frontend talking to an old
+as `token_program` instead, so a new frontend talking to an old
 program sends a malformed account list and every entry fails. If you
 roll the PROGRAM back to the prior `.so`, you MUST roll the FRONTEND
 back to its pre-upgrade Cloudflare Pages deployment in the same
-window — frontend first, or at minimum no later than the program.
+window: frontend first, or at minimum no later than the program.
 Never leave the new frontend live against the old program.
 
 The same applies to the **cranker**: the upgraded cranker sends
 `round_stats` + `system_program` on `start_round` and the pool
-`remaining_accounts` on `claim_pot`, which the old program rejects — so
+`remaining_accounts` on `claim_pot`, which the old program rejects, so
 a rolled-back program with the new cranker still running makes every
 `start_round`/`claim_pot` fail (loud, non-fund-losing: the game stalls
 until reconciled). On a program rollback, also roll back (or stop) the

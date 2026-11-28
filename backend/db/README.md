@@ -12,6 +12,7 @@ no lock‑in. Each file is idempotent-enough to be applied once per branch.
 export DATABASE_URL='postgres://...@ep-xxx.us-east-1.aws.neon.tech/neondb?sslmode=require'
 
 psql "$DATABASE_URL" -f backend/db/migrations/0001_init.sql
+psql "$DATABASE_URL" -f backend/db/migrations/0002_add_burned.sql
 ```
 
 ## Verify
@@ -26,7 +27,7 @@ Expected MV: `player_stats`.
 
 ## Notes
 
-- Apply to the **`devnet`** branch first. `main` comes later at mainnet cutover.
+- Each cluster has its own Neon branch: **`devnet`** for devnet, `main` for mainnet.
 - Use the **direct** (non-pooled) connection string for DDL. Neon's
   transaction-mode pooler does not support all DDL statements cleanly.
 - `player_stats` is a materialized view; the indexer refreshes it with

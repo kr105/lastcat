@@ -8,7 +8,7 @@
  * hide an older missed transaction.
  *
  * Because writes happen inside a transaction alongside the event inserts,
- * the cursor always reflects committed DB state. a crashed indexer can
+ * the cursor always reflects committed DB state, so a crashed indexer can
  * restart without duplicating or missing events.
  */
 
@@ -31,7 +31,7 @@ interface CursorRow {
 
 /**
  * Load the cursor for the given cluster, or return a fresh empty cursor
- * if this is the first run. Does NOT insert an empty row. the first
+ * if this is the first run. Does NOT insert an empty row; the first
  * insert happens implicitly on `save()`.
  */
 export async function load(client: PgClient, cluster: Cluster): Promise<Cursor> {
@@ -60,7 +60,7 @@ export async function load(client: PgClient, cluster: Cluster): Promise<Cursor> 
 
 /**
  * Persist the cursor. Upserts on (cluster). Callers should pass the
- * highest signature+slot they have successfully processed. after this
+ * highest signature+slot they have successfully processed. After this
  * commit, the indexer treats everything up to and including this point
  * as durably indexed.
  */
