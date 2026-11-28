@@ -22,15 +22,11 @@ import {
   getAssociatedTokenAddressSync,
 } from "../lib/token2022";
 import { expect } from "chai";
-import * as fs from "fs";
-import * as path from "path";
 
 // ── Test keypairs ────────────────────────────────────────────────────────────
-// The mint secret is inline because the test relies on its public key
-// matching OFFICIAL_MINT under the `testing` feature. The operator
-// primary is loaded from ops/keys/devnet-operator-primary.json so the
-// same keypair that passes the contract's is_authorized_operator check
-// on devnet also passes it in local anchor tests.
+// Both secrets are inline because the program, built with the `testing`
+// feature, hardcodes their public keys as OFFICIAL_MINT and
+// OPERATOR_AUTHORITY_PRIMARY. They guard nothing outside local tests.
 
 const TEST_MINT_SECRET = Uint8Array.from([
   119, 38, 144, 117, 36, 21, 151, 219, 156, 76, 32, 129, 186, 16, 61, 68, 138,
@@ -39,20 +35,18 @@ const TEST_MINT_SECRET = Uint8Array.from([
   132, 212, 137, 200, 66, 59, 129, 152, 125, 180, 74, 243, 235, 242,
 ]);
 
+const TEST_OPERATOR_SECRET = Uint8Array.from([
+  180, 148, 97, 21, 197, 187, 129, 128, 129, 86, 95, 99, 64, 38, 56, 165, 208,
+  29, 235, 1, 2, 224, 55, 208, 211, 22, 120, 214, 1, 12, 186, 209, 22, 29,
+  168, 24, 243, 234, 234, 9, 15, 125, 116, 228, 169, 38, 220, 84, 200, 186,
+  252, 206, 133, 55, 188, 131, 28, 230, 97, 251, 18, 168, 9, 243,
+]);
+
 const mintKeypair = Keypair.fromSecretKey(TEST_MINT_SECRET);
-const authorityKeypair = Keypair.fromSecretKey(
-  Uint8Array.from(
-    JSON.parse(
-      fs.readFileSync(
-        path.resolve(__dirname, "..", "ops", "keys", "devnet-operator-primary.json"),
-        "utf8",
-      ),
-    ) as number[],
-  ),
-);
+const authorityKeypair = Keypair.fromSecretKey(TEST_OPERATOR_SECRET);
 
 const EXPECTED_MINT = "CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5";
-const EXPECTED_AUTHORITY = "73co89LNcw9S5jH5gfWNP846YchUJQByGVV5GpFrDh6i";
+const EXPECTED_AUTHORITY = "2VLCUV6UhXSd6NbSPVa7r6uJpfM6Uoyoj6k5TYMk2jzA";
 
 // ── Constants (mirror the contract: 60% winner, 20% pool, 10% seed, 10% burn) ─
 
@@ -118,6 +112,18 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
+// Fails the test unless `tx` rejects with an error matching `expected`.
+async function expectTxError(tx: Promise<unknown>, expected: RegExp) {
+  let error: unknown;
+  try {
+    await tx;
+  } catch (err) {
+    error = err;
+  }
+  expect(error, `expected rejection matching ${expected}`).to.exist;
+  expect(String(error)).to.match(expected);
+}
+
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
@@ -153,8 +159,6 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   let player7ATA: PublicKey;
   let authorityATA: PublicKey;
   let altMint: PublicKey;
-
-  let initialMintSupply: bigint;
 
   // ── Setup ─────────────────────────────────────────────────────────────
 
@@ -388,10 +392,6 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       undefined,
       TOKEN_2022_PROGRAM_ID
     );
-
-    initialMintSupply = (
-      await getMint(connection, tokenMint, undefined, TOKEN_2022_PROGRAM_ID)
-    ).supply;
   });
 
   // ── Held-time pool helpers ────────────────────────────────────────────
@@ -589,6 +589,30 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   // ── initialize_game ───────────────────────────────────────────────────
 
   describe("initialize_game", () => {
+    // Runs before the real init so the PDAs are still free: Anchor creates
+    // the `init` accounts first, then rejects the authority, and the whole
+    // transaction reverts.
+    it("fails with wrong authority", async () => {
+      await expectTxError(
+        program.methods
+          .initializeGame()
+          .accountsStrict({
+            authority: player1.publicKey,
+            tokenMint,
+            gameState: gameStatePDA,
+            vault: vaultPDA,
+            seedVault: seedVaultPDA,
+            systemProgram: SystemProgram.programId,
+            tokenProgram: TOKEN_2022_PROGRAM_ID,
+            rent: SYSVAR_RENT_PUBKEY,
+          })
+          .signers([player1])
+          .rpc(),
+        /UnauthorizedInitializer/
+      );
+      expect(await connection.getAccountInfo(gameStatePDA)).to.equal(null);
+    });
+
     it("initializes correctly", async () => {
       await program.methods
         .initializeGame()
@@ -624,8 +648,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     });
 
     it("fails if called again (PDA exists)", async () => {
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .initializeGame()
           .accountsStrict({
             authority: authorityKeypair.publicKey,
@@ -638,33 +662,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             rent: SYSVAR_RENT_PUBKEY,
           })
           .signers([authorityKeypair])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err) {
-        expect(err).to.exist;
-      }
-    });
-
-    it("fails with wrong authority", async () => {
-      try {
-        await program.methods
-          .initializeGame()
-          .accountsStrict({
-            authority: player1.publicKey,
-            tokenMint,
-            gameState: gameStatePDA,
-            vault: vaultPDA,
-            seedVault: seedVaultPDA,
-            systemProgram: SystemProgram.programId,
-            tokenProgram: TOKEN_2022_PROGRAM_ID,
-            rent: SYSVAR_RENT_PUBKEY,
-          })
-          .signers([player1])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err) {
-        expect(err).to.exist;
-      }
+          .rpc(),
+        /already in use/
+      );
     });
   });
 
@@ -692,8 +692,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     });
 
     it("fails with zero amount", async () => {
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .deposit(new BN(0))
           .accountsStrict({
             player: authorityKeypair.publicKey,
@@ -705,11 +705,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([authorityKeypair])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        expect(err.toString()).to.include("InvalidAmount");
-      }
+          .rpc(),
+        /InvalidAmount/
+      );
     });
 
     it("multiple deposits accumulate", async () => {
@@ -734,8 +732,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     });
 
     it("rejects a mismatched token mint account", async () => {
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .deposit(new BN(MIN_BUY))
           .accountsStrict({
             player: player1.publicKey,
@@ -747,16 +745,15 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([player1])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        expect(err.toString()).to.include("InvalidMint");
-      }
+          .rpc(),
+        /InvalidMint/
+      );
     });
 
     it("rejects a non-canonical seed vault", async () => {
-      try {
-        await program.methods
+      // Anchor checks `seeds` before the custom InvalidSeedVault constraint.
+      await expectTxError(
+        program.methods
           .deposit(new BN(MIN_BUY))
           .accountsStrict({
             player: player1.publicKey,
@@ -768,20 +765,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([player1])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        // Anchor checks the `seeds = ...` constraint before the custom
-        // `InvalidSeedVault` constraint on the same account, so the raised
-        // error is `ConstraintSeeds` (or a seed-mismatch equivalent).
-        // Either signals the rejection is working correctly.
-        const msg = err.toString();
-        expect(msg).to.satisfy((s: string) =>
-          s.includes("InvalidSeedVault") ||
-          s.includes("ConstraintSeeds") ||
-          s.includes("seed_vault"),
-        );
-      }
+          .rpc(),
+        /account: seed_vault\. Error Code: ConstraintSeeds/
+      );
     });
   });
 
@@ -826,8 +812,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
 
     it("fails if already active", async () => {
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .startRound()
           .accountsStrict({
             caller: authorityKeypair.publicKey,
@@ -840,17 +826,15 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        expect(err.toString()).to.include("RoundAlreadyActive");
-      }
+          .rpc(),
+        /RoundAlreadyActive/
+      );
     });
 
     it("rejects unauthorized callers", async () => {
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .startRound()
           .accountsStrict({
             caller: player1.publicKey,
@@ -863,17 +847,15 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             systemProgram: SystemProgram.programId,
           })
           .signers([player1])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        expect(err.toString()).to.include("UnauthorizedRoundStarter");
-      }
+          .rpc(),
+        /UnauthorizedRoundStarter/
+      );
     });
 
     it("rejects a non-canonical vault account", async () => {
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .startRound()
           .accountsStrict({
             caller: authorityKeypair.publicKey,
@@ -886,18 +868,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             systemProgram: SystemProgram.programId,
           })
           .signers([authorityKeypair])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        // Same seeds-before-custom-constraint ordering as the
-        // seed-vault case above.
-        const msg = err.toString();
-        expect(msg).to.satisfy((s: string) =>
-          s.includes("InvalidVault") ||
-          s.includes("ConstraintSeeds") ||
-          s.includes("vault"),
-        );
-      }
+          .rpc(),
+        /account: vault\. Error Code: ConstraintSeeds/
+      );
     });
   });
 
@@ -1060,8 +1033,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     it("fails if not expired", async () => {
       const gs = await program.account.gameState.fetch(gameStatePDA);
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .claimPot()
           .accountsStrict({
             caller: cranker.publicKey,
@@ -1081,20 +1054,17 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             systemProgram: SystemProgram.programId,
           })
           .signers([cranker])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        expect(err.toString()).to.include("RoundNotExpired");
-      }
+          .rpc(),
+        /RoundNotExpired/
+      );
     });
 
     it("fails with wrong winner", async () => {
-      const gs = await program.account.gameState.fetch(gameStatePDA);
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
-      const fake = player2.publicKey;
-      if (gs.lastBuyer.equals(fake)) return;
-      try {
-        await program.methods
+      // The cranker never enters a round, so it is never the last buyer.
+      const fake = cranker.publicKey;
+      await expectTxError(
+        program.methods
           .claimPot()
           .accountsStrict({
             caller: cranker.publicKey,
@@ -1112,11 +1082,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             systemProgram: SystemProgram.programId,
           })
           .signers([cranker])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        expect(err.toString()).to.include("InvalidWinner");
-      }
+          .rpc(),
+        /InvalidWinner/
+      );
     });
   });
 
@@ -1475,8 +1443,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
           .rpc();
       }
 
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .enterRound()
           .accountsStrict({
             player: player1.publicKey,
@@ -1488,21 +1456,13 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             tokenProgram: TOKEN_2022_PROGRAM_ID,
           })
           .signers([player1])
-          .rpc();
-        expect.fail("Should reject");
-      } catch (err: any) {
-        expect(err.toString()).to.include("InvalidTokenAccountOwner");
-      }
+          .rpc(),
+        /InvalidTokenAccountOwner/
+      );
     });
   });
 
   describe("claim_pot security and payout edge cases", () => {
-    // With BASE_TIME_EXTENSION=180s and DECAY_RATE_BPS=12%, decaying to the
-    // 5s floor takes ~29-34 rapid entries: the same decay-loop +
-    // waitForExpiry() pattern used throughout this file (e.g. "zero
-    // eligible denominator" below). player4 is the sole entrant, so it's
-    // both winner and excluded from eligible_top5 (pool denom == 0), hence
-    // the empty remainingAccounts([]) call below.
     it("claim_pot creates the winner ATA when missing (init_if_needed)", async () => {
       await settleActiveRound();
       await ensureSeedAndStart();
@@ -1547,10 +1507,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
     }).timeout(60000);
 
     it("rejects claim_pot with a mismatched mint account", async () => {
-      // Guard against state contamination from prior tests: if the round
-      // from the previous test is still active, skip re-seeding and
-      // re-starting. This test only needs a fresh active round with an
-      // expired deadline, so we also fast-forward via sleep below.
+      // Account validation rejects the mint before the handler runs, so the
+      // round only needs to be active with an entry; its deadline does not
+      // matter.
       let gs = await program.account.gameState.fetch(gameStatePDA);
       const [roundStats] = findRoundStatsPDA(program.programId, gameStatePDA);
       if (!gs.isActive) {
@@ -1606,23 +1565,24 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
           .rpc();
       }
 
-      await sleep(35000);
-
-      const winnerAta = getAssociatedTokenAddressSync(
-        tokenMint,
+      // The winner ATA is derived from altMint so init_if_needed accepts it
+      // and the token_mint constraint is what rejects the claim.
+      const altWinnerAta = getAssociatedTokenAddressSync(
+        altMint,
         player1.publicKey,
-              false,
-              TOKEN_2022_PROGRAM_ID);
+        false,
+        TOKEN_2022_PROGRAM_ID
+      );
 
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .claimPot()
           .accountsStrict({
             caller: cranker.publicKey,
             gameState: gameStatePDA,
             tokenMint: altMint,
             winner: player1.publicKey,
-            winnerTokenAccount: winnerAta,
+            winnerTokenAccount: altWinnerAta,
             vault: vaultPDA,
             seedVault: seedVaultPDA,
             roundStats,
@@ -1631,22 +1591,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
             systemProgram: SystemProgram.programId,
           })
           .signers([cranker])
-          .rpc();
-        expect.fail("Should fail");
-      } catch (err: any) {
-        // Two constraints can reject this: the mint mismatch vs
-        // game_state.token_mint (InvalidMint), or the ATA derivation
-        // on winner_token_account (which derives from the passed
-        // token_mint, so altMint -> wrong ATA -> ConstraintAssociated).
-        // Anchor runs the associated_token constraint first for
-        // init_if_needed accounts; either signals correct rejection.
-        const msg = err.toString();
-        expect(msg).to.satisfy((s: string) =>
-          s.includes("InvalidMint") ||
-          s.includes("ConstraintAssociated") ||
-          s.includes("ConstraintTokenMint"),
-        );
-      }
+          .rpc(),
+        /account: token_mint\. Error Code: InvalidMint/
+      );
     }).timeout(60000);
 
     // ── Held-time pool distribution (happy / theft / omission) ──────────
@@ -1720,12 +1667,10 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
 
       it("omission: fewer recipients than eligible → PoolRecipientCountMismatch", async () => {
         const short = eligibleAtas.slice(0, eligibleAtas.length - 1);
-        try {
-          await claimWithPool(gameStatePDA, winner, short);
-          expect.fail("should have rejected the short recipient list");
-        } catch (e: any) {
-          expect(e.toString()).to.match(/PoolRecipientCountMismatch/);
-        }
+        await expectTxError(
+          claimWithPool(gameStatePDA, winner, short),
+          /PoolRecipientCountMismatch/
+        );
       }).timeout(60000);
 
       it("theft: attacker account instead of an eligible ATA → PoolRecipientMismatch", async () => {
@@ -1733,12 +1678,10 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
         // NOT the eligible holder's canonical ATA.
         const spoofed = [...eligibleAtas];
         spoofed[0] = player4TokenAccount;
-        try {
-          await claimWithPool(gameStatePDA, winner, spoofed);
-          expect.fail("should have rejected the spoofed recipient");
-        } catch (e: any) {
-          expect(e.toString()).to.match(/PoolRecipientMismatch/);
-        }
+        await expectTxError(
+          claimWithPool(gameStatePDA, winner, spoofed),
+          /PoolRecipientMismatch/
+        );
       }).timeout(60000);
 
       it("happy path: each eligible ATA gets its held-time share, winner 60%, emits HeldTimePoolPaid", async () => {
@@ -1839,11 +1782,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
   // exactly-equal held_seconds via real wall-clock Clock::get() is
   // unreliable); determinism of the held-desc/pubkey-asc sort is covered by
   // the Rust unit test `eligible_top5_sorts_excludes_winner_and_ties_by_pubkey`
-  // and the backend comparator unit test. Uninitialized/stale RoundStats is
-  // likewise not reachable in-flow (start_round always creates it fresh);
-  // that branch is covered by the pure `eligible_top5` empty-board unit
-  // test, and can be exercised on devnet by deploying over a snapshot with
-  // an active round but no RoundStats, then settling.
+  // and the backend comparator unit test. claim_pot's fallback for an
+  // uninitialized or stale RoundStats has no test: start_round always
+  // creates or resets the account, so a normal flow cannot reach it.
   describe("held-time pool adversarial", () => {
     it("non-ATA recipient owned by the right player → PoolRecipientMismatch", async () => {
       // Build a round with >=1 eligible non-winner holder.
@@ -1897,12 +1838,10 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       const spoofedRecipients = [...eligibleAtas];
       spoofedRecipients[0] = nonAtaAccount;
 
-      try {
-        await claimWithPool(gameStatePDA, winner, spoofedRecipients);
-        expect.fail("should have rejected the non-ATA recipient");
-      } catch (e: any) {
-        expect(e.toString()).to.match(/PoolRecipientMismatch/);
-      }
+      await expectTxError(
+        claimWithPool(gameStatePDA, winner, spoofedRecipients),
+        /PoolRecipientMismatch/
+      );
     }).timeout(60000);
 
     it("zero eligible denominator: single-entrant round → pool rolls to seed, winner gets 60%, vault drains", async () => {
@@ -2103,8 +2042,8 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
       const winner = gs.lastBuyer;
       const bogusRoundStats = Keypair.generate().publicKey;
 
-      try {
-        await program.methods
+      await expectTxError(
+        program.methods
           .claimPot()
           .accountsStrict({
             caller: cranker.publicKey,
@@ -2121,11 +2060,9 @@ describe("last-cat-standing (60/20/10/10 split: winner/pool/seed/burn)", () => {
           })
           .remainingAccounts([])
           .signers([cranker])
-          .rpc();
-        expect.fail("should have rejected the non-canonical round_stats address");
-      } catch (err: any) {
-        expect(err.toString()).to.match(/ConstraintSeeds|2006|seeds constraint/i);
-      }
+          .rpc(),
+        /account: round_stats\. Error Code: ConstraintSeeds/
+      );
 
       // The instruction reverted before any state change, so the round is
       // still active/expired and settleable by whatever runs next.

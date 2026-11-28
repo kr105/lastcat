@@ -16,6 +16,9 @@ declare_id!("9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286");
 
 // ── Hardcoded constants (immutable by design) ───────────────────────────────
 // Deploy checklist: build production artifacts without the `testing` feature.
+// Anchor errors and panics record their source line in the binary, so adding
+// or removing lines above program code changes the deployed `.so`, even when
+// only comments move.
 
 /// Official $CATCOIN mint for this deployment.
 ///
@@ -32,12 +35,15 @@ const OFFICIAL_MINT: Pubkey = pubkey!("5gTPspC2ricuGWiYQ4Ghausg8fsq7uCrGgSVACatc
 #[cfg(feature = "testing")]
 const OFFICIAL_MINT: Pubkey = pubkey!("CM4Xh7XWb1dQY2BRYpb8qiiR4UsH6wVrsPJfnJNWTWr5");
 
-/// Authorized operator keys for initialization and round starts.
-/// Keep one hot key for production and two backups.
+/// Keys allowed to call `initialize_game`. They also seed GameState's operator
+/// set, which gates `start_round` and can be replaced with `rotate_operators`.
+/// Only the `testing` primary has its secret in the repo (inlined in
+/// `tests/last-cat-standing.ts`), so the local suite cannot sign as backup or
+/// tertiary.
 #[cfg(not(feature = "testing"))]
 const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("AjZgcsNNgq1kH6HL7otNQiVhXFtHUievHUmrdv6aVtif");
 #[cfg(feature = "testing")]
-const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("73co89LNcw9S5jH5gfWNP846YchUJQByGVV5GpFrDh6i");
+const OPERATOR_AUTHORITY_PRIMARY: Pubkey = pubkey!("2VLCUV6UhXSd6NbSPVa7r6uJpfM6Uoyoj6k5TYMk2jzA");
 #[cfg(not(feature = "testing"))]
 const OPERATOR_AUTHORITY_BACKUP: Pubkey = pubkey!("6LGma71VXG5Fu9LjhccKiNGFYtxXEKDUShxVxx3vFR44");
 #[cfg(feature = "testing")]
@@ -57,7 +63,6 @@ const OPERATOR_AUTHORITY_TERTIARY: Pubkey = pubkey!("FMDogAopqqqeyVznLnvX4gmXxgB
 // absorbs any held-time-pool rounding dust.
 const WINNER_FEE_BPS: u16 = 6000; // 60%
 const POOL_FEE_BPS: u16 = 2000; // 20% held-time pool
-#[allow(dead_code)]
 const SEED_FEE_BPS: u16 = 1000; // 10% (documentation; seed is the runtime remainder)
 const BURN_FEE_BPS: u16 = 1000; // 10%
 
@@ -65,6 +70,7 @@ const BURN_FEE_BPS: u16 = 1000; // 10%
 const BASE_TIME_EXTENSION: i64 = 180; // 3 minutes (first-entry deadline)
 const MIN_TIME_EXTENSION: i64 = 5; // 5 seconds
 const DECAY_RATE_BPS: u16 = 1200; // 12% decay per entry
+
 const MAX_MINT_DECIMALS: u8 = 9;
 
 // Compile-time assertions on invariants
@@ -73,7 +79,7 @@ const _: () = assert!(BASE_TIME_EXTENSION > 0);
 const _: () = assert!(MIN_TIME_EXTENSION > 0);
 const _: () = assert!(BASE_TIME_EXTENSION >= MIN_TIME_EXTENSION);
 const _: () = assert!(DECAY_RATE_BPS > 0);
-const _: () = assert!((DECAY_RATE_BPS as u16) < 10000);
+const _: () = assert!(DECAY_RATE_BPS < 10000);
 
 fn is_authorized_operator(key: &Pubkey) -> bool {
     *key == OPERATOR_AUTHORITY_PRIMARY
@@ -242,7 +248,7 @@ pub mod last_cat_standing {
         Ok(())
     }
 
-    /// Deposits $CATCOIN tokens. Routes to seed_vault (between rounds) or vault (mid-round).
+    /// Deposits $CATCOIN tokens. Routes to vault while a round's timer runs, else to seed_vault.
     pub fn deposit(ctx: Context<Deposit>, amount: u64) -> Result<()> {
         require!(amount > 0, GameError::InvalidAmount);
 
@@ -1089,12 +1095,14 @@ pub enum GameError {
 mod pacing_tests {
     use super::*;
     #[test]
-    fn timer_hits_floor_by_entry_30() {
+    fn timer_hits_floor_at_entry_24() {
         assert_eq!(calc_time_extension(0), 180);        // no decay applied at entry 0
         assert!(calc_time_extension(1) < 180);
+        // integer truncation compounds, so the floor arrives at entry 24
+        assert!(calc_time_extension(23) > MIN_TIME_EXTENSION);
+        assert_eq!(calc_time_extension(24), MIN_TIME_EXTENSION);
+        assert_eq!(calc_time_extension(39), MIN_TIME_EXTENSION);
         assert_eq!(calc_time_extension(40), MIN_TIME_EXTENSION); // cap short-circuit
-        // floor reached in the high-20s and stays there
-        assert_eq!(calc_time_extension(30), MIN_TIME_EXTENSION);
         assert_eq!(calc_time_extension(200), MIN_TIME_EXTENSION);
     }
     #[test]

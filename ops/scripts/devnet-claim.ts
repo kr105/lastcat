@@ -175,8 +175,7 @@ async function main() {
     return;
   }
 
-  // The winner ATA already exists (we created it during the mint
-  // bootstrap), but `init_if_needed` makes it safe regardless.
+  // claim_pot's `init_if_needed` creates the winner's ATA if it is missing.
   const winnerPubkey = gameState.lastBuyer as PublicKey;
   const winnerAta = getAssociatedTokenAddressSync(
     MINT_ADDRESS,

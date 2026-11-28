@@ -1,15 +1,16 @@
 /**
  * Devnet bring-up script.
  *
- * One-shot: funds the operator primary (so it can pay for PDA account
- * inits), then walks through the lifecycle:
+ * Walks a devnet deployment through the lifecycle, skipping any step
+ * whose result is already on-chain:
  *
- *   1. initialize_game   (signed by operator primary)
- *   2. deposit(MIN_BUY)  (signed by default wallet, the $CATCOIN holder)
- *   3. start_round       (signed by operator primary)
- *   4. enter_round       (signed by default wallet)
+ *   1. fund the operator primary so it can pay the PDA rents
+ *   2. initialize_game   (signed by operator primary)
+ *   3. deposit(MIN_BUY)  (signed by default wallet, the $CATCOIN holder)
+ *   4. start_round       (signed by operator primary)
+ *   5. enter_round       (signed by default wallet)
  *
- * After step 4 the game has:
+ * After step 5 the game has:
  *   - An active round with entry_count = 1
  *   - A KeyPurchased event in the tx logs
  *   - deadline = now + BASE_TIME_EXTENSION (3 minutes)
@@ -97,11 +98,11 @@ async function main() {
     Uint8Array.from(JSON.parse(fs.readFileSync(homeId, "utf8")) as number[]),
   );
 
+  // A `testing` build lets only its OPERATOR_AUTHORITY_PRIMARY call
+  // initialize_game, and that key's secret is the one inlined in
+  // tests/last-cat-standing.ts. Initializing a new deployment therefore
+  // needs that secret in this file.
   const operatorPrimary = loadKeypair("ops/keys/devnet-operator-primary.json");
-  const operatorBackup = loadKeypair("ops/keys/devnet-operator-backup.json");
-  const operatorTertiary = loadKeypair(
-    "ops/keys/devnet-operator-tertiary.json",
-  );
 
   console.log(`payer:           ${payer.publicKey.toBase58()}`);
   console.log(`operator primary: ${operatorPrimary.publicKey.toBase58()}`);
@@ -285,12 +286,6 @@ async function main() {
   console.log(`  seed_amount:  ${gameState.seedAmount.toString()}`);
   console.log(`  deadline:     ${gameState.deadline.toString()}`);
   console.log(`  last_buyer:   ${gameState.lastBuyer.toBase58()}`);
-
-  // Silence unused var warnings for the backup/tertiary operators:
-  // they exist to document the deployed key set even though this script
-  // only uses the primary.
-  void operatorBackup;
-  void operatorTertiary;
 }
 
 main().catch((err) => {

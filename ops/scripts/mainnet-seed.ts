@@ -1,11 +1,12 @@
 /**
  * Mainnet seed deposit.
  *
- * One-shot: deposits the full $CATCOIN balance of the single-use
- * seed-deposit wallet into the program's seed_vault. Routes to
- * seed_vault (not vault) because is_active=false at the moment this
- * runs. After this, start_round can be called and the balance (minus
- * the min_buy floor kept in seed_vault) becomes the initial pot.
+ * Deposits the full $CATCOIN balance of the seed-deposit wallet
+ * (ops/keys/seed-deposit.json) through the program's `deposit`
+ * instruction. The program routes it to seed_vault between rounds and
+ * before a round's first entry, and to the live pot while a round's
+ * timer runs. A seed deposit becomes part of the next start_round's
+ * opening pot, minus the min_buy floor kept in seed_vault.
  */
 import * as anchor from "@coral-xyz/anchor";
 import { BN, Program } from "@coral-xyz/anchor";

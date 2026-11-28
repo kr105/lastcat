@@ -11,8 +11,8 @@
  * balance sitting there is absorbed into the live pot by start_round
  * (it reads vault.amount, not game.pot_amount) and distributed by
  * claim_pot (which also reads the live vault balance). The NOTE in
- * start_round (programs/last-cat-standing/src/lib.rs) documents this as
- * an intended pattern.
+ * start_round (programs/last-cat-standing/src/lib.rs) explains why the
+ * program accepts a stray vault balance.
  *
  * Usage:
  *   1. Transfer the $CATCOIN you want to add to the pot (plus ~0.001 SOL
@@ -21,11 +21,11 @@
  *   2. npx tsx ops/scripts/mainnet-boost-pot.ts
  *
  * The script signs with ops/keys/seed-deposit.json and transfers the
- * entire ATA balance. Does NOT touch any program state; the indexer
- * will not see a RoundStarted or KeyPurchased event for this tx. The
- * UI's pot display reads game.pot_amount from state (stale until
- * start_round / enter_round / deposit refreshes it), so the boost
- * becomes visible when any of those next run.
+ * entire ATA balance. It does not touch program state, so the indexer
+ * sees no event for this tx. The web app shows the live vault balance,
+ * so the boost appears as soon as the transfer confirms; the stored
+ * game.pot_amount catches up on the next start_round, enter_round, or
+ * deposit routed to the vault.
  */
 
 import {

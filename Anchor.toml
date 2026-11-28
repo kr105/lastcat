@@ -9,9 +9,6 @@ seeds = false
 [programs.localnet]
 last_cat_standing = "9MNaoNo24VQjZ91npk8jzHaGqBRF8aXcxgZkYKwTX286"
 
-[registry]
-url = "https://api.apr.dev"
-
 [provider]
 cluster = "localnet"
 wallet = "~/.config/solana/id.json"

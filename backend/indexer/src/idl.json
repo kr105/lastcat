@@ -4,7 +4,7 @@
     "name": "last_cat_standing",
     "version": "0.1.0",
     "spec": "0.1.0",
-    "description": "Created with Anchor"
+    "description": "Last Cat Standing: a last-player-wins countdown game on Solana"
   },
   "instructions": [
     {
@@ -215,7 +215,7 @@
     {
       "name": "deposit",
       "docs": [
-        "Deposits $CATCOIN tokens. Routes to seed_vault (between rounds) or vault (mid-round)."
+        "Deposits $CATCOIN tokens. Routes to vault while a round's timer runs, else to seed_vault."
       ],
       "discriminator": [
         242,

@@ -176,10 +176,9 @@ async function main() {
     return;
   }
 
-  // Ensure we have ≥ min_buy in the seed vault, topping up from the
-  // payer ATA if necessary. The bot would normally fund this from a
-  // dedicated top-up wallet, but for devnet bring-up the payer's
-  // 10M-supply ATA is fine.
+  // Top the seed vault up to min_buy from the payer ATA if needed. The
+  // cranker never deposits seed (backend/indexer/src/cranker.ts), so on
+  // devnet this script does it.
   const minBuy = new BN(game.minBuy.toString());
   const seed = new BN(game.seedAmount.toString());
   if (seed.lt(minBuy)) {

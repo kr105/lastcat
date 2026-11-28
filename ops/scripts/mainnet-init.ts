@@ -3,8 +3,8 @@
  *
  * One-shot: calls initialize_game on mainnet-beta so the canonical
  * GameState, vault, and seed_vault PDAs exist. Signs with
- * operator-primary (which must be funded with at least ~0.025 SOL for
- * the 3 PDA account rents plus fees).
+ * operator-primary, which pays about 0.007 SOL for the three accounts'
+ * rent plus the tx fee.
  *
  * Does NOT seed, does NOT start a round, does NOT enter. Those are
  * follow-up decisions gated on the user actually owning $CATCOIN and

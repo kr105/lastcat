@@ -1,7 +1,7 @@
 [package]
 name = "last-cat-standing"
 version = "0.1.0"
-description = "Created with Anchor"
+description = "Last Cat Standing: a last-player-wins countdown game on Solana"
 edition = "2021"
 
 [lib]
